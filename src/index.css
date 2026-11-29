@@ -6272,6 +6272,8 @@ input.tree-zoom-pct:focus { outline: none; color: var(--text); background: var(-
 }
 .compact-line {
   fill: var(--muted);
+  /* Its own face wherever it is drawn: the columns are measured in it. */
+  font-family: var(--font-sans);
   font-size: 12px;
   white-space: pre;
 }

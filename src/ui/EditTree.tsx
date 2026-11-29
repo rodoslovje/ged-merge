@@ -6,7 +6,6 @@ import { buildPersonTree, countTreePeople, pruneTree, someTreeNode, treeDepth, t
 import { buildCompleteTree, connectedCount, flattenComplete, layoutComplete, type CompleteLaid } from "../chart/completeTree";
 import { buildFamilyGraph, graphBranches } from "../chart/familyGraph";
 import {
-  ANCESTOR_KEY_PREFIX,
   TEXT_X_PHOTO,
   TEXT_X_PLAIN,
   addressOverflows,
@@ -22,8 +21,9 @@ import {
   type ChartDirection,
   type Placed,
 } from "../chart/treeLayout";
-import { COMPACT_ROW_H, layoutCompact, layoutCompactBowtie, type CompactLine } from "../chart/compactTree";
-import { CompactTreeSvg, compactLineWidth } from "./CompactTreeSvg";
+import { COMPACT_ROW_H } from "../chart/compactTree";
+import { CompactTreeSvg } from "./CompactTreeSvg";
+import { layCompact } from "./compactLines";
 import { Segmented, type SegmentedItem } from "./Segmented";
 import { AXIS_TINT, CHART_AXES, fanPosition, indexPositions, type NodePosition } from "../chart/nodeColor";
 import { useNodeColorer } from "./useNodeColorer";
@@ -34,7 +34,7 @@ import { hiddenName, useLivingNameOf } from "./useLivingName";
 import { ChartHoverCard } from "./ChartHoverCard";
 import { useFanChart } from "./useFanChart";
 import type { FanSegment } from "../chart/fanLayout";
-import { ageStandalone, formatMarriage, lifespanLine, livingLabelFor, MARRIAGE_SYMBOL, modeSummary } from "../chart/nodeDisplay";
+import { ageStandalone, formatMarriage, lifespanLine, livingLabelFor, modeSummary } from "../chart/nodeDisplay";
 import { useTreeCanvas } from "./useTreeCanvas";
 import { ChartZoom } from "./ChartZoom";
 import { FanChartBody } from "./FanChartBody";
@@ -288,61 +288,17 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
     [hiddenTitleFor, bowtie, mode],
   );
 
-  // The compact tree's lines, as text: a spouse's line leads with the
-  // marriage, a person the privacy setting hides keeps the name it leaves
-  // them and nothing else, and a line cut short says so at its end.
+  // The compact tree, its lines written as the chart settings say.
   const compact = useMemo(() => {
     if (!isCompact || !tree) return undefined;
-    const fields = { date: settings.showMarriageDate, place: settings.showMarriagePlace };
-    // A line by the key it is drawn under (a bowtie's ancestors carry a
-    // prefix), its width by the node the layout asks about.
-    const lines = new Map<string, CompactLine & { width: number }>();
-    const widths = new Map<TreeNode, number>();
-    let prefix = "";
-    // Walking ancestors: a node's children are its parents, and its marriage
-    // is theirs.
-    let ancestral = mode === "ancestors";
-    const add = (n: TreeNode, lead?: string) => {
-      const hidden = hiddenName(t, settings.privacyLiving, livingNameOf, n.main ?? n.incoming, n.living, n.sex);
-      const span = hidden
-        ? undefined
-        : lifespanLine(settings, { years: n.years, age: n.age, ageText: n.age !== undefined ? ageStandalone(t, n.sex, n.age) : undefined });
-      const place = !hidden && settings.showPlace ? n.place : undefined;
-      const line: CompactLine = {
-        lead,
-        name: hidden ?? n.name,
-        years: span,
-        approx: span ? n.yearsApprox : undefined,
-        rest: place,
-        mark: n.repeat && n.repeatOf ? "→" : n.hidden !== undefined ? `+${n.hidden}` : undefined,
-      };
-      const width = compactLineWidth(line);
-      widths.set(n, width);
-      lines.set(prefix + n.key, { ...line, width });
-    };
-    const marriageOf = (n: TreeNode) => formatMarriage(n.marriage, fields, settings.privacyLiving);
-    const walk = (n: TreeNode, lead?: string) => {
-      add(n, lead);
-      // The parents' marriage leads the line of the second of them, as a
-      // spouse's line carries the couple's among the descendants.
-      const wed = ancestral ? marriageOf(n) : undefined;
-      n.children.forEach((c, i) => walk(c, i === n.children.length - 1 ? wed : undefined));
-      for (const p of n.partners) {
-        add(p, marriageOf(p) ?? MARRIAGE_SYMBOL);
-        p.children.forEach((c) => walk(c));
-      }
-    };
-    const widthOf = (n: TreeNode) => widths.get(n) ?? 0;
-    if (bowtie && shown.ancestors && shown.descendants) {
-      ancestral = false;
-      walk(shown.descendants);
-      prefix = ANCESTOR_KEY_PREFIX;
-      ancestral = true;
-      walk(shown.ancestors);
-      return { ...layoutCompactBowtie(shown.ancestors, shown.descendants, widthOf), lines };
-    }
-    walk(tree);
-    return { ...layoutCompact(tree, widthOf), lines };
+    return layCompact(
+      t,
+      settings,
+      livingNameOf,
+      bowtie && shown.ancestors && shown.descendants
+        ? { both: { ancestors: shown.ancestors, descendants: shown.descendants } }
+        : { tree, mode },
+    );
   }, [isCompact, tree, mode, bowtie, shown, settings, t, livingNameOf]);
 
   const laid = useMemo<CompleteLaid | BowtieLaid | ReturnType<typeof layout> | undefined>(

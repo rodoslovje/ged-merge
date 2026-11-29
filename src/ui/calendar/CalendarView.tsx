@@ -28,6 +28,9 @@ import { useBloodTrees } from "../useBloodTrees";
 import { useFanChart } from "../useFanChart";
 import { FanChartBody } from "../FanChartBody";
 import { TreeSvg } from "../TreeSvg";
+import { CompactTreeSvg } from "../CompactTreeSvg";
+import { layCompact, type CompactChart } from "../compactLines";
+import { sexColorVar } from "../sex";
 import { flatten, layout, nodeHeight } from "../../chart/treeLayout";
 import type { TreeNode } from "../../chart/personTree";
 import { ANCESTOR_KEY_PREFIX } from "../../chart/treeLayout";
@@ -100,6 +103,9 @@ const FAN_DISPLAY_OFF = {
 
 /** A tree's largest scale on the page: a 220-px box at most 12 em wide. */
 const TREE_EM_PER_PX = 12 / 220;
+
+/** A compact tree's largest scale: its 12-px names at most the page's own size. */
+const COMPACT_EM_PER_PX = 1 / 12;
 
 /** A tree laid out for a page: descendants top-down, ancestors left to right. */
 function laidTree(tree: TreeNode | undefined, ancestors: boolean, nodeH: number) {
@@ -280,13 +286,13 @@ type PhotoItem = { kind: "person"; id: string } | { kind: "file"; url: string; n
 /** What fills a page's picture area: photos (one, or a collage), or a chart. */
 type Picture =
   | { kind: "photos"; items: PhotoItem[]; collage: CollageStyle }
-  | { kind: "fan" | "fanAnc" | "fanDesc" | "treeDesc" | "treeAnc" | "stats" | "map" };
+  | { kind: "fan" | "fanAnc" | "fanDesc" | "treeDesc" | "treeAnc" | "compactDesc" | "compactAnc" | "stats" | "map" };
 /** What the back page shows: the year at a glance, who is who, nothing, or a
  *  chart or the numbers, as a month's picture can. */
 type Back = { kind: "overview" } | { kind: "gallery" } | { kind: "none" } | Exclude<Picture, { kind: "photos" }>;
 /** The map of where the family lives, where this build can draw one. */
 const MAP_KINDS: "map"[] = renderBasemap ? ["map"] : [];
-const BACK_KINDS: Back["kind"][] = ["overview", "gallery", "fan", "fanAnc", "fanDesc", "treeDesc", "treeAnc", "stats", ...MAP_KINDS, "none"];
+const BACK_KINDS: Back["kind"][] = ["overview", "gallery", "fan", "fanAnc", "fanDesc", "treeDesc", "treeAnc", "compactDesc", "compactAnc", "stats", ...MAP_KINDS, "none"];
 /** A back-page choice's name: its own for the year, the gallery and none,
  *  the picture's for a chart or the numbers. */
 function backKindLabel(t: (key: string) => string, kind: Back["kind"], mapPlace: MapPlace): string {
@@ -300,14 +306,14 @@ function pictureLabel(t: (key: string) => string, kind: Picture["kind"], mapPlac
  *  ancestors, or both. */
 type MapPeople = "relatives" | "both" | "ancestors";
 const MAP_PEOPLE: MapPeople[] = ["relatives", "both", "ancestors"];
-const PICTURE_KINDS: Picture["kind"][] = ["photos", "fan", "fanAnc", "fanDesc", "treeDesc", "treeAnc", "stats", ...MAP_KINDS];
+const PICTURE_KINDS: Picture["kind"][] = ["photos", "fan", "fanAnc", "fanDesc", "treeDesc", "treeAnc", "compactDesc", "compactAnc", "stats", ...MAP_KINDS];
 
 /** What a calendar's chart can be coloured by: the axes that read without a
  *  legend, which a printed page does not carry. */
 const CHART_COLORS: ColorAxis[] = ["plain", "generation", "branch", "sex"];
 
 /** A picture drawn as a chart — a fan or a tree — rather than photos or numbers. */
-const isChart = (kind: Picture["kind"] | Back["kind"]) => kind.startsWith("fan") || kind.startsWith("tree");
+const isChart = (kind: Picture["kind"] | Back["kind"]) => kind.startsWith("fan") || kind.startsWith("tree") || kind.startsWith("compact");
 
 const sameItem = (a: PhotoItem, b: PhotoItem) =>
   a.kind === "person" ? b.kind === "person" && a.id === b.id : b.kind === "file" && a.url === b.url;
@@ -654,7 +660,36 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       </div>
     ) : undefined;
   };
+  // The compact trees: the same people as a line of text each, no boxes —
+  // more of the family in the same picture. No "+N" markers: on paper there
+  // is nowhere to continue to.
+  const compactDesc = useMemo(
+    () => trees.descendants && layCompact(t, fanDisplay, livingNameOf, { tree: trees.descendants, mode: "descendants" }, false),
+    [t, trees.descendants, fanDisplay, livingNameOf],
+  );
+  const compactAnc = useMemo(
+    () => trees.ancestors && layCompact(t, fanDisplay, livingNameOf, { tree: trees.ancestors, mode: "ancestors" }, false),
+    [t, trees.ancestors, fanDisplay, livingNameOf],
+  );
+  const compactBody = (c: CompactChart | undefined, desc: boolean) => {
+    const paint = c && painter(desc ? undefined : trees.ancestors, desc ? trees.descendants : undefined, c.flat.nodes.map((n) => ({ n })));
+    return c ? (
+      <div className="cal-tree" style={{ maxWidth: `${c.width * COMPACT_EM_PER_PX}em`, maxHeight: `${c.height * COMPACT_EM_PER_PX}em` }}>
+        <CompactTreeSvg
+          flat={c.flat}
+          width={c.width}
+          height={c.height}
+          lines={c.lines}
+          selectedKey={null}
+          onSelect={() => {}}
+          colorOf={(n) => (paint || undefined)?.(n) ?? sexColorVar(n.sex)}
+        />
+      </div>
+    ) : undefined;
+  };
   const charts = {
+    compactDesc: compactBody(compactDesc, true),
+    compactAnc: compactBody(compactAnc, false),
     fan: fanBody(fan, (key, gen) => gen > 0 && !key.startsWith(ANCESTOR_KEY_PREFIX), trees.ancestors, trees.descendants),
     fanAnc: fanBody(fanAnc, () => false, trees.ancestors),
     fanDesc: fanBody(fanDesc, (_key, gen) => gen > 0, undefined, trees.descendants),

@@ -4374,6 +4374,8 @@ export const hr = {
   "calendar.captions": "Prikaži imena na fotografijama",
   "calendar.picture.treeDesc": "Stablo potomaka",
   "calendar.picture.treeAnc": "Stablo predaka",
+  "calendar.picture.compactDesc": "Sažeto stablo potomaka",
+  "calendar.picture.compactAnc": "Sažeto stablo predaka",
   "calendar.dedication": "Posveta",
   "calendar.dedication.placeholder": "Za mamu, s ljubavlju — svi tvoji",
   "calendar.large": "Veliki tisak — imena sa srodstvom, za starije čitatelje",
