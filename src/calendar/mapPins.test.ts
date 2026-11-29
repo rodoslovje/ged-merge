@@ -59,23 +59,38 @@ describe("mapFlags", () => {
     expect(flags.map((f) => f.place)).toEqual(pins.map((p) => p.place));
   });
 
-  it("lets places that would stand on each other share a flag headed by both, the larger first", () => {
+  it("keeps places that would stand on each other apart, each under its own name", () => {
     const flags = mapFlags(pins, [{ x: 0.5, y: 0.5 }, { x: 0.52, y: 0.51 }, { x: 0.1, y: 0.8 }], 1.5);
-    expect(flags).toHaveLength(2);
-    // The people of both, in the order they were given in: I3 before I4.
-    expect(flags[0]).toMatchObject({ place: `Ljubljana, ${pins[1].place}`, ids: ["@I1@", "@I2@", pins[1].ids[0]] });
-    expect(flags[0].wrap).toBeUndefined();
-    // A heading of several places too long for a line takes two; one place never does.
-    const long = [{ ...pins[0], place: "Zgornje Bitnje" }, { ...pins[1], place: "Kokrica" }, { ...pins[2], place: "A place with a very long name" }];
-    const [both, alone] = mapFlags(long, [{ x: 0.5, y: 0.5 }, { x: 0.52, y: 0.51 }, { x: 0.1, y: 0.8 }], 1.5);
-    expect(both).toMatchObject({ place: "Zgornje Bitnje, Kokrica", wrap: true });
-    expect(alone.wrap).toBeUndefined();
-    const tall = (list: ReturnType<typeof layoutCallouts>) => list[1].top - list[0].top;
-    const under = { x: 0.9, y: 0.5, place: "Under", ids: ["u"] };
-    expect(tall(layoutCallouts([{ ...both, x: 0.9, y: 0.5 }, under], 40, 30)) - tall(layoutCallouts([{ ...both, wrap: false, x: 0.9, y: 0.5 }, under], 40, 30)))
-      .toBeCloseTo(CALLOUT.line / 30);
-    const mixed = residencePins(ds, ["@I3@", "@I1@", "@I2@"]);
-    expect(mapFlags(mixed, [{ x: 0.5, y: 0.5 }, { x: 0.51, y: 0.5 }], 1.5)[0].ids).toEqual(["@I3@", "@I1@", "@I2@"]);
+    expect(flags.map((f) => f.place)).toEqual(pins.map((p) => p.place));
+  });
+
+  it("lets touching places of one municipality share a flag under its name", () => {
+    const pin = (place: string, area: string | undefined, ids: string[], ranks: number[]): MapPin => ({ coord: { lat: 46, lon: 14 }, place, area, ids, ranks });
+    const near = [{ x: 0.5, y: 0.5 }, { x: 0.51, y: 0.5 }, { x: 0.52, y: 0.5 }, { x: 0.9, y: 0.9 }, { x: 0.6, y: 0.6 }, { x: 0.61, y: 0.6 }];
+    const flags = mapFlags([
+      pin("Kokrica", "Kranj", ["a", "b"], [2, 3]),
+      pin("Zgornje Bitnje", "Kranj", ["c"], [1]),
+      // A neighbour of another municipality, and a village of the first too far to touch.
+      pin("Šenčur", "Šenčur", ["d"], [4]),
+      pin("Žabnica", "Kranj", ["e"], [5]),
+      // Two more of the first that touch each other further off: the same flag, not a second "Kranj".
+      pin("Britof", "Kranj", ["f"], [6]),
+      pin("Predoslje", "Kranj", ["g"], [7]),
+    ], near, 1.5);
+    // The people of the crowded villages, in the order they were given in.
+    expect(flags.map((f) => [f.place, f.ids])).toEqual([["Kranj", ["c", "a", "b", "f", "g"]], ["Šenčur", ["d"]], ["Žabnica", ["e"]]]);
+    // One place drawn at two spots that touch keeps its own name.
+    expect(mapFlags([pin("Kokrica", "Kranj", ["a"], [1]), pin("Kokrica", "Kranj", ["b"], [2])], near, 1.5).map((f) => f.place)).toEqual(["Kokrica"]);
+  });
+
+  it("reads the municipality from a place of three parts or more", () => {
+    const three = buildDataset(parseGedcom(new TextEncoder().encode([
+      "0 HEAD", "1 CHAR UTF-8",
+      "0 @I1@ INDI", "1 BIRT", "2 PLAC Kokrica, Kranj, Slovenia", "3 MAP", "4 LATI N46.26", "4 LONG E14.35",
+      "0 @I2@ INDI", "1 BIRT", "2 PLAC Windsor, Canada", "3 MAP", "4 LATI N42.31", "4 LONG W83.03",
+      "0 TRLR", "",
+    ].join("\n")).buffer));
+    expect(residencePins(three, ["@I1@", "@I2@"]).map((p) => [p.place, p.area])).toEqual([["Kokrica", "Kranj"], ["Windsor", undefined]]);
   });
 });
 

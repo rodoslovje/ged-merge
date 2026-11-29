@@ -148,7 +148,7 @@ function MapPanel({ pins, nameOf, names = true, grow }: Props & { grow: number }
           <div key={i} className={`cal-flag cal-flag-${c.side}`} style={{ top: `${c.top * 100}%` }}>
             <div className="cal-flag-body">
               {/* With no room for names, the place stands with a count. */}
-              <b className={c.wrap ? "cal-flag-wrap" : undefined}>{c.place}{c.names === 0 && c.ids.length > 1 && <i> ({c.ids.length})</i>}</b>
+              <b>{c.place}{c.names === 0 && c.ids.length > 1 && <i> ({c.ids.length})</i>}</b>
               {c.ids.slice(0, c.names).map((id) => <span key={id}>{nameOf(id)}</span>)}
               {c.names > 0 && c.ids.length > c.names && <span>+{c.ids.length - c.names}</span>}
             </div>

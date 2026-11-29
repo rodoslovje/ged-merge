@@ -10,6 +10,9 @@ export interface MapPin {
   coord: GeoCoord;
   /** The place's own name: its most specific part. */
   place: string;
+  /** The level above it — the municipality of "Kokrica, Kranj, Slovenia" —
+   *  where the place names one below the country. */
+  area?: string;
   /** Everyone living there, in the order given. */
   ids: string[];
   /** Each one's place in that order, so pins that share a flag keep it. */
@@ -61,7 +64,7 @@ export function residencePins(ds: Dataset, ids: Iterable<string>, by: MapPlace =
     const place = indi && ((by === "residence" ? lastResidence(indi, (e) => e.place?.coord) : undefined) ?? indi.events.find((e) => e.tag === "BIRT" && e.place?.coord))?.place;
     if (!place?.coord) continue;
     const key = `${place.coord.lat.toFixed(SAME_PLACE)},${place.coord.lon.toFixed(SAME_PLACE)}`;
-    const pin = pins.get(key) ?? { coord: place.coord, place: place.parts[0] || place.raw, ids: [], ranks: [] };
+    const pin = pins.get(key) ?? { coord: place.coord, place: place.parts[0] || place.raw, area: (place.parts.length > 2 && place.parts[1]) || undefined, ids: [], ranks: [] };
     pin.ids.push(id);
     pin.ranks.push(rank);
     pins.set(key, pin);
@@ -76,46 +79,44 @@ export interface MapSpot {
 }
 
 export interface MapFlag extends MapSpot {
-  /** The flag's heading: its place, or the places it gathers. */
   place: string;
   ids: string[];
-  /** A heading of several places too long for one line: it takes two. */
-  wrap?: boolean;
 }
 
-/** A heading of several places longer than this (characters) takes a second line. */
-const HEAD_CHARS = 20;
-
 /**
- * The flags a drawn map carries: pins whose dots would touch (within `reach`
- * of the map's width) share one flag, headed by every place it gathers — the
- * one most of them live at first — so nobody stands under a neighbouring
- * village's name. `spots[i]` is where `pins[i]` fell on the map, `aspect` its
- * width over its height.
+ * The flags a drawn map carries: a flag for each place. Places whose dots
+ * would touch (within `reach` of the map's width) share a flag only where
+ * they share the level above them, and stand under its name — the crowded
+ * villages of one municipality under the municipality's, all in one flag —
+ * so nobody stands under a neighbouring village's name. `spots[i]` is where
+ * `pins[i]` fell on the map, `aspect` its width over its height.
  */
 export function mapFlags(pins: MapPin[], spots: MapSpot[], aspect: number, reach = 0.025): MapFlag[] {
-  const flags: (MapFlag & { people: [number, string][]; places: Map<string, number> })[] = [];
+  const flags: (MapFlag & { people: [number, string][]; area?: string; places: Set<string> })[] = [];
+  // What two pins must share to share a flag: the level above, or for want
+  // of one the place's own name.
+  const kin = (pin: MapPin) => pin.area ?? ` ${pin.place}`;
+  const shared = new Map<string, (typeof flags)[number]>();
   pins.forEach((pin, i) => {
     const at = spots[i];
     if (!at) return;
-    const people = pin.ids.map((id, k): [number, string] => [pin.ranks[k] ?? k, id]);
     // Distances in widths, so the reach is the same in both directions.
-    const near = flags.find((f) => Math.hypot(f.x - at.x, (f.y - at.y) / aspect) < reach);
-    const flag = near ?? { ...at, place: pin.place, ids: [], people: [], places: new Map<string, number>() };
-    if (!near) flags.push(flag);
-    flag.people.push(...people);
-    flag.places.set(pin.place, (flag.places.get(pin.place) ?? 0) + pin.ids.length);
+    const crowded = pins.some((q, j) => j !== i && spots[j] && kin(q) === kin(pin) && Math.hypot(spots[j].x - at.x, (spots[j].y - at.y) / aspect) < reach);
+    let flag = crowded ? shared.get(kin(pin)) : undefined;
+    if (!flag) {
+      flag = { ...at, place: pin.place, ids: [], people: [], area: pin.area, places: new Set() };
+      flags.push(flag);
+      if (crowded) shared.set(kin(pin), flag);
+    }
+    flag.people.push(...pin.ids.map((id, k): [number, string] => [pin.ranks[k] ?? k, id]));
+    flag.places.add(pin.place);
   });
   // The people of the pins a flag gathers, back in the order they were given in.
-  return flags.map(({ people, places, ...flag }) => {
-    const place = [...places].sort((a, b) => b[1] - a[1]).map(([name]) => name).join(", ");
-    return {
-      ...flag,
-      place,
-      ids: people.sort((a, b) => a[0] - b[0]).map(([, id]) => id),
-      ...(places.size > 1 && place.length > HEAD_CHARS ? { wrap: true } : {}),
-    };
-  });
+  return flags.map(({ people, area, places, ...flag }) => ({
+    ...flag,
+    place: places.size > 1 && area ? area : flag.place,
+    ids: people.sort((a, b) => a[0] - b[0]).map(([, id]) => id),
+  }));
 }
 
 /** A place joins a map when it is no further from the map's middle than this
@@ -200,11 +201,10 @@ export const CALLOUT = {
   names: 4,
 };
 
-/** Lines a flag's box takes when it writes out `names` of its people: the
- *  place (two lines for a long heading of several), the names, and a line
- *  counting the rest. */
-const boxLines = (f: MapFlag, names: number) => (f.wrap ? 2 : 1) + Math.min(f.ids.length, names) + (f.ids.length > names && names > 0 ? 1 : 0);
-const boxHeight = (f: MapFlag, names: number) => boxLines(f, names) * CALLOUT.line + CALLOUT.pad;
+/** Lines a box of `count` people takes when it writes out `names` of them:
+ *  the place, the names, and a line counting the rest. */
+const boxLines = (count: number, names: number) => 1 + Math.min(count, names) + (count > names && names > 0 ? 1 : 0);
+const boxHeight = (count: number, names: number) => boxLines(count, names) * CALLOUT.line + CALLOUT.pad;
 
 /**
  * The flags laid out as callouts in a column down each side of a map
@@ -222,7 +222,7 @@ export function layoutCallouts(flags: MapFlag[], widthEm: number, heightEm: numb
   const sides = { left: [] as MapFlag[], right: [] as MapFlag[] };
   // A narrow map has room for one column: every box stands on the right.
   for (const f of flags) sides[!oneSide && f.x < 0.5 ? "left" : "right"].push(f);
-  const tall = (list: MapFlag[], names: number) => list.reduce((h, f) => h + boxHeight(f, names) + CALLOUT.gap, CALLOUT.gap);
+  const tall = (list: MapFlag[], names: number) => list.reduce((h, f) => h + boxHeight(f.ids.length, names) + CALLOUT.gap, CALLOUT.gap);
   // A crowded side hands the places nearest the middle to the other one.
   for (const [from, to] of oneSide ? [] : ([["left", "right"], ["right", "left"]] as const)) {
     sides[from].sort((a, b) => Math.abs(b.x - 0.5) - Math.abs(a.x - 0.5));
@@ -237,7 +237,7 @@ export function layoutCallouts(flags: MapFlag[], widthEm: number, heightEm: numb
     const inner = side === "left" ? edgeEm + CALLOUT.width : widthEm - edgeEm - CALLOUT.width;
     const stack = (order: MapFlag[]) => {
       const column = order.map((f) => {
-        const h = boxHeight(f, names);
+        const h = boxHeight(f.ids.length, names);
         return { f, h, top: f.y * heightEm - h / 2, tie: 0 };
       });
       // Down the column: no box above the map, none over the one before it.
