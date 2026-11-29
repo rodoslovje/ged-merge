@@ -12,6 +12,8 @@ describe("chart view words", () => {
 
   it("name the view a kind is drawn in", () => {
     expect(chartViewWords("tree", { ...DEFAULTS, treeLayout: "grid" }, "ancestors")).toEqual(["grid", "ancestors"]);
+    expect(chartViewWords("tree", { ...DEFAULTS, treeLayout: "compact" }, "descendants")).toEqual(["compact", "descendants"]);
+    expect(chartViewOf("tree", ["compact", "descendants"]).settings.treeLayout).toBe("compact");
     expect(chartViewWords("fan", { ...DEFAULTS, fanShape: "circle" }, "descendants")).toEqual(["circle", "descendants"]);
     expect(chartViewWords("report", { ...DEFAULTS, reportNarrative: true }, "descendants")).toEqual(["narrative", "descendants"]);
     expect(chartViewWords("kin", { ...DEFAULTS, kinLayout: "surnames", kinScope: "all" }, "both")).toEqual(["surnames", "all"]);

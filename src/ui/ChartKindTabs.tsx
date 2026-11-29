@@ -18,14 +18,16 @@ import { usePhone } from "./usePhone";
 /** Pedigree chart kinds, in display order. */
 export const PEDIGREE_KINDS: ChartKind[] = ["tree", "fan"];
 
-const TREE_LAYOUTS: TreeLayout[] = ["tidy", "grid"];
+const TREE_LAYOUTS: TreeLayout[] = ["tidy", "grid", "compact"];
 const FAN_SHAPES: FanShape[] = ["fan", "circle"];
 const TIMELINE_LAYOUTS: TimelineLayout[] = ["bars", "lines"];
 
 /** The pedigree kind's second row: Tree | Grid for the layered chart, Fan |
  *  Circle for the radial one — the chart's look, next to its kind. The radial
- *  bowtie is always a full circle, so its page hides the shape row. */
-export function PedigreeVariantTabs({ hideShape = false }: { hideShape?: boolean } = {}) {
+ *  bowtie is always a full circle, so its page hides the shape row. The
+ *  compact tree is offered where the page can draw it (`compact`); elsewhere
+ *  that choice shows as the tidy tree the page draws instead. */
+export function PedigreeVariantTabs({ hideShape = false, compact = false }: { hideShape?: boolean; compact?: boolean } = {}) {
   const { t } = useTranslation();
   const { settings, set } = useChartSettings();
   if (settings.type === "fan" && hideShape) return null;
@@ -39,9 +41,9 @@ export function PedigreeVariantTabs({ hideShape = false }: { hideShape?: boolean
   ) : (
     <Segmented
       label={t("tree.layout")}
-      value={settings.treeLayout}
+      value={!compact && settings.treeLayout === "compact" ? "tidy" : settings.treeLayout}
       onChange={(treeLayout) => set({ treeLayout })}
-      items={TREE_LAYOUTS.map((k) => ({ key: k, label: t(`tree.layout.${k}`) }))}
+      items={TREE_LAYOUTS.filter((k) => compact || k !== "compact").map((k) => ({ key: k, label: t(`tree.layout.${k}`) }))}
     />
   );
 }
