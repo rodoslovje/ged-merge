@@ -829,10 +829,23 @@
                 programov tja zapiše naslov namesto v polji kraj in naslov (<code>1 RESI Bojanja vas 17, Metlika</code>),
                 pri smrti pa kratek opis (<code>1 DEAT umrl v taborišču</code>). Tudi dogodek ali dejstvo po meri hrani
                 svoj opis v tem polju. Polje se pokaže, kadar dogodek tako
-                besedilo ima, sicer je na voljo pod <strong>+ Dodaj</strong>. Tako besedilo ima lahko tudi drug
-                dogodek (<code>1 BIRT nezakonski otrok</code>). Besedilo se pokaže v istem polju, kjer ga lahko
-                popravite ali izbrišete. Pod <strong>+ Dodaj</strong> pa to polje ni na voljo, ker standard v vrstici
-                takega dogodka besedila ne dovoljuje.
+                besedilo ima, sicer je na voljo pod <strong>+ Dodaj</strong>.
+              </p>
+              <p>
+                Pri drugih dogodkih, na primer pri rojstvu, polja <strong>Vsebina</strong> ne morete dodati, ker
+                standard v vrstici takega dogodka besedila ne dovoljuje. Polje se pokaže le, kadar je besedilo tja
+                že zapisal program, iz katerega datoteka izvira (<code>1 BIRT nezakonski otrok</code>). V polju ga
+                lahko popravite ali izbrišete.
+              </p>
+              <p>
+                Podatek o dogodku, na primer da je otrok nezakonski, zato zapišete drugam. Pri rojstvu pod
+                <strong>+ Dodaj</strong> izberite polje <strong>Vrsta</strong> in vanj vpišite
+                <em>nezakonski otrok</em>; v datoteko se zapiše vrstica <code>2 TYPE nezakonski otrok</code>, ki jo
+                standard dovoljuje pri vsakem dogodku. Daljše pojasnilo sodi v <strong>opombo</strong> rojstva. Da
+                starša nista bila poročena, zapišete pri njuni družini: meni
+                <strong>+ Dodaj družinski dogodek</strong> se konča s skupino <em>Se ni zgodilo:</em>, v kateri
+                izberete poroko. Zveza je potem označena z znakom <span class="gm-glyph">⚯</span> namesto
+                <span class="gm-glyph">⚭</span>.
               </p>
               <p>
                 Za spremembo vrste dogodka, njegovo kopiranje ali odstranitev celega dogodka uporabite spustni meni
