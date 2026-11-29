@@ -40,20 +40,25 @@ export function nearestFirst(ds: Dataset, rootId: string, ids: Iterable<string>)
   return list.sort((a, b) => a.far - b.far || a.i - b.i).map((x) => x.id);
 }
 
+/** What a person's pin stands on: where they live — the last residence, or for
+ *  want of one the birth place — or where they were born. */
+export type MapPlace = "residence" | "birth";
+export const MAP_PLACES: MapPlace[] = ["residence", "birth"];
+
 /** Two residences closer than this (about a hundred metres) are one pin. */
 const SAME_PLACE = 3;
 
 /** One pin per place the given people live at, the fullest first: the last
- *  residence that carries coordinates, else the birth place that does. A
- *  person with neither has no pin. */
-export function residencePins(ds: Dataset, ids: Iterable<string>): MapPin[] {
+ *  residence that carries coordinates, else the birth place that does — or,
+ *  asked for the birth places, that one alone. A person with neither has no pin. */
+export function residencePins(ds: Dataset, ids: Iterable<string>, by: MapPlace = "residence"): MapPin[] {
   const pins = new Map<string, MapPin>();
   let rank = 0;
   for (const id of new Set(ids)) {
     rank++;
     const indi = ds.individuals.get(id);
     // Someone with no residence on record is taken to live where they were born.
-    const place = indi && (lastResidence(indi, (e) => e.place?.coord) ?? indi.events.find((e) => e.tag === "BIRT" && e.place?.coord))?.place;
+    const place = indi && ((by === "residence" ? lastResidence(indi, (e) => e.place?.coord) : undefined) ?? indi.events.find((e) => e.tag === "BIRT" && e.place?.coord))?.place;
     if (!place?.coord) continue;
     const key = `${place.coord.lat.toFixed(SAME_PLACE)},${place.coord.lon.toFixed(SAME_PLACE)}`;
     const pin = pins.get(key) ?? { coord: place.coord, place: place.parts[0] || place.raw, ids: [], ranks: [] };
@@ -191,9 +196,10 @@ const boxHeight = (count: number, names: number) => boxLines(count, names) * CAL
  * every box writes out fewer names — down to the place alone, with a count.
  * Two neighbours whose lines would cross change places, so no line crosses
  * another of its side. `widthEm` is the map's width, `edgeEm` a box's
- * distance from its edge; `oneSide` keeps every box in the right-hand column.
+ * distance from its edge; `oneSide` keeps every box in the right-hand column,
+ * and `maxNames` is the most names a box writes out (none: places and counts).
  */
-export function layoutCallouts(flags: MapFlag[], widthEm: number, heightEm: number, footEm = 0, edgeEm = 0.5, oneSide = false): Callout[] {
+export function layoutCallouts(flags: MapFlag[], widthEm: number, heightEm: number, footEm = 0, edgeEm = 0.5, oneSide = false, maxNames: number = CALLOUT.names): Callout[] {
   const room = heightEm - footEm - CALLOUT.gap;
   const sides = { left: [] as MapFlag[], right: [] as MapFlag[] };
   // A narrow map has room for one column: every box stands on the right.
@@ -204,7 +210,7 @@ export function layoutCallouts(flags: MapFlag[], widthEm: number, heightEm: numb
     sides[from].sort((a, b) => Math.abs(b.x - 0.5) - Math.abs(a.x - 0.5));
     while (sides[from].length > 1 && tall(sides[from], 0) > room && tall(sides[to], 0) + CALLOUT.line * 2 < room) sides[to].push(sides[from].pop()!);
   }
-  let names = CALLOUT.names;
+  let names = Math.min(maxNames, CALLOUT.names);
   while (names > 0 && (tall(sides.left, names) > room || tall(sides.right, names) > room)) names--;
 
   const out: Callout[] = [];

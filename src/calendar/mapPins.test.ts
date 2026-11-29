@@ -44,6 +44,11 @@ describe("residencePins", () => {
     expect(pins.some((p) => p.ids.includes("@I7@"))).toBe(false);
     expect(pins.find((p) => p.ids.includes("@I4@"))?.place).toBe("Koper");
   });
+
+  it("goes by the birth place alone when asked where the family was born", () => {
+    const born = residencePins(ds, ["@I1@", "@I4@", "@I5@", "@I7@"], "birth");
+    expect(born.map((p) => [p.place, p.ids])).toEqual([["Celje", ["@I5@"]]]);
+  });
 });
 
 describe("mapFlags", () => {
@@ -111,6 +116,8 @@ describe("layoutCallouts", () => {
     const many = Array.from({ length: 12 }, (_, i) => flag(`P${i}`, 0.3, i / 12, 6));
     expect(layoutCallouts(many, 40, 80)[0].names).toBe(CALLOUT.names);
     expect(layoutCallouts(many, 40, 20)[0].names).toBeLessThan(2);
+    // Asked for the places alone, no box writes a name out, whatever the room.
+    expect(layoutCallouts(many, 40, 80, 0, 0.5, false, 0)[0].names).toBe(0);
   });
 
   it("lets two neighbours change places rather than cross their lines", () => {

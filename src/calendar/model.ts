@@ -119,7 +119,7 @@ export function relativesInScope(ds: Dataset, startId: string, scope: CalendarSc
 }
 
 /** Generations up from `startId` (itself at 0), no further than `max`. */
-function ancestorGens(ds: Dataset, startId: string, max: number): Map<string, number> {
+export function ancestorGens(ds: Dataset, startId: string, max: number): Map<string, number> {
   const map = new Map([[startId, 0]]);
   const queue = [startId];
   for (let i = 0; i < queue.length; i++) {

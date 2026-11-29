@@ -174,7 +174,20 @@ test("the map of residences is offered as a picture and says when no one is plac
   await page.getByRole("button", { name: "Next page", exact: true }).click();
   await page.locator(".cal-field", { hasText: "What the picture shows" }).locator(".select-menu").click();
   await page.locator('.dd-menu .dd-item[data-value="map"]').click();
-  await expect(page.locator(".cal-preview .cal-map")).toHaveText("None of the relatives on the calendar has a residence or a birth place with coordinates.");
+  await expect(page.locator(".cal-preview .cal-map")).toHaveText("None of the people chosen for the map has a residence or a birth place with coordinates.");
+
+  // The map's own choices stand under it: asked for the birth places, the
+  // picture is named for them, and the ancestors bring their generations.
+  await page.locator(".cal-field", { hasText: "What the map shows" }).locator(".select-menu").click();
+  await page.locator('.dd-menu .dd-item[data-value="birth"]').click();
+  await expect(page.locator(".cal-preview .cal-map")).toHaveText("None of the people chosen for the map has a birth place with coordinates.");
+  await expect(page.locator(".cal-field", { hasText: "What the picture shows" }).locator(".select-menu-value")).toHaveText("Map of the family's birth places");
+  await expect(page.locator(".cal-field", { hasText: "Generations of ancestors" })).toHaveCount(0);
+  await page.locator(".cal-field", { hasText: "Who is on the map" }).locator(".select-menu").click();
+  await page.locator('.dd-menu .dd-item[data-value="both"]').click();
+  await expect(page.locator(".cal-field", { hasText: "Generations of ancestors" })).toHaveCount(1);
+  await expect(page.getByLabel("Names beside the places")).toBeChecked();
+  await expect(page.getByLabel("A map of its own for each far-off region")).toBeChecked();
 });
 
 // A day with more names than its cell holds says how many it leaves out, and

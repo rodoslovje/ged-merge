@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CALLOUT, layoutCallouts, mapFlags, mapRegions, type MapPin } from "../../calendar/mapPins";
+import { CALLOUT, layoutCallouts, mapFlags, mapRegions, type MapPin, type MapPlace } from "../../calendar/mapPins";
 import { BASEMAP_CREDIT, renderBasemap, type Basemap, type MapShape } from "./basemap";
 
 // The calendar's map: a base map of the places the family lives at, a dot on
@@ -32,9 +32,20 @@ interface Props {
   pins: MapPin[];
   /** A person's name, as the calendar writes the living. */
   nameOf: (id: string) => string;
+  /** Whether a box names its people; without, a place stands with their number. */
+  names?: boolean;
 }
 
-export function MapPicture({ pins, nameOf }: Props) {
+interface PictureProps extends Props {
+  /** What the pins stand on, for the words of a map with no place to show. */
+  place?: MapPlace;
+  /** A map of its own for each far-off region, as far as the room goes. */
+  split?: boolean;
+  /** The reader's own line above the maps. */
+  title?: string;
+}
+
+export function MapPicture({ pins, nameOf, names = true, place = "residence", split = true, title }: PictureProps) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   // Several maps stand side by side in a wide picture, one above the other in a tall one.
@@ -53,15 +64,16 @@ export function MapPicture({ pins, nameOf }: Props) {
   }, []);
   // A map of each region the family lives in, the most peopled first and
   // largest; whoever lives beyond them is named in a line under the maps.
-  const { regions, away } = useMemo(() => mapRegions(pins, room?.maps ?? 1), [pins, room]);
-  if (!pins.length) return <div className="cal-map" ref={ref}><div className="cal-photo-empty">{t("calendar.map.empty")}</div></div>;
+  const { regions, away } = useMemo(() => mapRegions(pins, split ? room?.maps ?? 1 : 1), [pins, room, split]);
+  if (!pins.length) return <div className="cal-map" ref={ref}><div className="cal-photo-empty">{t(place === "birth" ? "calendar.map.emptyBirth" : "calendar.map.empty")}</div></div>;
   const people = regions.map((r) => r.reduce((n, p) => n + p.ids.length, 0));
   const total = people.reduce((a, b) => a + b, 0);
   return (
     <div className="cal-maps-wrap">
+      {title && <div className="cal-map-title">{title}</div>}
       <div className={`cal-maps${room?.wide === false ? " cal-maps-stacked" : ""}`} ref={ref}>
         {room && regions.map((region, i) => (
-          <MapPanel key={region.map((p) => p.place).join("|")} pins={region} nameOf={nameOf} grow={Math.max(MIN_SHARE, people[i] / total)} />
+          <MapPanel key={region.map((p) => p.place).join("|")} pins={region} nameOf={nameOf} names={names} grow={Math.max(MIN_SHARE, people[i] / total)} />
         ))}
       </div>
       {room && away.length > 0 && (
@@ -70,8 +82,9 @@ export function MapPicture({ pins, nameOf }: Props) {
           {away.slice(0, AWAY_PLACES).map((p, i) => (
             <span key={i}>
               {i > 0 && " · "}
-              <b>{p.place}</b> {p.ids.slice(0, CALLOUT.names).map(nameOf).join(", ")}
-              {p.ids.length > CALLOUT.names && ` +${p.ids.length - CALLOUT.names}`}
+              <b>{p.place}</b>{" "}
+              {names ? p.ids.slice(0, CALLOUT.names).map(nameOf).join(", ") : p.ids.length > 1 && `(${p.ids.length})`}
+              {names && p.ids.length > CALLOUT.names && ` +${p.ids.length - CALLOUT.names}`}
             </span>
           ))}
           {away.length > AWAY_PLACES && ` · +${away.length - AWAY_PLACES}`}
@@ -82,7 +95,7 @@ export function MapPicture({ pins, nameOf }: Props) {
 }
 
 /** One region's map, with its boxes. */
-function MapPanel({ pins, nameOf, grow }: Props & { grow: number }) {
+function MapPanel({ pins, nameOf, names = true, grow }: Props & { grow: number }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   // The picture is drawn in the shape of the room the page gives it, and the
@@ -118,7 +131,7 @@ function MapPanel({ pins, nameOf, grow }: Props & { grow: number }) {
   else if (!state.map || !size) body = <div className="cal-photo-empty">{t("calendar.map.loading")}</div>;
   else {
     const callouts = layoutCallouts(
-      mapFlags(pins, state.map.spots, size.aspect), size.w, size.h, FOOT_EM, EDGE_EM, oneSide,
+      mapFlags(pins, state.map.spots, size.aspect), size.w, size.h, FOOT_EM, EDGE_EM, oneSide, names ? CALLOUT.names : 0,
     );
     // Where a line meets its box: the box's inner edge.
     const inner = (EDGE_EM + CALLOUT.width) / size.w;
