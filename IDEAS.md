@@ -147,6 +147,57 @@ index. Three ways to bring that together with the user's file:
    GED Merge change. WebMCP (`navigator.modelContext`) would let the page
    expose tools itself, but is still experimental.
 
+### Desktop app for Windows, macOS and Linux — Electron (analysed 2026-11-29)
+
+GED Merge is a static `dist/` with no backend, so a desktop shell only has to
+wrap it. The reason to do it is **CORS**, not "being an app": the PWA already
+installs as its own window from Chrome/Edge on all three systems.
+
+- **What a desktop build unlocks.** Requests no longer depend on the remote
+  site sending CORS headers:
+  - URL metadata (`src/normalize/urlMetadata.ts`) reads Matricula, sistory.si
+    etc. directly instead of through the public relays (corsproxy.io …) —
+    faster, more reliable, and the URL no longer passes a third party.
+  - Geo sources that are unusable today because they send no CORS headers
+    (see the notes in `src/geo/sources.ts`).
+  - Direct reading of sites that are only outbound links now (Geneanet,
+    Find a Grave, dLib).
+  - Not solved by it: the sites' terms of use, logins (FamilySearch still
+    needs OAuth) and rate limits. The web version keeps its limits, so each
+    such feature needs a fallback or a "desktop only" label.
+- **Electron, not Tauri.** The app is built and tested on Chromium (WebKit
+  runs only the `@smoke` specs). Electron ships Chromium everywhere; Tauri
+  means three engines (WebView2, WKWebView, WebKitGTK):
+  - The File System Access API (`FileSystemFileHandle` for save-in-place, the
+    media folder) does not exist in WebKit — under Tauri, saving and the
+    media folder would be rewritten on native APIs.
+  - Under Electron the main process adds the CORS headers for an allowlist of
+    hosts, so `fetch` stays as it is, including inside `geo.worker`. Tauri's
+    HTTP plugin is not directly reachable from workers.
+  - WebKitGTK is noticeably weaker on 500k-person files.
+  - The price is download size: about 100 MB against about 10 MB.
+- **Shared code.** One codebase: the shell is a few hundred lines in
+  `desktop/`, plus a small `src/platform/` layer answering "may I fetch past
+  CORS?". React, the workers and IndexedDB run unchanged.
+- **Steps.**
+  1. Prototype (1–2 days): an Electron shell loading `dist/`. Check open/save
+     of a GEDCOM, session restore from IndexedDB, the media folder (stored
+     handles and their permissions are the part to verify) and a big file.
+  2. CORS layer: host allowlist in the main process; `urlMetadata.ts` skips
+     the relays on desktop.
+  3. Service worker off in the desktop build; updates through
+     `electron-updater`.
+  4. CI: a GitHub Actions matrix (Windows, macOS, Linux) with
+     `electron-builder`, producing NSIS / DMG / AppImage into GitHub Releases
+     on a version tag.
+  5. Code signing — without it Windows and macOS warn users away. Apple
+     Developer is 99 USD/year (with notarization); Windows needs a
+     certificate (Azure Trusted Signing, about 10 USD/month). Linux needs
+     nothing.
+  6. Guide and a download page in en/sl/hr.
+- **Standing cost.** Not the code but the upkeep: signing, updates, an
+  Electron security bump every few months, and install support for users.
+
 ### Research finds from register browsing (candidate persons)
 
 Agreed direction 2026-07-31, replacing the user's external Excel table. The
