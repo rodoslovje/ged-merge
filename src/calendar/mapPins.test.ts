@@ -220,10 +220,16 @@ describe("mapRegions", () => {
 
   it("gives a far-off region a map only where a blood relative lives", () => {
     const pins = [pin("Kranj", 46.24, 14.36, 40), pin("La Châtre", 46.58, 1.99, 1), pin("Wrocław", 51.1, 17.03, 1)];
-    const { regions, away } = mapRegions(pins, 3, new Set(["Kranj0", "Wrocław0"]));
+    const none = new Set<string>();
+    const { regions, away } = mapRegions(pins, 3, { blood: new Set(["Kranj0", "Wrocław0"]), descendants: none });
     expect(regions.map((r) => r.map((p) => p.place))).toEqual([["Kranj"], ["Wrocław"]]);
     expect(away.map((p) => p.place)).toEqual(["La Châtre"]);
     // The first region is the family's home whoever lives there.
-    expect(mapRegions(pins, 3, new Set()).regions.map((r) => r[0].place)).toEqual(["Kranj"]);
+    expect(mapRegions(pins, 3, { blood: none, descendants: none }).regions.map((r) => r[0].place)).toEqual(["Kranj"]);
+    // With room for one far-off map, a descendant's region comes before a fuller one of other relatives.
+    const far = [pin("Kranj", 46.24, 14.36, 40), pin("Windsor", 42.3, -83.0, 5), pin("Melbourne", -37.8, 144.96, 1)];
+    const blood = new Set(["Windsor0", "Melbourne0"]);
+    expect(mapRegions(far, 2, { blood, descendants: none }).regions[1][0].place).toBe("Windsor");
+    expect(mapRegions(far, 2, { blood, descendants: new Set(["Melbourne0"]) }).regions[1][0].place).toBe("Melbourne");
   });
 });

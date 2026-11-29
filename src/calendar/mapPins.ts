@@ -296,6 +296,12 @@ export function layoutCallouts(flags: MapFlag[], widthEm: number, heightEm: numb
   return out;
 }
 
+/** The recipient's relatives by blood, and among them the descendants. */
+export interface MapKin {
+  blood: ReadonlySet<string>;
+  descendants: ReadonlySet<string>;
+}
+
 /** The most maps one picture is split into. */
 export const MAX_REGIONS = 3;
 
@@ -305,10 +311,11 @@ export const MAX_REGIONS = 3;
  * country rather than one of the ocean between them. The first region is
  * where most live ({@link framePins}); the ones left off it are framed again,
  * and so on up to `max` (the picture has room for so many, {@link MAX_REGIONS}
- * at most). Given the recipient's `blood` relatives, a region beyond the first
- * gets a map only where one of them lives. Whoever is left is `away`.
+ * at most). Given the recipient's `kin`, a region beyond the first gets a map
+ * only where a blood relative lives, and one where a descendant lives before
+ * the others. Whoever is left is `away`.
  */
-export function mapRegions(pins: MapPin[], max = MAX_REGIONS, blood?: ReadonlySet<string>): { regions: MapPin[][]; away: MapPin[] } {
+export function mapRegions(pins: MapPin[], max = MAX_REGIONS, kin?: MapKin): { regions: MapPin[][]; away: MapPin[] } {
   // Every region there is, then the most peopled of them as far as the room goes.
   const all: MapPin[][] = [];
   for (let rest = pins; rest.length; ) {
@@ -319,9 +326,14 @@ export function mapRegions(pins: MapPin[], max = MAX_REGIONS, blood?: ReadonlySe
   const people = (r: MapPin[]) => r.reduce((n, p) => n + p.ids.length, 0);
   all.sort((a, b) => people(b) - people(a));
   const shown = Math.max(1, Math.min(max, MAX_REGIONS));
-  // A far-off region earns a map through a blood relative living there: a
-  // cousin's partner alone abroad is named in the line under the maps.
   const [home, ...far] = all;
-  const own = far.filter((r) => !blood || r.some((p) => p.ids.some((id) => blood.has(id)))).slice(0, shown - 1);
+  // A far-off region earns a map through a blood relative living there — a
+  // cousin's partner alone abroad is named in the line under the maps — and
+  // a child's family overseas comes before a cousin's, however many they are.
+  const livesIn = (r: MapPin[], of: ReadonlySet<string>) => r.some((p) => p.ids.some((id) => of.has(id)));
+  const own = far
+    .filter((r) => !kin || livesIn(r, kin.blood))
+    .sort((a, b) => (kin ? Number(livesIn(b, kin.descendants)) - Number(livesIn(a, kin.descendants)) : 0))
+    .slice(0, shown - 1);
   return { regions: home ? [home, ...own] : [], away: far.filter((r) => !own.includes(r)).flat() };
 }
