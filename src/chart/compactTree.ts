@@ -9,7 +9,7 @@
 // this module free of the DOM.
 
 import type { TreeNode } from "./personTree";
-import { PAD, type Flat, type Placed } from "./treeLayout";
+import { ANCESTOR_KEY_PREFIX, PAD, type Flat, type Placed } from "./treeLayout";
 
 /** Height of one line of text, in canvas px. */
 export const COMPACT_ROW_H = 14;
@@ -54,20 +54,30 @@ export interface CompactLaid {
   flat: Flat;
 }
 
+interface Slot { node: TreeNode; depth: number; lane: number; groups: Group[]; partners: Slot[] }
+/** One family's children and the line they hang from. */
+interface Group { from: Slot; kids: Slot[]; union?: number }
+
+/** A tree given its lanes and columns, before anything is drawn. */
+interface Measured {
+  top: Slot;
+  /** Each column's trunk, from the root's at 0, and its longest line. */
+  colX: number[];
+  colWidth: number[];
+  lanes: number;
+  /** How far the columns reach from the root's trunk. */
+  extent: number;
+}
+
 /**
- * Lay `root` out as a compact tree. `widthOf` is the drawn width of a node's
- * line of text.
+ * Give every person of `root` a lane and a column.
  *
  * A person takes a lane, each spouse the next one down. The children start on
  * the person's own lane in the next column and stack downwards; a branch that
  * has children of its own is followed by an empty lane, so the families of one
  * column read apart. A later union's children hang from that spouse's line.
  */
-export function layoutCompact(root: TreeNode, widthOf: (node: TreeNode) => number): CompactLaid {
-  interface Slot { node: TreeNode; depth: number; lane: number; groups: Group[]; partners: Slot[] }
-  /** One family's children and the line they hang from. */
-  interface Group { from: Slot; kids: Slot[]; union?: number }
-
+function measure(root: TreeNode, widthOf: (node: TreeNode) => number): Measured {
   const colWidth: number[] = [];
   const widen = (depth: number, node: TreeNode) => {
     colWidth[depth] = Math.max(colWidth[depth] ?? 0, widthOf(node));
@@ -114,45 +124,99 @@ export function layoutCompact(root: TreeNode, widthOf: (node: TreeNode) => numbe
   for (let d = 0; d < colWidth.length; d++) {
     colX[d] = d === 0 ? 0 : colX[d - 1] + COMPACT_STUB + colWidth[d - 1] + COL_GAP;
   }
+  const last = colWidth.length - 1;
+  return { top, colX, colWidth, lanes, extent: colX[last] + COMPACT_STUB + colWidth[last] };
+}
 
-  const nodes: Placed[] = [];
-  const edges: Flat["edges"] = [];
+/**
+ * Draw a measured tree with its root's trunk at `ox`. `mirror` draws it the
+ * other way — columns running left, every line ending at its trunk — and
+ * leaves the root out: the half of a bowtie that hangs the ancestors off a
+ * root the other half has already drawn. Its keys take the ancestors' prefix.
+ */
+function draw(m: Measured, widthOf: (node: TreeNode) => number, ox: number, mirror: boolean, flat: Flat): Placed {
+  // Mirrored about the root's text start, so the first connector leaves the
+  // root's line as far to its left as an ordinary one does to the right.
+  const at = (x: number) => (mirror ? ox + 2 * COMPACT_STUB - x : ox + x);
+  const prefix = mirror ? ANCESTOR_KEY_PREFIX : "";
   const midY = (s: Slot) => s.lane * COMPACT_ROW_H + COMPACT_ROW_H / 2;
+  const placeNode = (s: Slot): Placed => {
+    const colX = m.colX[s.depth];
+    const placed: Placed = {
+      ...s.node,
+      key: prefix + s.node.key,
+      ...(s.node.repeatOf ? { repeatOf: prefix + s.node.repeatOf } : null),
+      // A node's x is where its text starts, less the stub — also mirrored,
+      // where the text ends at the trunk instead.
+      x: mirror ? ox - colX - widthOf(s.node) : ox + colX,
+      y: s.lane * COMPACT_ROW_H,
+      children: [],
+      partners: [],
+    };
+    if (!(mirror && s === m.top)) flat.nodes.push(placed);
+    return placed;
+  };
   const build = (slot: Slot): Placed => {
-    const x = colX[slot.depth];
-    const placed: Placed = { ...slot.node, x, y: slot.lane * COMPACT_ROW_H, children: [], partners: [] };
-    nodes.push(placed);
-    const partners: Placed[] = slot.partners.map((p) => {
-      const pp: Placed = { ...p.node, x, y: p.lane * COMPACT_ROW_H, children: [], partners: [] };
-      nodes.push(pp);
-      return pp;
-    });
-    placed.partners = partners;
+    const placed = placeNode(slot);
+    placed.partners = slot.partners.map(placeNode);
     slot.groups.forEach((group, gi) => {
       const kids = group.kids.map(build);
       // The tree keeps a union's children under its spouse, wherever the
       // connector leaves from.
-      (group.union === undefined ? placed : partners[group.union]).children = kids;
+      (group.union === undefined ? placed : placed.partners[group.union]).children = kids;
 
-      const fromX = x + COMPACT_STUB + widthOf(group.from.node) + TEXT_GAP;
+      const fromX = m.colX[slot.depth] + COMPACT_STUB + widthOf(group.from.node) + TEXT_GAP;
       const fromY = midY(group.from);
-      const childX = colX[slot.depth + 1];
-      const trunkX = childX - Math.min(gi, TRUNK_MAX) * TRUNK_STEP;
+      const childX = m.colX[slot.depth + 1];
+      const trunkX = at(childX - Math.min(gi, TRUNK_MAX) * TRUNK_STEP);
       const lastY = midY(group.kids[group.kids.length - 1]);
-      let d = `M${fromX},${fromY} H${trunkX}`;
+      let d = `M${at(fromX)},${fromY} H${trunkX}`;
       if (lastY > fromY) d += ` V${lastY}`;
-      for (const kid of group.kids) d += ` M${trunkX},${midY(kid)} H${childX + COMPACT_STUB - TEXT_GAP}`;
-      edges.push({ id: `${group.from.node.key}->${group.kids[0].node.key}`, d });
+      for (const kid of group.kids) d += ` M${trunkX},${midY(kid)} H${at(childX + COMPACT_STUB - TEXT_GAP)}`;
+      flat.edges.push({ id: `${prefix}${group.from.node.key}->${group.kids[0].node.key}`, d });
     });
     return placed;
   };
-  const placedRoot = build(top);
+  return build(m.top);
+}
 
-  const last = colWidth.length - 1;
+/** Lay `root` out as a compact tree. `widthOf` is the drawn width of a node's
+ *  line of text. */
+export function layoutCompact(root: TreeNode, widthOf: (node: TreeNode) => number): CompactLaid {
+  const m = measure(root, widthOf);
+  const flat: Flat = { nodes: [], edges: [] };
   return {
-    root: placedRoot,
-    width: colX[last] + COMPACT_STUB + colWidth[last] + PAD * 2,
-    height: lanes * COMPACT_ROW_H + PAD * 2,
-    flat: { nodes, edges },
+    root: draw(m, widthOf, 0, false, flat),
+    width: m.extent + PAD * 2,
+    height: m.lanes * COMPACT_ROW_H + PAD * 2,
+    flat,
+  };
+}
+
+/**
+ * The compact bowtie: the descendants as {@link layoutCompact} draws them, and
+ * the ancestors mirrored to the root's left, both from the root's own line at
+ * the top. The root is drawn once, with the descendants; the ancestors' keys
+ * carry {@link ANCESTOR_KEY_PREFIX}, as in the boxed bowtie.
+ */
+export function layoutCompactBowtie(
+  ancestors: TreeNode,
+  descendants: TreeNode,
+  widthOf: (node: TreeNode) => number,
+): CompactLaid {
+  // The ancestors' root is not drawn: its column is the root's own line.
+  const ancWidth = (n: TreeNode) => (n === ancestors ? 0 : widthOf(n));
+  const a = measure(ancestors, ancWidth);
+  const d = measure(descendants, widthOf);
+  // Everything left of the root's trunk: the ancestor columns past the root's.
+  const ox = a.colX.length > 1 ? a.extent - 2 * COMPACT_STUB : 0;
+  const flat: Flat = { nodes: [], edges: [] };
+  const root = draw(d, widthOf, ox, false, flat);
+  draw(a, ancWidth, ox, true, flat);
+  return {
+    root,
+    width: ox + d.extent + PAD * 2,
+    height: Math.max(a.lanes, d.lanes) * COMPACT_ROW_H + PAD * 2,
+    flat,
   };
 }

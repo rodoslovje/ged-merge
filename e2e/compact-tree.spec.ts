@@ -7,7 +7,7 @@ const SAMPLE = path.resolve(__dirname, "../src/__fixtures__/corpus/reunion-5.5.1
 
 // The compact tree draws a line of text per person instead of a box, and
 // answers to the canvas as the boxed tree does: a click opens the person's
-// panel, and the choice survives a change of direction.
+// panel, and it draws either direction or both at once.
 test("the compact tree draws people as lines and selects them", async ({ page }) => {
   await page.goto("/");
   await page.locator("input.file-input").first().setInputFiles(SAMPLE);
@@ -19,9 +19,11 @@ test("the compact tree draws people as lines and selects them", async ({ page })
   await page.getByRole("tablist", { name: "Layout" }).getByRole("tab", { name: "Compact" }).click();
   const lines = page.locator("svg.compact-tree g.compact-node");
   await expect(lines.first()).toBeVisible();
-  // One direction at a time: the bowtie is not offered.
   const directions = page.getByRole("tablist", { name: "Direction" });
-  await expect(directions.getByRole("tab")).toHaveCount(2);
+  // Both at once: the ancestors sit left of the root's line.
+  await directions.getByRole("tab", { name: /Both/ }).click();
+  const ancestor = page.locator('svg.compact-tree g.compact-node[data-key^="a:"]').first();
+  await expect(ancestor).toBeVisible();
 
   await directions.getByRole("tab", { name: /Ancestors/ }).click();
   await expect(lines.first()).toBeVisible();

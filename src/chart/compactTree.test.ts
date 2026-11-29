@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TreeNode } from "./personTree";
-import { COMPACT_ROW_H, compactSegments, layoutCompact } from "./compactTree";
+import { COMPACT_ROW_H, COMPACT_STUB, compactSegments, layoutCompact, layoutCompactBowtie } from "./compactTree";
 
 function node(key: string, children: TreeNode[] = [], partners: TreeNode[] = []): TreeNode {
   return { key, status: "main-only", name: key, years: "", living: false, sex: "U", detail: "", children, partners } as TreeNode;
@@ -48,6 +48,33 @@ describe("layoutCompact", () => {
   it("draws every person once, spouses included", () => {
     const tree = node("root", [node("k")], [node("w", [node("a"), node("b")])]);
     expect(layoutCompact(tree, width).flat.nodes.map((n) => n.key).sort()).toEqual(["a", "b", "k", "root", "w"]);
+  });
+});
+
+describe("layoutCompactBowtie", () => {
+  const anc = node("root", [node("father", [node("grandfather")]), node("mother")]);
+  const desc = node("root", [], [node("wife", [node("kid")])]);
+  const laid = layoutCompactBowtie(anc, desc, width);
+  const at = (key: string) => laid.flat.nodes.find((n) => n.key === key)!;
+
+  it("draws the root once and prefixes the ancestors' keys", () => {
+    expect(laid.flat.nodes.map((n) => n.key).sort()).toEqual(["a:father", "a:grandfather", "a:mother", "kid", "root", "wife"]);
+    expect(new Set(laid.flat.edges.map((e) => e.id)).size).toBe(laid.flat.edges.length);
+  });
+
+  it("puts the ancestors left of the root, each line ending at its column's trunk", () => {
+    const end = (key: string, name: string) => at(key).x + COMPACT_STUB + width(node(name));
+    expect(end("a:father", "father")).toBe(end("a:mother", "mother"));
+    expect(end("a:father", "father")).toBeLessThan(at("root").x);
+    expect(end("a:grandfather", "grandfather")).toBeLessThan(at("a:father").x);
+    expect(at("kid").x).toBeGreaterThan(at("root").x);
+    expect(Math.min(...laid.flat.nodes.map((n) => n.x))).toBeGreaterThanOrEqual(-COMPACT_STUB);
+  });
+
+  it("starts both halves on the root's lane", () => {
+    expect(at("root").y).toBe(0);
+    expect(at("a:father").y).toBe(0);
+    expect(at("kid").y).toBe(0);
   });
 });
 

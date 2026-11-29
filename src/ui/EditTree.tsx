@@ -6,6 +6,7 @@ import { buildPersonTree, countTreePeople, pruneTree, someTreeNode, treeDepth, t
 import { buildCompleteTree, connectedCount, flattenComplete, layoutComplete, type CompleteLaid } from "../chart/completeTree";
 import { buildFamilyGraph, graphBranches } from "../chart/familyGraph";
 import {
+  ANCESTOR_KEY_PREFIX,
   TEXT_X_PHOTO,
   TEXT_X_PLAIN,
   addressOverflows,
@@ -21,7 +22,7 @@ import {
   type ChartDirection,
   type Placed,
 } from "../chart/treeLayout";
-import { COMPACT_ROW_H, layoutCompact, type CompactLine } from "../chart/compactTree";
+import { COMPACT_ROW_H, layoutCompact, layoutCompactBowtie, type CompactLine } from "../chart/compactTree";
 import { CompactTreeSvg, compactLineWidth } from "./CompactTreeSvg";
 import { Segmented, type SegmentedItem } from "./Segmented";
 import { AXIS_TINT, CHART_AXES, fanPosition, indexPositions, type NodePosition } from "../chart/nodeColor";
@@ -147,9 +148,8 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // kind (fan / circle) is radial.
   const radial = settings.type === "fan";
   const isGrid = !radial && settings.treeLayout === "grid";
-  // The compact tree is lines of text in columns: one direction at a time,
-  // always left to right. A bowtie or Complete Tree chosen elsewhere shows as
-  // the descendants here.
+  // The compact tree is lines of text in columns, always left to right. It
+  // has no Complete Tree: one chosen elsewhere shows as the direction here.
   const isCompact = !radial && settings.treeLayout === "compact";
   // "Both" is the bowtie: the layered chart draws the ancestors before the
   // root and the descendants after it; the radial chart shares one circle
@@ -157,8 +157,8 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // direction the single-direction code paths still read.
   // The Complete Tree replaces the direction while chosen; the fan has none.
   const complete = completeChosen && !radial && !isCompact;
-  const bowtie = direction === "both" && !complete && !isCompact;
-  const mode: TreeMode = complete ? "descendants" : direction === "both" ? (isCompact ? "descendants" : "ancestors") : direction;
+  const bowtie = direction === "both" && !complete;
+  const mode: TreeMode = complete ? "descendants" : direction === "both" ? "ancestors" : direction;
   // The radial bowtie is a full circle whatever the shape setting says.
   const variant = bowtie && radial ? "circle" : isCompact ? "compact" : pedigreeVariant(settings);
   const rootPerson = mainDs.individuals.get(currentRootId);
@@ -294,7 +294,11 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   const compact = useMemo(() => {
     if (!isCompact || !tree) return undefined;
     const fields = { date: settings.showMarriageDate, place: settings.showMarriagePlace };
+    // A line by the key it is drawn under (a bowtie's ancestors carry a
+    // prefix), its width by the node the layout asks about.
     const lines = new Map<string, CompactLine & { width: number }>();
+    const widths = new Map<TreeNode, number>();
+    let prefix = "";
     const add = (n: TreeNode, partner: boolean) => {
       const hidden = hiddenName(t, settings.privacyLiving, livingNameOf, n.main ?? n.incoming, n.living, n.sex);
       const span = hidden
@@ -307,18 +311,28 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
         rest: [span && `(${span})`, place].filter(Boolean).join(" ") || undefined,
         mark: n.repeat && n.repeatOf ? "→" : n.hidden !== undefined ? `+${n.hidden}` : undefined,
       };
-      lines.set(n.key, { ...line, width: compactLineWidth(line) });
+      const width = compactLineWidth(line);
+      widths.set(n, width);
+      lines.set(prefix + n.key, { ...line, width });
     };
-    (function walk(n: TreeNode) {
+    const walk = (n: TreeNode) => {
       add(n, false);
       n.children.forEach(walk);
       for (const p of n.partners) {
         add(p, true);
         p.children.forEach(walk);
       }
-    })(tree);
-    return { ...layoutCompact(tree, (n) => lines.get(n.key)?.width ?? 0), lines };
-  }, [isCompact, tree, settings, t, livingNameOf]);
+    };
+    const widthOf = (n: TreeNode) => widths.get(n) ?? 0;
+    if (bowtie && shown.ancestors && shown.descendants) {
+      walk(shown.descendants);
+      prefix = ANCESTOR_KEY_PREFIX;
+      walk(shown.ancestors);
+      return { ...layoutCompactBowtie(shown.ancestors, shown.descendants, widthOf), lines };
+    }
+    walk(tree);
+    return { ...layoutCompact(tree, widthOf), lines };
+  }, [isCompact, tree, bowtie, shown, settings, t, livingNameOf]);
 
   const laid = useMemo<CompleteLaid | BowtieLaid | ReturnType<typeof layout> | undefined>(
     () =>
@@ -748,7 +762,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
             label={t("tree.direction")}
             value={complete ? "complete" : bowtie ? "both" : mode}
             onChange={(k) => (k === "complete" ? onCompleteChange?.(true) : chooseDirection(k))}
-            items={isCompact ? directions.filter((d) => d.key !== "both") : directions}
+            items={directions}
           />
           {bowtie && radial && <FanSiblingsToggle />}
         </>
