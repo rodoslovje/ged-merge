@@ -85,7 +85,7 @@ export const CompactTreeSvg = memo(function CompactTreeSvg({
               <text className="compact-line" xmlSpace="preserve" x={COMPACT_STUB} y={COMPACT_ROW_H / 2} dominantBaseline="central">
                 {compactSegments(line).map((seg) =>
                   seg.part === "name" ? (
-                    <tspan key={seg.part} className="compact-name" fill={colorOf?.(n)}>{seg.text}</tspan>
+                    <tspan key={seg.part} className="compact-name" style={{ fill: colorOf?.(n) }}>{seg.text}</tspan>
                   ) : seg.part === "mark" ? (
                     <tspan
                       key={seg.part}

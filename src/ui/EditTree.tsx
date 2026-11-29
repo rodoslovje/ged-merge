@@ -47,7 +47,7 @@ import { ChartRootTitle } from "./ChartRootTitle";
 import { useStableHandler } from "./edit/useStableHandler";
 import { individualFieldRows } from "../review/fields";
 import { decisionStatusByMainId, type CandidateDecision, type MatchDecisionStatus } from "../review/types";
-import { sexClass } from "./sex";
+import { sexClass, sexColorVar } from "./sex";
 import { TreeSvg } from "./TreeSvg";
 import { TreeNodePanel } from "./TreeNodePanel";
 import { chartSlug } from "./exportSvg";
@@ -308,7 +308,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
       const line: CompactLine = {
         lead: partner ? formatMarriage(n.marriage, fields, settings.privacyLiving) ?? MARRIAGE_SYMBOL : undefined,
         name: hidden ?? n.name,
-        rest: [span && `(${span})`, place].filter(Boolean).join(" ") || undefined,
+        rest: [span, place].filter(Boolean).join(", ") || undefined,
         mark: n.repeat && n.repeatOf ? "→" : n.hidden !== undefined ? `+${n.hidden}` : undefined,
       };
       const width = compactLineWidth(line);
@@ -531,11 +531,11 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   );
   const find = useChartFind(findSources, mainDs.individuals, revealNode, changeRoot);
 
-  // The compact tree's names take the Color axis's colour, and stay plain ink
-  // on the plain one. A line's closing marker jumps to where the branch is
+  // The compact tree's names take the Color axis's colour, and on the plain
+  // one the sex colour names carry in the lists. A line's closing marker jumps to where the branch is
   // drawn, or carries on from a person the generation limit cut.
   const compactColorOf = useMemo(
-    () => (colorer.axis === "plain" ? undefined : (n: TreeNode) => colorOf(n)),
+    () => (colorer.axis === "plain" ? (n: TreeNode) => sexColorVar(n.sex) : (n: TreeNode) => colorOf(n)),
     [colorer.axis, colorOf],
   );
   const jumpTo = find.jumpTo;
