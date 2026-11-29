@@ -299,14 +299,17 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
     const lines = new Map<string, CompactLine & { width: number }>();
     const widths = new Map<TreeNode, number>();
     let prefix = "";
-    const add = (n: TreeNode, partner: boolean) => {
+    // Walking ancestors: a node's children are its parents, and its marriage
+    // is theirs.
+    let ancestral = mode === "ancestors";
+    const add = (n: TreeNode, lead?: string) => {
       const hidden = hiddenName(t, settings.privacyLiving, livingNameOf, n.main ?? n.incoming, n.living, n.sex);
       const span = hidden
         ? undefined
         : lifespanLine(settings, { years: n.years, age: n.age, ageText: n.age !== undefined ? ageStandalone(t, n.sex, n.age) : undefined });
       const place = !hidden && settings.showPlace ? n.place : undefined;
       const line: CompactLine = {
-        lead: partner ? formatMarriage(n.marriage, fields, settings.privacyLiving) ?? MARRIAGE_SYMBOL : undefined,
+        lead,
         name: hidden ?? n.name,
         years: span,
         approx: span ? n.yearsApprox : undefined,
@@ -317,24 +320,30 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
       widths.set(n, width);
       lines.set(prefix + n.key, { ...line, width });
     };
-    const walk = (n: TreeNode) => {
-      add(n, false);
-      n.children.forEach(walk);
+    const marriageOf = (n: TreeNode) => formatMarriage(n.marriage, fields, settings.privacyLiving);
+    const walk = (n: TreeNode, lead?: string) => {
+      add(n, lead);
+      // The parents' marriage leads the line of the second of them, as a
+      // spouse's line carries the couple's among the descendants.
+      const wed = ancestral ? marriageOf(n) : undefined;
+      n.children.forEach((c, i) => walk(c, i === n.children.length - 1 ? wed : undefined));
       for (const p of n.partners) {
-        add(p, true);
-        p.children.forEach(walk);
+        add(p, marriageOf(p) ?? MARRIAGE_SYMBOL);
+        p.children.forEach((c) => walk(c));
       }
     };
     const widthOf = (n: TreeNode) => widths.get(n) ?? 0;
     if (bowtie && shown.ancestors && shown.descendants) {
+      ancestral = false;
       walk(shown.descendants);
       prefix = ANCESTOR_KEY_PREFIX;
+      ancestral = true;
       walk(shown.ancestors);
       return { ...layoutCompactBowtie(shown.ancestors, shown.descendants, widthOf), lines };
     }
     walk(tree);
     return { ...layoutCompact(tree, widthOf), lines };
-  }, [isCompact, tree, bowtie, shown, settings, t, livingNameOf]);
+  }, [isCompact, tree, mode, bowtie, shown, settings, t, livingNameOf]);
 
   const laid = useMemo<CompleteLaid | BowtieLaid | ReturnType<typeof layout> | undefined>(
     () =>
