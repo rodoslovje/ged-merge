@@ -197,6 +197,9 @@ export function ViewerApp({ tree, ds }: { tree: PublishedTree; ds: Dataset }) {
     const own = id === undefined ? (authorStart ? NO_START : undefined) : id === authorStart ? undefined : id;
     setOwnStart(own);
     writeStored(START_KEY, own);
+    // A relationship opened from here on is to the new start person, not to
+    // the one an earlier relationship's address named.
+    setRelationFrom(undefined);
   };
   // Where Charts opens: the start person, else the author's.
   const chartsRoot = startXref ?? authorStart;

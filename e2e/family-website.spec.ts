@@ -189,6 +189,12 @@ test("the family website downloads as one page that works from disk", async ({ p
   await page.getByRole("option", { name: "Make this person the start person" }).click();
   await page.goto(relationship.replace(/#.*$/, `#/p/${daughter}`));
   await expect(page.locator(".site-person-kinship")).toHaveText("Daughter");
+  // Her relationship is to the new start person, not to Ivana, whom the last
+  // relationship's address named.
+  await page.locator(".site-chart", { hasText: "Relationship" }).click();
+  await expect(page).toHaveURL(relationship);
+  await page.goBack();
+  await expect(page.locator(".site-person-kinship")).toHaveText("Daughter");
   await page.locator(".site-chart", { hasText: "Fan" }).click();
   await expect(page).toHaveURL(/#\/c\/p[0-9a-z]+\/fan$/);
   await page.getByRole("tab", { name: "Tree", exact: true }).click();
