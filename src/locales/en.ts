@@ -2566,6 +2566,7 @@ export const en = {
   "tree.settings.privacy.living.name": "Full name",
   "tree.settings.privacy.living.all": "All details",
   "tree.settings.notForRadial": "Not available on fan / circle charts",
+  "tree.settings.notForCompact": "Not available on the compact tree",
   "charts.kind.label": "Chart kind",
   "timeline.button": "Timeline",
   "tree.settings.timeline.events": "Events",

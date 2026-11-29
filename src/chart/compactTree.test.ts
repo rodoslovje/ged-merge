@@ -82,5 +82,7 @@ describe("compactSegments", () => {
   it("joins the parts with single spaces", () => {
     expect(compactSegments({ lead: "⚭ 1726", name: "Neža Traven", rest: "(1704)", mark: "+3" }).map((s) => s.text).join(""))
       .toBe("⚭ 1726 Neža Traven (1704) +3");
+    expect(compactSegments({ name: "Neža Traven", years: "1704–1760", rest: "Kranj" }).map((s) => s.text).join(""))
+      .toBe("Neža Traven 1704–1760, Kranj");
   });
 });

@@ -2854,6 +2854,7 @@ export const sl = {
   "tree.settings.privacy.living.name": "Ime in priimek",
   "tree.settings.privacy.living.all": "Vsi podatki",
   "tree.settings.notForRadial": "Ni na voljo za pahljačo / krog",
+  "tree.settings.notForCompact": "Ni na voljo za strnjeno drevo",
   "charts.kind.label": "Vrsta diagrama",
   "timeline.button": "Časovnica",
   "tree.settings.timeline.events": "Dogodki",

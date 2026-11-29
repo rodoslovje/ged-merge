@@ -308,7 +308,9 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
       const line: CompactLine = {
         lead: partner ? formatMarriage(n.marriage, fields, settings.privacyLiving) ?? MARRIAGE_SYMBOL : undefined,
         name: hidden ?? n.name,
-        rest: [span, place].filter(Boolean).join(", ") || undefined,
+        years: span,
+        approx: span ? n.yearsApprox : undefined,
+        rest: place,
         mark: n.repeat && n.repeatOf ? "→" : n.hidden !== undefined ? `+${n.hidden}` : undefined,
       };
       const width = compactLineWidth(line);
@@ -742,7 +744,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
       }
       actions={
         <>
-          <ChartSettings availableGenerations={shownDepth} kinshipFrom />
+          <ChartSettings availableGenerations={shownDepth} kinshipFrom compact={isCompact} />
           <ChartExportMenu
             disabled={!activeLaid}
             slug={chartSlug(exportName, directionLabel)}

@@ -8,6 +8,7 @@
 // so the text has to be measured — the caller hands in the widths, which keeps
 // this module free of the DOM.
 
+import type { YearsApprox } from "../gedcom/lifespan";
 import type { TreeNode } from "./personTree";
 import { ANCESTOR_KEY_PREFIX, PAD, type Flat, type Placed } from "./treeLayout";
 
@@ -25,22 +26,28 @@ const TRUNK_STEP = 5;
 const TRUNK_MAX = 3;
 
 /** One line of the compact tree, as text: the marriage ahead of a spouse's
- *  name, the name, what follows it (lifespan, place), and a closing marker
- *  ("+12" not shown, "→" drawn elsewhere). */
+ *  name, the name, the lifespan (`approx` — which of its years are not exact),
+ *  what follows it (the place), and a closing marker ("+12" not shown, "→"
+ *  drawn elsewhere). */
 export interface CompactLine {
   lead?: string;
   name: string;
+  years?: string;
+  approx?: YearsApprox;
   rest?: string;
   mark?: string;
 }
 
+export type CompactPart = "lead" | "name" | "years" | "rest" | "mark";
+
 /** The parts of a line with the spaces between them, in drawing order — one
  *  rule for what is measured and what is drawn. */
-export function compactSegments(line: CompactLine): { text: string; part: keyof CompactLine }[] {
-  const out: { text: string; part: keyof CompactLine }[] = [];
+export function compactSegments(line: CompactLine): { text: string; part: CompactPart }[] {
+  const out: { text: string; part: CompactPart }[] = [];
   if (line.lead) out.push({ text: `${line.lead} `, part: "lead" });
   out.push({ text: line.name, part: "name" });
-  if (line.rest) out.push({ text: ` ${line.rest}`, part: "rest" });
+  if (line.years) out.push({ text: ` ${line.years}`, part: "years" });
+  if (line.rest) out.push({ text: `${line.years ? "," : ""} ${line.rest}`, part: "rest" });
   if (line.mark) out.push({ text: ` ${line.mark}`, part: "mark" });
   return out;
 }
