@@ -43,9 +43,12 @@ interface PictureProps extends Props {
   split?: boolean;
   /** The reader's own line above the maps. */
   title?: string;
+  /** The recipient's blood relatives: a far-off region gets a map of its own
+   *  only where one of them lives. */
+  blood?: ReadonlySet<string>;
 }
 
-export function MapPicture({ pins, nameOf, names = true, place = "residence", split = true, title }: PictureProps) {
+export function MapPicture({ pins, nameOf, names = true, place = "residence", split = true, title, blood }: PictureProps) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   // Several maps stand side by side in a wide picture, one above the other in a tall one.
@@ -64,7 +67,7 @@ export function MapPicture({ pins, nameOf, names = true, place = "residence", sp
   }, []);
   // A map of each region the family lives in, the most peopled first and
   // largest; whoever lives beyond them is named in a line under the maps.
-  const { regions, away } = useMemo(() => mapRegions(pins, split ? room?.maps ?? 1 : 1), [pins, room, split]);
+  const { regions, away } = useMemo(() => mapRegions(pins, split ? room?.maps ?? 1 : 1, blood), [pins, room, split, blood]);
   if (!pins.length) return <div className="cal-map" ref={ref}><div className="cal-photo-empty">{t(place === "birth" ? "calendar.map.emptyBirth" : "calendar.map.empty")}</div></div>;
   const people = regions.map((r) => r.reduce((n, p) => n + p.ids.length, 0));
   const total = people.reduce((a, b) => a + b, 0);

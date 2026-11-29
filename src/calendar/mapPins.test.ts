@@ -145,6 +145,26 @@ describe("layoutCallouts", () => {
     expect(layoutCallouts(many, 40, 80, 0, 0.5, false, 0)[0].names).toBe(0);
   });
 
+  it("hands a crowded side's places to the other before it drops names", () => {
+    // Twelve places west of the middle: one column holds them only without
+    // names, the two together with three each.
+    const west = Array.from({ length: 12 }, (_, i) => flag(`P${i}`, 0.2 + i * 0.02, i / 12, 6));
+    const list = layoutCallouts(west, 40, 30);
+    const right = list.filter((c) => c.side === "right");
+    expect(right.length).toBeGreaterThan(0);
+    expect(Math.min(...list.map((c) => c.names))).toBeGreaterThanOrEqual(2);
+    // The ones handed over are those nearest the middle.
+    expect(Math.min(...right.map((c) => c.x))).toBeGreaterThan(Math.max(...list.filter((c) => c.side === "left").map((c) => c.x)));
+    // One column, as on a narrow map, cannot: the names go.
+    expect(layoutCallouts(west, 40, 30, 0, 0.5, true)[0].names).toBe(0);
+  });
+
+  it("lets a side with room write out more names than a crowded one", () => {
+    const list = layoutCallouts([...Array.from({ length: 8 }, (_, i) => flag(`W${i}`, 0.1 + i * 0.01, i / 8, 6)), flag("East", 0.9, 0.5, 6)], 40, 30);
+    const east = list.find((c) => c.place === "East")!;
+    expect(east.names).toBeGreaterThan(Math.min(...list.map((c) => c.names)));
+  });
+
   it("lets two neighbours change places rather than cross their lines", () => {
     // A coast and its hinterland: places at one height but far apart across
     // the map, with boxes pushed well below them by the ones above.
@@ -196,5 +216,14 @@ describe("mapRegions", () => {
     ]);
     expect(regions).toHaveLength(3);
     expect(away.map((p) => p.place)).toHaveLength(1);
+  });
+
+  it("gives a far-off region a map only where a blood relative lives", () => {
+    const pins = [pin("Kranj", 46.24, 14.36, 40), pin("La Châtre", 46.58, 1.99, 1), pin("Wrocław", 51.1, 17.03, 1)];
+    const { regions, away } = mapRegions(pins, 3, new Set(["Kranj0", "Wrocław0"]));
+    expect(regions.map((r) => r.map((p) => p.place))).toEqual([["Kranj"], ["Wrocław"]]);
+    expect(away.map((p) => p.place)).toEqual(["La Châtre"]);
+    // The first region is the family's home whoever lives there.
+    expect(mapRegions(pins, 3, new Set()).regions.map((r) => r[0].place)).toEqual(["Kranj"]);
   });
 });

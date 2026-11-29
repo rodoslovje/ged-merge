@@ -210,8 +210,10 @@ const boxHeight = (count: number, names: number) => boxLines(count, names) * CAL
  * The flags laid out as callouts in a column down each side of a map
  * `heightEm` tall, of which the last `footEm` are kept free. A flag goes to
  * the side its place is nearer, beside it where there is room; boxes that
- * would overlap are pushed apart, and when a column has more boxes than room
- * every box writes out fewer names — down to the place alone, with a count.
+ * would overlap are pushed apart. A column with more boxes than room hands
+ * the places nearest the middle to the other one, and only when both are full
+ * do the boxes write out fewer names — down to the place alone, with a count;
+ * a column with room to spare then writes out more than the crowded one.
  * Two neighbours whose lines would cross change places, so no line crosses
  * another of its side. `widthEm` is the map's width, `edgeEm` a box's
  * distance from its edge; `oneSide` keeps every box in the right-hand column,
@@ -219,22 +221,36 @@ const boxHeight = (count: number, names: number) => boxLines(count, names) * CAL
  */
 export function layoutCallouts(flags: MapFlag[], widthEm: number, heightEm: number, footEm = 0, edgeEm = 0.5, oneSide = false, maxNames: number = CALLOUT.names): Callout[] {
   const room = heightEm - footEm - CALLOUT.gap;
-  const sides = { left: [] as MapFlag[], right: [] as MapFlag[] };
+  const nearer = { left: [] as MapFlag[], right: [] as MapFlag[] };
   // A narrow map has room for one column: every box stands on the right.
-  for (const f of flags) sides[!oneSide && f.x < 0.5 ? "left" : "right"].push(f);
+  for (const f of flags) nearer[!oneSide && f.x < 0.5 ? "left" : "right"].push(f);
   const tall = (list: MapFlag[], names: number) => list.reduce((h, f) => h + boxHeight(f.ids.length, names) + CALLOUT.gap, CALLOUT.gap);
-  // A crowded side hands the places nearest the middle to the other one.
-  for (const [from, to] of oneSide ? [] : ([["left", "right"], ["right", "left"]] as const)) {
-    sides[from].sort((a, b) => Math.abs(b.x - 0.5) - Math.abs(a.x - 0.5));
-    while (sides[from].length > 1 && tall(sides[from], 0) > room && tall(sides[to], 0) + CALLOUT.line * 2 < room) sides[to].push(sides[from].pop()!);
-  }
-  let names = Math.min(maxNames, CALLOUT.names);
-  while (names > 0 && (tall(sides.left, names) > room || tall(sides.right, names) > room)) names--;
+  // The two columns when every box writes out `names`: a side too crowded for
+  // that hands the places nearest the middle to the other one, while it has room.
+  const split = (names: number) => {
+    const s = { left: [...nearer.left], right: [...nearer.right] };
+    for (const [from, to] of oneSide ? [] : ([["left", "right"], ["right", "left"]] as const)) {
+      s[from].sort((a, b) => Math.abs(b.x - 0.5) - Math.abs(a.x - 0.5));
+      while (s[from].length > 1 && tall(s[from], names) > room) {
+        const next = s[from][s[from].length - 1];
+        if (tall(s[to], names) + boxHeight(next.ids.length, names) + CALLOUT.gap > room) break;
+        s[to].push(s[from].pop()!);
+      }
+    }
+    return s;
+  };
+  const most = Math.min(maxNames, CALLOUT.names);
+  let least = most;
+  let sides = split(least);
+  while (least > 0 && (tall(sides.left, least) > room || tall(sides.right, least) > room)) sides = split(--least);
 
   const out: Callout[] = [];
   for (const side of ["left", "right"] as const) {
     // Where a line of this side meets its box, across the map.
     const inner = side === "left" ? edgeEm + CALLOUT.width : widthEm - edgeEm - CALLOUT.width;
+    // A side with room to spare writes out more names than the crowded one.
+    let names = least;
+    while (names < most && tall(sides[side], names + 1) <= room) names++;
     const stack = (order: MapFlag[]) => {
       const column = order.map((f) => {
         const h = boxHeight(f.ids.length, names);
@@ -289,9 +305,10 @@ export const MAX_REGIONS = 3;
  * country rather than one of the ocean between them. The first region is
  * where most live ({@link framePins}); the ones left off it are framed again,
  * and so on up to `max` (the picture has room for so many, {@link MAX_REGIONS}
- * at most). Whoever is left after that is `away`.
+ * at most). Given the recipient's `blood` relatives, a region beyond the first
+ * gets a map only where one of them lives. Whoever is left is `away`.
  */
-export function mapRegions(pins: MapPin[], max = MAX_REGIONS): { regions: MapPin[][]; away: MapPin[] } {
+export function mapRegions(pins: MapPin[], max = MAX_REGIONS, blood?: ReadonlySet<string>): { regions: MapPin[][]; away: MapPin[] } {
   // Every region there is, then the most peopled of them as far as the room goes.
   const all: MapPin[][] = [];
   for (let rest = pins; rest.length; ) {
@@ -302,5 +319,9 @@ export function mapRegions(pins: MapPin[], max = MAX_REGIONS): { regions: MapPin
   const people = (r: MapPin[]) => r.reduce((n, p) => n + p.ids.length, 0);
   all.sort((a, b) => people(b) - people(a));
   const shown = Math.max(1, Math.min(max, MAX_REGIONS));
-  return { regions: all.slice(0, shown), away: all.slice(shown).flat() };
+  // A far-off region earns a map through a blood relative living there: a
+  // cousin's partner alone abroad is named in the line under the maps.
+  const [home, ...far] = all;
+  const own = far.filter((r) => !blood || r.some((p) => p.ids.some((id) => blood.has(id)))).slice(0, shown - 1);
+  return { regions: home ? [home, ...own] : [], away: far.filter((r) => !own.includes(r)).flat() };
 }
