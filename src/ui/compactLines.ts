@@ -1,9 +1,9 @@
 import type { TreeNode } from "../chart/personTree";
 import { ANCESTOR_KEY_PREFIX } from "../chart/treeLayout";
-import { layoutCompact, layoutCompactBowtie, type CompactLaid, type CompactLine } from "../chart/compactTree";
+import { layoutCompact, layoutCompactBowtie, type CompactLaid, type CompactLine, type CompactNote, type CompactWidths } from "../chart/compactTree";
 import { ageStandalone, formatMarriage, lifespanLine, MARRIAGE_SYMBOL } from "../chart/nodeDisplay";
 import type { Translate } from "../locales/i18n";
-import { compactLineWidth } from "./CompactTreeSvg";
+import { compactLineWidth, compactNoteWidth } from "./CompactTreeSvg";
 import { hiddenName, type LivingNameOf } from "./useLivingName";
 
 // The compact tree's lines, as text, and the tree laid out around them — one
@@ -26,14 +26,18 @@ export type CompactSource =
   | { both: { ancestors: TreeNode; descendants: TreeNode } };
 
 /** A laid-out compact tree with the line of each drawn position, by its key. */
-export type CompactChart = CompactLaid & { lines: Map<string, CompactLine & { width: number }> };
+export type CompactChart = Omit<CompactLaid, "notes"> & {
+  lines: Map<string, CompactLine & { width: number }>;
+  notes: (CompactNote & { text: string })[];
+};
 
 /**
  * Write every person of `source` as a line and lay the tree out.
  *
- * A spouse's line leads with the marriage; among ancestors the parents'
- * marriage leads the line of the second of them. A person the privacy setting
- * hides keeps the name it leaves them and nothing else. With `marks`, a line
+ * A marriage with a date or a place is a line of its own above the spouse's;
+ * among ancestors, above the second parent's — where that column is mostly
+ * empty anyway. A bare marriage sign leads the spouse's line instead. A person
+ * the privacy setting hides keeps the name it leaves them and nothing else. With `marks`, a line
  * cut short says so at its end ("+12" not shown, "→" drawn elsewhere).
  */
 export function layCompact(
@@ -48,11 +52,21 @@ export function layCompact(
   // prefix), its width by the node the layout asks about.
   const lines: CompactChart["lines"] = new Map();
   const widths = new Map<TreeNode, number>();
+  const noteWidths = new Map<TreeNode, number>();
+  const noteTexts = new Map<string, string>();
   let prefix = "";
   // Walking ancestors: a node's children are its parents, and its marriage
   // is theirs.
   let ancestral = false;
-  const add = (n: TreeNode, lead?: string) => {
+  const add = (n: TreeNode, marriage?: string) => {
+    // A marriage that says when or where takes the line above; a lone sign
+    // (the wedding's, a divorce's) stays ahead of the name.
+    const note = marriage?.includes(" ") ? marriage : undefined;
+    const lead = note ? undefined : marriage;
+    if (note) {
+      noteWidths.set(n, compactNoteWidth(note));
+      noteTexts.set(prefix + n.key, note);
+    }
     const hidden = hiddenName(t, display.privacyLiving, livingNameOf, n.main ?? n.incoming, n.living, n.sex);
     const span = hidden
       ? undefined
@@ -79,16 +93,21 @@ export function layCompact(
       p.children.forEach((c) => walk(c));
     }
   };
-  const widthOf = (n: TreeNode) => widths.get(n) ?? 0;
+  const widthOf: CompactWidths = { line: (n) => widths.get(n) ?? 0, note: (n) => noteWidths.get(n) };
+  const chart = (laid: CompactLaid): CompactChart => ({
+    ...laid,
+    lines,
+    notes: laid.notes.map((n) => ({ ...n, text: noteTexts.get(n.key) ?? "" })),
+  });
   if ("both" in source) {
     const { ancestors, descendants } = source.both;
     walk(descendants);
     prefix = ANCESTOR_KEY_PREFIX;
     ancestral = true;
     walk(ancestors);
-    return { ...layoutCompactBowtie(ancestors, descendants, widthOf), lines };
+    return chart(layoutCompactBowtie(ancestors, descendants, widthOf));
   }
   ancestral = source.mode === "ancestors";
   walk(source.tree);
-  return { ...layoutCompact(source.tree, widthOf), lines };
+  return chart(layoutCompact(source.tree, widthOf));
 }

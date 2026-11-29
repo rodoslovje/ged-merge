@@ -785,6 +785,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
                 width={compact.width}
                 height={compact.height}
                 lines={compact.lines}
+                notes={compact.notes}
                 selectedKey={selectedKey}
                 flashKey={find.hitKey}
                 onSelect={selectNode}

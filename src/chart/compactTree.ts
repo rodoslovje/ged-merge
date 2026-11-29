@@ -1,5 +1,6 @@
 // The compact tree: the layered chart without its boxes. Each person is one
-// line of text, a spouse the line below, and every generation a column — the
+// line of text, a spouse the line below — under the line of their marriage,
+// where it has a date or a place — and every generation a column — the
 // outline a wall print of several hundred descendants needs, where a box per
 // person runs out of paper long before the family does.
 //
@@ -52,6 +53,17 @@ export function compactSegments(line: CompactLine): { text: string; part: Compac
   return out;
 }
 
+/** A line of its own above a person's: the marriage that joins them to the
+ *  person above. Placed as a node is; `key` is the key of the person below. */
+export interface CompactNote { key: string; x: number; y: number }
+
+/** A node's line as the layout needs it: how wide its text draws, and how wide
+ *  the note above it, when it has one. */
+export interface CompactWidths {
+  line: (node: TreeNode) => number;
+  note?: (node: TreeNode) => number | undefined;
+}
+
 export interface CompactLaid {
   root: Placed;
   width: number;
@@ -59,9 +71,10 @@ export interface CompactLaid {
   /** Every line and its connectors. A node's `x` is its column's trunk — the
    *  text starts {@link COMPACT_STUB} further in — and `y` the top of its row. */
   flat: Flat;
+  notes: CompactNote[];
 }
 
-interface Slot { node: TreeNode; depth: number; lane: number; groups: Group[]; partners: Slot[] }
+interface Slot { node: TreeNode; depth: number; lane: number; note?: number; groups: Group[]; partners: Slot[] }
 /** One family's children and the line they hang from. */
 interface Group { from: Slot; kids: Slot[]; union?: number }
 
@@ -83,21 +96,27 @@ interface Measured {
  * the person's own lane in the next column and stack downwards; a branch that
  * has children of its own is followed by an empty lane, so the families of one
  * column read apart. A later union's children hang from that spouse's line.
+ * A note takes the lane above its person: a lane of its own, or the empty one
+ * that already parts two branches.
  */
-function measure(root: TreeNode, widthOf: (node: TreeNode) => number): Measured {
+function measure(root: TreeNode, { line: widthOf, note: noteOf }: CompactWidths): Measured {
   const colWidth: number[] = [];
-  const widen = (depth: number, node: TreeNode) => {
-    colWidth[depth] = Math.max(colWidth[depth] ?? 0, widthOf(node));
+  const widen = (depth: number, width: number) => {
+    colWidth[depth] = Math.max(colWidth[depth] ?? 0, width);
   };
 
   let lanes = 0;
   /** Place `node` on `lane`; returns its slot and the first lane free below it. */
   const place = (node: TreeNode, depth: number, lane: number): { slot: Slot; bottom: number } => {
-    widen(depth, node);
+    widen(depth, widthOf(node));
     const slot: Slot = { node, depth, lane, groups: [], partners: [] };
-    slot.partners = node.partners.map((p, i) => {
-      widen(depth, p);
-      return { node: p, depth, lane: lane + 1 + i, groups: [], partners: [] };
+    let next = lane + 1;
+    slot.partners = node.partners.map((p) => {
+      widen(depth, widthOf(p));
+      const noteW = noteOf?.(p);
+      if (noteW !== undefined) widen(depth, noteW);
+      const note = noteW !== undefined ? next++ : undefined;
+      return { node: p, depth, lane: next++, note, groups: [], partners: [] };
     });
     let cursor = lane;
     let gapDue = false;
@@ -107,8 +126,13 @@ function measure(root: TreeNode, widthOf: (node: TreeNode) => number): Measured 
       // Never above the line the family hangs from.
       cursor = Math.max(cursor, from.lane);
       for (const kid of kids) {
-        if (gapDue) cursor++;
+        const noteW = noteOf?.(kid);
+        if (gapDue || noteW !== undefined) cursor++;
         const placed = place(kid, depth + 1, cursor);
+        if (noteW !== undefined) {
+          widen(depth + 1, noteW);
+          placed.slot.note = cursor - 1;
+        }
         group.kids.push(placed.slot);
         gapDue = placed.slot.groups.length > 0;
         cursor = placed.bottom;
@@ -121,7 +145,7 @@ function measure(root: TreeNode, widthOf: (node: TreeNode) => number): Measured 
       // paper; any further one from the spouse it belongs to.
       family(slot.groups.length === 0 && i === 0 ? slot : slot.partners[i], p.children, i);
     });
-    const bottom = Math.max(lane + 1 + node.partners.length, cursor);
+    const bottom = Math.max(next, cursor);
     lanes = Math.max(lanes, bottom);
     return { slot, bottom };
   };
@@ -141,7 +165,7 @@ function measure(root: TreeNode, widthOf: (node: TreeNode) => number): Measured 
  * leaves the root out: the half of a bowtie that hangs the ancestors off a
  * root the other half has already drawn. Its keys take the ancestors' prefix.
  */
-function draw(m: Measured, widthOf: (node: TreeNode) => number, ox: number, mirror: boolean, flat: Flat): Placed {
+function draw(m: Measured, { line: widthOf, note: noteOf }: CompactWidths, ox: number, mirror: boolean, flat: Flat, notes: CompactNote[]): Placed {
   // Mirrored about the root's text start, so the first connector leaves the
   // root's line as far to its left as an ordinary one does to the right.
   const at = (x: number) => (mirror ? ox + 2 * COMPACT_STUB - x : ox + x);
@@ -161,6 +185,13 @@ function draw(m: Measured, widthOf: (node: TreeNode) => number, ox: number, mirr
       partners: [],
     };
     if (!(mirror && s === m.top)) flat.nodes.push(placed);
+    if (s.note !== undefined) {
+      notes.push({
+        key: placed.key,
+        x: mirror ? ox - colX - (noteOf?.(s.node) ?? 0) : ox + colX,
+        y: s.note * COMPACT_ROW_H,
+      });
+    }
     return placed;
   };
   const build = (slot: Slot): Placed => {
@@ -187,16 +218,18 @@ function draw(m: Measured, widthOf: (node: TreeNode) => number, ox: number, mirr
   return build(m.top);
 }
 
-/** Lay `root` out as a compact tree. `widthOf` is the drawn width of a node's
- *  line of text. */
-export function layoutCompact(root: TreeNode, widthOf: (node: TreeNode) => number): CompactLaid {
-  const m = measure(root, widthOf);
+/** Lay `root` out as a compact tree. `widths` are the drawn widths of a node's
+ *  line of text and of the note above it. */
+export function layoutCompact(root: TreeNode, widths: CompactWidths): CompactLaid {
+  const m = measure(root, widths);
   const flat: Flat = { nodes: [], edges: [] };
+  const notes: CompactNote[] = [];
   return {
-    root: draw(m, widthOf, 0, false, flat),
+    root: draw(m, widths, 0, false, flat, notes),
     width: m.extent + PAD * 2,
     height: m.lanes * COMPACT_ROW_H + PAD * 2,
     flat,
+    notes,
   };
 }
 
@@ -209,21 +242,23 @@ export function layoutCompact(root: TreeNode, widthOf: (node: TreeNode) => numbe
 export function layoutCompactBowtie(
   ancestors: TreeNode,
   descendants: TreeNode,
-  widthOf: (node: TreeNode) => number,
+  widths: CompactWidths,
 ): CompactLaid {
   // The ancestors' root is not drawn: its column is the root's own line.
-  const ancWidth = (n: TreeNode) => (n === ancestors ? 0 : widthOf(n));
-  const a = measure(ancestors, ancWidth);
-  const d = measure(descendants, widthOf);
+  const ancWidths: CompactWidths = { ...widths, line: (n) => (n === ancestors ? 0 : widths.line(n)) };
+  const a = measure(ancestors, ancWidths);
+  const d = measure(descendants, widths);
   // Everything left of the root's trunk: the ancestor columns past the root's.
   const ox = a.colX.length > 1 ? a.extent - 2 * COMPACT_STUB : 0;
   const flat: Flat = { nodes: [], edges: [] };
-  const root = draw(d, widthOf, ox, false, flat);
-  draw(a, ancWidth, ox, true, flat);
+  const notes: CompactNote[] = [];
+  const root = draw(d, widths, ox, false, flat, notes);
+  draw(a, ancWidths, ox, true, flat, notes);
   return {
     root,
     width: ox + d.extent + PAD * 2,
     height: Math.max(a.lanes, d.lanes) * COMPACT_ROW_H + PAD * 2,
     flat,
+    notes,
   };
 }

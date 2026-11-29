@@ -680,6 +680,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
           width={c.width}
           height={c.height}
           lines={c.lines}
+          notes={c.notes}
           selectedKey={null}
           onSelect={() => {}}
           colorOf={(n) => (paint || undefined)?.(n) ?? sexColorVar(n.sex)}

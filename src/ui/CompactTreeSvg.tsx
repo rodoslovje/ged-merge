@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { PAD, type Flat, type Placed } from "../chart/treeLayout";
 import { YearsText } from "./YearsText";
-import { COMPACT_ROW_H, COMPACT_STUB, compactSegments, type CompactLine } from "../chart/compactTree";
+import { COMPACT_ROW_H, COMPACT_STUB, compactSegments, type CompactLine, type CompactNote } from "../chart/compactTree";
 
 // The compact tree's body: a line of text per person and the connectors
 // between them (see `chart/compactTree.ts`). It answers to the same canvas as
@@ -14,9 +14,15 @@ let measureCtx: CanvasRenderingContext2D | null | undefined;
 const FONT_PX = 12;
 const YEARS_PX = 11;
 
+/** The drawn width of a note: a line of plain text. */
+export function compactNoteWidth(text: string): number {
+  return compactLineWidth({ name: "", rest: text }, true);
+}
+
 /** The drawn width of a line. Measured once per layout, in the page's own
- *  font; without a canvas (tests) an average glyph stands in. */
-export function compactLineWidth(line: CompactLine): number {
+ *  font; without a canvas (tests) an average glyph stands in. `trim` leaves
+ *  the space between its parts out, for a line of one part. */
+export function compactLineWidth(line: CompactLine, trim = false): number {
   if (measureCtx === undefined) {
     measureCtx = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   }
@@ -25,14 +31,15 @@ export function compactLineWidth(line: CompactLine): number {
   const mono = measureCtx ? getComputedStyle(document.documentElement).getPropertyValue("--font-mono") || family : "";
   let w = 0;
   for (const seg of compactSegments(line)) {
+    const text = trim ? seg.text.trim() : seg.text;
     if (!measureCtx) {
-      w += seg.text.length * 6.5;
+      w += text.length * 6.5;
       continue;
     }
     measureCtx.font = seg.part === "years"
       ? `400 ${YEARS_PX}px ${mono}`
       : `${seg.part === "name" ? 600 : 400} ${FONT_PX}px ${family}`;
-    w += measureCtx.measureText(seg.text).width;
+    w += measureCtx.measureText(text).width;
   }
   return Math.ceil(w);
 }
@@ -43,6 +50,8 @@ interface Props {
   height: number;
   /** The line of each drawn position, by node key, with its measured width. */
   lines: Map<string, CompactLine & { width: number }>;
+  /** The lines that stand between two people: a couple's marriage. */
+  notes?: (CompactNote & { text: string })[];
   selectedKey: string | null;
   onSelect: (key: string) => void;
   /** Node just jumped to by find-in-chart. */
@@ -58,13 +67,18 @@ interface Props {
 // Memoized for the reason TreeSvg is: the canvas re-renders on every scroll
 // and zoom tick, and a wall chart is thousands of lines.
 export const CompactTreeSvg = memo(function CompactTreeSvg({
-  flat, width, height, lines, selectedKey, onSelect, flashKey, colorOf, onMark, markTitle,
+  flat, width, height, lines, notes, selectedKey, onSelect, flashKey, colorOf, onMark, markTitle,
 }: Props) {
   return (
     <svg className="tree-svg compact-tree" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img">
       <g transform={`translate(${PAD},${PAD})`}>
         {flat.edges.map((e) => (
           <path key={e.id} className="tree-edge compact-edge" d={e.d} />
+        ))}
+        {notes?.map((note) => (
+          <text key={note.key} className="compact-line compact-note" x={note.x + COMPACT_STUB} y={note.y + COMPACT_ROW_H / 2} dominantBaseline="central">
+            {note.text}
+          </text>
         ))}
         {flat.nodes.map((n) => {
           const line = lines.get(n.key);
