@@ -10,12 +10,13 @@ import { rememberTarget, targetFileKey } from "../normalize/target";
  */
 
 const KEY = "gedmerge.calendar";
+const PROGRESS_KEY = "gedmerge.calendar.progress";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-function readAll(): Record<string, unknown> {
+function readAll(key = KEY): Record<string, unknown> {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? "{}");
     return isRecord(parsed) ? parsed : {};
   } catch {
     return {};
@@ -43,7 +44,40 @@ export function writeSavedCalendar(fileName: string, rootId: string, value: Reco
 export function clearSavedCalendars(): void {
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(PROGRESS_KEY);
   } catch {
     // Nothing to forget where nothing could be kept.
+  }
+}
+
+/** The calendar being made for a file: who it is for and the wizard page it
+ *  was left on. Once begun, the Calendar opens on it whoever the charts are
+ *  opened from — a look into Edit for a date must not lose the recipient. */
+export interface CalendarProgress {
+  rootId: string;
+  step: number;
+}
+
+// Where the workspace is not kept in the browser, it lasts for the visit.
+const sessionProgress = new Map<string, CalendarProgress>();
+
+export function readCalendarProgress(fileName: string, kept: boolean): CalendarProgress | undefined {
+  const key = targetFileKey(fileName);
+  const session = sessionProgress.get(key);
+  if (session || !kept) return session;
+  const entry = readAll(PROGRESS_KEY)[key];
+  if (!isRecord(entry) || typeof entry.rootId !== "string") return undefined;
+  const step = entry.step;
+  return { rootId: entry.rootId, step: typeof step === "number" && Number.isInteger(step) && step >= 0 ? step : 0 };
+}
+
+export function writeCalendarProgress(fileName: string, value: CalendarProgress, kept: boolean): void {
+  const key = targetFileKey(fileName);
+  sessionProgress.set(key, value);
+  if (!kept) return;
+  try {
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(rememberTarget<unknown>(readAll(PROGRESS_KEY), key, value)));
+  } catch {
+    // Storage full or blocked: the recipient lasts for this visit.
   }
 }

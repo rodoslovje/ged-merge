@@ -116,9 +116,40 @@ test("the calendar's work is kept while the workspace is", async ({ page }) => {
 
   await page.getByRole("tab", { name: "Tree" }).click();
   await page.getByRole("tab", { name: "Calendar" }).click();
-  await expect(page.getByRole("radio", { name: /Sea/ })).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  // Back on the page it was left on.
   await expect(page.getByLabel("Dedication")).toHaveText("For Ana");
+  await page.getByRole("button", { name: "Previous page", exact: true }).click();
+  await expect(page.getByRole("radio", { name: /Sea/ })).toHaveAttribute("aria-checked", "true");
+});
+
+// A calendar once begun keeps its recipient: a look into Edit, at someone
+// else, comes back to the same calendar on the same page.
+test("a calendar begun keeps its recipient when the charts open from someone else", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("input.file-input").first().setInputFiles(FAMILY);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator(".edit-person").waitFor();
+  await page.locator(".charts-open-btn").click();
+  await page.getByRole("tab", { name: "Calendar" }).click();
+  await expect(page.locator(".tree-title")).toContainText("Ana");
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+
+  await page.locator(".tree-toolbar .tree-back-btn").click();
+  await page.getByRole("button", { name: /^Marija Kos .*Mother$/ }).click();
+  await expect(page.getByRole("button", { name: /^Ana Novak .*Start Person$/ })).toBeVisible();
+  await page.locator(".charts-open-btn").click();
+  await expect(page.locator(".cal-step-label .select-menu-value")).toHaveText("Cover");
+  await expect(page.locator(".tree-title")).toContainText("Ana");
+  // The other kinds still follow the person the charts were opened from.
+  await page.getByRole("tab", { name: "Tree" }).click();
+  await expect(page.locator(".tree-title")).toContainText("Marija");
+
+  // A recipient picked in the wizard moves the calendar on.
+  await page.getByRole("tab", { name: "Calendar" }).click();
+  await page.getByRole("button", { name: "Previous page", exact: true }).click();
+  await page.locator(".cal-field", { hasText: "Who it is for" }).locator("input").fill("Peter");
+  await page.locator(".cal-field", { hasText: "Who it is for" }).getByText("Peter").first().click();
+  await expect(page.locator(".tree-title")).toContainText("Peter");
 });
 
 test("without a kept workspace the wizard says how to keep the work", async ({ page }) => {
