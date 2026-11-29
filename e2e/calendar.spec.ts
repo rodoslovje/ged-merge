@@ -88,6 +88,11 @@ test("the family calendar walks from settings to a review of every page", async 
   await backKind.click();
   await page.locator('.dd-menu .dd-item[data-value="fanDesc"]').click();
   await expect(page.locator(".cal-preview .cal-back-title")).toHaveText("Fan of descendants");
+  // The compact tree writes the same people as lines of text.
+  await backKind.click();
+  await page.locator('.dd-menu .dd-item[data-value="compactAnc"]').click();
+  await expect(page.locator(".cal-preview .cal-back-title")).toHaveText("Compact tree of ancestors");
+  await expect(page.locator(".cal-preview svg.compact-tree g.compact-node").first()).toBeVisible();
   // No back page: the review has the cover and the months alone.
   await backKind.click();
   await page.locator('.dd-menu .dd-item[data-value="none"]').click();

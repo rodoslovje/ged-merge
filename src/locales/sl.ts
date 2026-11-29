@@ -4650,6 +4650,8 @@ export const sl = {
   "calendar.captions": "Pokaži imena na fotografijah",
   "calendar.picture.treeDesc": "Drevo potomcev",
   "calendar.picture.treeAnc": "Drevo prednikov",
+  "calendar.picture.compactDesc": "Strnjeno drevo potomcev",
+  "calendar.picture.compactAnc": "Strnjeno drevo prednikov",
   "calendar.dedication": "Posvetilo",
   "calendar.dedication.placeholder": "Za mamo, z ljubeznijo — vsi tvoji",
   "calendar.large": "Velika pisava — imena s sorodstvom, za starejše bralce",
