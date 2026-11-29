@@ -34,7 +34,7 @@ import { ANCESTOR_KEY_PREFIX } from "../../chart/treeLayout";
 import { buildSiblingRow } from "../../chart/siblingRow";
 import { embedImages, escapeHtml, prepareDiagram, printDocument, siteLinkOf } from "../exportSvg";
 import { storedSiteAddress } from "../../publish/stored";
-import { clearSavedCalendars, readSavedCalendar, writeSavedCalendar } from "../../calendar/stored";
+import { clearSavedCalendars, readCalendarProgress, readSavedCalendar, writeCalendarProgress, writeSavedCalendar } from "../../calendar/stored";
 import { useSettingsSlice } from "../SettingsContext";
 import { CALENDAR_CSS, calendarPrintCss } from "./calendarCss";
 import { CALENDAR_SCHEMES, PALETTES, type CalendarScheme } from "./schemes";
@@ -66,6 +66,8 @@ interface Props {
   mainDs: Dataset;
   /** The main file's name, for the family website's address in the footer. */
   mainFileName?: string;
+  /** The hub's person. The calendar is for them until it is begun; from then
+   *  on it keeps its own recipient, see `begun` below. */
   rootId: string;
   backLabel: string;
   onBack: () => void;
@@ -281,15 +283,36 @@ const isChart = (kind: Picture["kind"] | Back["kind"]) => kind.startsWith("fan")
 const sameItem = (a: PhotoItem, b: PhotoItem) =>
   a.kind === "person" ? b.kind === "person" && a.id === b.id : b.kind === "file" && a.url === b.url;
 
-export function CalendarView({ mainDs, mainFileName, rootId, backLabel, onBack, onRootChange, kindSwitcher }: Props) {
+export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabel, onBack, onRootChange, kindSwitcher }: Props) {
   const { t, i18n } = useTranslation();
   const nameOf = useNameOf();
   const thisYear = new Date().getFullYear();
-  const [step, setStep] = useState(0);
+  const { persistWorkspace } = useSettingsSlice(PERSIST_KEYS);
+
+  // A calendar once begun — a setting changed, a page turned, a recipient
+  // picked — keeps its recipient and its page whoever the charts are opened
+  // from next: a look into Edit for a date comes back to the same calendar.
+  // Only a change of person made here (the picker, the trail, H) moves it on.
+  const [progress] = useState(() => {
+    const kept = mainFileName ? readCalendarProgress(mainFileName, persistWorkspace) : undefined;
+    return kept && mainDs.individuals.has(kept.rootId) ? kept : undefined;
+  });
+  const [begun, setBegun] = useState(progress?.rootId);
+  const rootId = begun ?? hubRootId;
+  const begin = () => { if (!begun) setBegun(rootId); };
+  const [seenHubRoot, setSeenHubRoot] = useState(hubRootId);
+  if (seenHubRoot !== hubRootId) {
+    setSeenHubRoot(hubRootId);
+    if (begun) setBegun(hubRootId);
+  }
+  const [step, setStepState] = useState(Math.min(progress?.step ?? 0, REVIEW_STEP));
+  const setStep = (s: number) => { begin(); setStepState(s); };
+  useEffect(() => {
+    if (begun && mainFileName) writeCalendarProgress(mainFileName, { rootId: begun, step }, persistWorkspace);
+  }, [begun, step, mainFileName, persistWorkspace]);
 
   // The whole work in one state: kept per file and recipient while the
   // workspace is kept in the browser, and restored when either comes back.
-  const { persistWorkspace } = useSettingsSlice(PERSIST_KEYS);
   const defaults = useMemo(() => defaultWork(i18n.language, thisYear), [i18n.language, thisYear]);
   const restore = useCallback(
     (base: CalendarWork) => {
@@ -317,7 +340,9 @@ export function CalendarView({ mainDs, mainFileName, rootId, backLabel, onBack, 
   }, [work, persistWorkspace, mainFileName, rootId, loadedKey, workKey]);
 
   const { format, scheme, livingNames, showAge, captions, large, country, opts, cover, dedication, monthPictures, monthFacts } = work;
-  const patch = (p: Partial<CalendarWork>) => setWork((w) => ({ ...w, ...p }));
+  /** A change made by hand, which begins the calendar. */
+  const edit = (f: (w: CalendarWork) => CalendarWork) => { begin(); setWork(f); };
+  const patch = (p: Partial<CalendarWork>) => edit((w) => ({ ...w, ...p }));
   const setFormat = (format: CalendarFormat) => patch({ format });
   const setScheme = (scheme: CalendarScheme) => patch({ scheme });
   const setLivingNames = (livingNames: LivingNames) => patch({ livingNames });
@@ -333,9 +358,9 @@ export function CalendarView({ mainDs, mainFileName, rootId, backLabel, onBack, 
   const setBack = (back: Back) => patch({ back });
   const setSignature = (signature: string) => patch({ signature });
   const setMonthPictures = (f: (prev: CalendarWork["monthPictures"]) => CalendarWork["monthPictures"]) =>
-    setWork((w) => ({ ...w, monthPictures: f(w.monthPictures) }));
+    edit((w) => ({ ...w, monthPictures: f(w.monthPictures) }));
   const setMonthFacts = (f: (prev: CalendarWork["monthFacts"]) => CalendarWork["monthFacts"]) =>
-    setWork((w) => ({ ...w, monthFacts: f(w.monthFacts) }));
+    edit((w) => ({ ...w, monthFacts: f(w.monthFacts) }));
   const entryOpts = useMemo(() => ({ names: livingNames, age: showAge, large }), [livingNames, showAge, large]);
 
   const root = mainDs.individuals.get(rootId);
@@ -831,7 +856,7 @@ export function CalendarView({ mainDs, mainFileName, rootId, backLabel, onBack, 
           <StartPersonSelector
             individuals={mainDs.individuals}
             startId={rootId}
-            onChange={onRootChange}
+            onChange={(id) => { setBegun(id); onRootChange(id); }}
             icon="search"
             placeholder={t("calendar.recipient")}
             tooltip={t("calendar.recipient.tooltip")}

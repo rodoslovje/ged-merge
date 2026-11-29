@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearSavedCalendars, readSavedCalendar, writeSavedCalendar } from "./stored";
+import { clearSavedCalendars, readCalendarProgress, readSavedCalendar, writeCalendarProgress, writeSavedCalendar } from "./stored";
 
 describe("saved calendars", () => {
   const store = new Map<string, string>();
@@ -26,5 +26,25 @@ describe("saved calendars", () => {
   it("read nothing from a broken store", () => {
     store.set("gedmerge.calendar", "{not json");
     expect(readSavedCalendar("Novak.ged", "@I1@")).toBeUndefined();
+  });
+
+  it("keep the calendar being made per file, with its page", () => {
+    expect(readCalendarProgress("Novak.ged", true)).toBeUndefined();
+    writeCalendarProgress("Novak.ged", { rootId: "@I5@", step: 6 }, true);
+    expect(readCalendarProgress("novak.gedmerge.ged", true)).toEqual({ rootId: "@I5@", step: 6 });
+    expect(readCalendarProgress("Kos.ged", true)).toBeUndefined();
+    expect(JSON.parse(store.get("gedmerge.calendar.progress")!)).toEqual({ novak: { rootId: "@I5@", step: 6 } });
+  });
+
+  it("keep it for the visit alone where the workspace is not kept", () => {
+    writeCalendarProgress("Horvat.ged", { rootId: "@I2@", step: 1 }, false);
+    expect(store.size).toBe(0);
+    expect(readCalendarProgress("Horvat.ged", false)).toEqual({ rootId: "@I2@", step: 1 });
+  });
+
+  it("read a broken page as the first one", () => {
+    store.set("gedmerge.calendar.progress", JSON.stringify({ zajc: { rootId: "@I3@", step: "x" }, kos: { step: 2 } }));
+    expect(readCalendarProgress("Zajc.ged", true)).toEqual({ rootId: "@I3@", step: 0 });
+    expect(readCalendarProgress("Kos.ged", true)).toBeUndefined();
   });
 });
