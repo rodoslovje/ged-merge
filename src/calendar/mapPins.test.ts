@@ -59,11 +59,21 @@ describe("mapFlags", () => {
     expect(flags.map((f) => f.place)).toEqual(pins.map((p) => p.place));
   });
 
-  it("lets places that would stand on each other share the larger one's flag", () => {
+  it("lets places that would stand on each other share a flag headed by both, the larger first", () => {
     const flags = mapFlags(pins, [{ x: 0.5, y: 0.5 }, { x: 0.52, y: 0.51 }, { x: 0.1, y: 0.8 }], 1.5);
     expect(flags).toHaveLength(2);
     // The people of both, in the order they were given in: I3 before I4.
-    expect(flags[0]).toMatchObject({ place: "Ljubljana", ids: ["@I1@", "@I2@", pins[1].ids[0]] });
+    expect(flags[0]).toMatchObject({ place: `Ljubljana, ${pins[1].place}`, ids: ["@I1@", "@I2@", pins[1].ids[0]] });
+    expect(flags[0].wrap).toBeUndefined();
+    // A heading of several places too long for a line takes two; one place never does.
+    const long = [{ ...pins[0], place: "Zgornje Bitnje" }, { ...pins[1], place: "Kokrica" }, { ...pins[2], place: "A place with a very long name" }];
+    const [both, alone] = mapFlags(long, [{ x: 0.5, y: 0.5 }, { x: 0.52, y: 0.51 }, { x: 0.1, y: 0.8 }], 1.5);
+    expect(both).toMatchObject({ place: "Zgornje Bitnje, Kokrica", wrap: true });
+    expect(alone.wrap).toBeUndefined();
+    const tall = (list: ReturnType<typeof layoutCallouts>) => list[1].top - list[0].top;
+    const under = { x: 0.9, y: 0.5, place: "Under", ids: ["u"] };
+    expect(tall(layoutCallouts([{ ...both, x: 0.9, y: 0.5 }, under], 40, 30)) - tall(layoutCallouts([{ ...both, wrap: false, x: 0.9, y: 0.5 }, under], 40, 30)))
+      .toBeCloseTo(CALLOUT.line / 30);
     const mixed = residencePins(ds, ["@I3@", "@I1@", "@I2@"]);
     expect(mapFlags(mixed, [{ x: 0.5, y: 0.5 }, { x: 0.51, y: 0.5 }], 1.5)[0].ids).toEqual(["@I3@", "@I1@", "@I2@"]);
   });

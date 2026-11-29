@@ -189,6 +189,7 @@ export const CALENDAR_CSS = `
   border: 0.1em solid var(--accent); box-shadow: 0 0.1em 0.4em rgba(0,0,0,0.25); }
 .cal-flag-body b { color: var(--accent); }
 .cal-flag-body b, .cal-flag-body span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-flag-body b.cal-flag-wrap { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 .cal-flag-body b > i { font-weight: 400; font-style: normal; color: var(--muted); }
 /* The far-off places no map is drawn for: a line under the maps. */
 .cal-map-away { flex: 0 0 auto; padding: 0.4em 0.2em 0; font-size: 0.7em; line-height: 1.3; text-align: left; color: var(--ink); }
