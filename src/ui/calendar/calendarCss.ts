@@ -169,6 +169,7 @@ export const CALENDAR_CSS = `
 .cal-map > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* A family of several regions: a map of each, side by side or one above the other. */
 .cal-maps-wrap { display: flex; flex-direction: column; width: 100%; height: 100%; }
+.cal-map-title { flex: 0 0 auto; padding-bottom: 0.3em; font-size: 1.2em; font-weight: 600; text-align: center; color: var(--accent); }
 .cal-maps { display: flex; gap: 0.5em; width: 100%; flex: 1 1 0; min-height: 0; }
 .cal-maps.cal-maps-stacked { flex-direction: column; }
 .cal-maps > .cal-map { flex: 1 1 0; min-width: 0; min-height: 0; width: auto; height: auto; }

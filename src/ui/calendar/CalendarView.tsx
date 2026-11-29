@@ -2,11 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 import type { Dataset, Individual } from "../../gedcom/types";
 import { reducedName } from "../../gedcom/nameDisplay";
-import { buildCalendar, byDay, factKey, type CalendarOptions, type CalendarScope, type Fact, type MemorialMode } from "../../calendar/model";
+import { ancestorGens, buildCalendar, byDay, factKey, type CalendarOptions, type CalendarScope, type Fact, type MemorialMode } from "../../calendar/model";
 import { HOLIDAY_COUNTRIES, holidaysFor, type HolidayCountry } from "../../calendar/holidays";
 import { NAME_CALENDARS, type NameCalendar } from "../../calendar/nameDays";
 import { noteToText } from "../../gedcom/noteHtml";
-import { nearestFirst, residencePins } from "../../calendar/mapPins";
+import { MAP_PLACES, nearestFirst, residencePins, type MapPlace } from "../../calendar/mapPins";
 import { MapPicture } from "./MapPicture";
 import { renderBasemap } from "./basemap";
 import { RichNoteInput } from "../edit/RichNoteInput";
@@ -143,6 +143,15 @@ interface CalendarWork {
   chartGenerations: number;
   /** What a person's fill on a chart says. */
   chartColor: ColorAxis;
+  /** The maps: what a pin stands on, whom they show, how far up the ancestors
+   *  go, whether a box names its people, whether a far-off region gets a map
+   *  of its own, and the reader's line above them. */
+  mapPlace: MapPlace;
+  mapPeople: MapPeople;
+  mapGenerations: number;
+  mapNames: boolean;
+  mapSplit: boolean;
+  mapTitle: string;
   /** The cover's title; empty for the calendar's own ("Family calendar"). */
   title: string;
   cover: Picture;
@@ -176,6 +185,12 @@ function defaultWork(lang: string, thisYear: number): CalendarWork {
     chartPlaces: false,
     chartColor: "plain",
     chartGenerations: DEFAULT_GENERATIONS,
+    mapPlace: "residence",
+    mapPeople: "relatives",
+    mapGenerations: DEFAULT_GENERATIONS,
+    mapNames: true,
+    mapSplit: true,
+    mapTitle: "",
     title: "",
     cover: { kind: "fan" },
     dedication: "",
@@ -235,6 +250,12 @@ function mergeWork(base: CalendarWork, saved: Record<string, unknown>, thisYear:
     chartPlaces: pick("chartPlaces", bool),
     chartColor: pick("chartColor", one(CHART_COLORS)),
     chartGenerations: pick("chartGenerations", one(CHART_GENERATIONS)),
+    mapPlace: pick("mapPlace", one(MAP_PLACES)),
+    mapPeople: pick("mapPeople", one(MAP_PEOPLE)),
+    mapGenerations: pick("mapGenerations", one(CHART_GENERATIONS)),
+    mapNames: pick("mapNames", bool),
+    mapSplit: pick("mapSplit", bool),
+    mapTitle: typeof saved.mapTitle === "string" ? saved.mapTitle : "",
     title: typeof saved.title === "string" ? saved.title : "",
     opts: {
       // A calendar kept in an earlier year: its year is no longer on offer.
@@ -268,9 +289,17 @@ const MAP_KINDS: "map"[] = renderBasemap ? ["map"] : [];
 const BACK_KINDS: Back["kind"][] = ["overview", "gallery", "fan", "fanAnc", "fanDesc", "treeDesc", "treeAnc", "stats", ...MAP_KINDS, "none"];
 /** A back-page choice's name: its own for the year, the gallery and none,
  *  the picture's for a chart or the numbers. */
-function backKindLabel(t: (key: string) => string, kind: Back["kind"]): string {
-  return kind === "overview" || kind === "gallery" || kind === "none" ? t(`calendar.back.${kind}`) : t(`calendar.picture.${kind}`);
+function backKindLabel(t: (key: string) => string, kind: Back["kind"], mapPlace: MapPlace): string {
+  return kind === "overview" || kind === "gallery" || kind === "none" ? t(`calendar.back.${kind}`) : pictureLabel(t, kind, mapPlace);
 }
+/** A picture's name; the map's says what its pins stand on. */
+function pictureLabel(t: (key: string) => string, kind: Picture["kind"], mapPlace: MapPlace): string {
+  return t(kind === "map" && mapPlace === "birth" ? "calendar.picture.mapBirth" : `calendar.picture.${kind}`);
+}
+/** Whom a map shows: the living whom the calendar celebrates, the recipient's
+ *  ancestors, or both. */
+type MapPeople = "relatives" | "both" | "ancestors";
+const MAP_PEOPLE: MapPeople[] = ["relatives", "both", "ancestors"];
 const PICTURE_KINDS: Picture["kind"][] = ["photos", "fan", "fanAnc", "fanDesc", "treeDesc", "treeAnc", "stats", ...MAP_KINDS];
 
 /** What a calendar's chart can be coloured by: the axes that read without a
@@ -320,7 +349,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       // A recipient with nothing kept keeps the settings, not the choices.
       return saved
         ? mergeWork(base, saved, thisYear)
-        : { ...base, title: "", cover: defaults.cover, dedication: "", back: defaults.back, signature: "", monthPictures: [], monthFacts: [] };
+        : { ...base, title: "", cover: defaults.cover, dedication: "", back: defaults.back, signature: "", mapTitle: "", monthPictures: [], monthFacts: [] };
     },
     [persistWorkspace, mainFileName, rootId, defaults, thisYear],
   );
@@ -634,15 +663,64 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   };
   const stats = useMemo(() => familyStats(mainDs, rootId, thisYear), [mainDs, rootId, thisYear]);
 
-  // The map: where the living whom the calendar celebrates last lived, the
-  // recipient's nearest first — they are the names a crowded box writes out.
-  const mapPins = useMemo(
-    () => residencePins(mainDs, nearestFirst(mainDs, rootId, data.months.flatMap((m) => m.entries.filter((e) => e.kind !== "memorial").flatMap((e) => e.ids)))),
-    [mainDs, rootId, data.months],
+  // The map: where the living whom the calendar celebrates last lived — or
+  // were born — and, when asked for, the recipient's ancestors; the
+  // recipient's nearest first, as they are the names a crowded box writes out.
+  const { mapPlace, mapPeople, mapGenerations, mapNames, mapSplit, mapTitle } = work;
+  const mapPins = useMemo(() => {
+    const relatives = mapPeople === "ancestors" ? [] : data.months.flatMap((m) => m.entries.filter((e) => e.kind !== "memorial").flatMap((e) => e.ids));
+    const ancestors = mapPeople === "relatives" ? [] : ancestorGens(mainDs, rootId, mapGenerations).keys();
+    return residencePins(mainDs, nearestFirst(mainDs, rootId, [...relatives, ...ancestors]), mapPlace);
+  }, [mainDs, rootId, data.months, mapPlace, mapPeople, mapGenerations]);
+  // The choices under every map picked: they hold for all of them.
+  const mapChecks = (
+    <>
+      <label className="cal-field">
+        <span>{t("calendar.map.place")}</span>
+        <SelectMenu
+          value={mapPlace}
+          onChange={(v) => patch({ mapPlace: v as MapPlace })}
+          options={MAP_PLACES.map((k) => ({ value: k, label: t(`calendar.map.place.${k}`) }))}
+        />
+      </label>
+      <label className="cal-field">
+        <span>{t("calendar.map.people")}</span>
+        <SelectMenu
+          value={mapPeople}
+          onChange={(v) => patch({ mapPeople: v as MapPeople })}
+          options={MAP_PEOPLE.map((k) => ({ value: k, label: t(`calendar.map.people.${k}`) }))}
+        />
+      </label>
+      {mapPeople !== "relatives" && (
+        <label className="cal-field">
+          <span>{t("calendar.map.generations")}</span>
+          <SelectMenu
+            value={String(mapGenerations)}
+            onChange={(v) => patch({ mapGenerations: Number(v) })}
+            options={CHART_GENERATIONS.map((n) => ({ value: String(n), label: String(n) }))}
+          />
+        </label>
+      )}
+      <label className="cal-check">
+        <input type="checkbox" checked={mapNames} onChange={(e) => patch({ mapNames: e.target.checked })} />
+        <span>{t("calendar.map.names")}</span>
+      </label>
+      <label className="cal-check">
+        <input type="checkbox" checked={mapSplit} onChange={(e) => patch({ mapSplit: e.target.checked })} />
+        <span>{t("calendar.map.split")}</span>
+      </label>
+      <label className="cal-field">
+        <span>{t("calendar.map.title")}</span>
+        <input className="settings-text-input" value={mapTitle} onChange={(e) => patch({ mapTitle: e.target.value })} />
+      </label>
+    </>
   );
-  const renderPicture = (pic: Picture): React.ReactNode => {
+  // The back page carries the map's title as its own, so the map goes without.
+  const renderPicture = (pic: Picture, titled = true): React.ReactNode => {
     if (pic.kind === "stats") return <StatsCard stats={stats} nameOf={words.name} sexOf={words.sex} />;
-    if (pic.kind === "map") return <MapPicture pins={mapPins} nameOf={words.name} />;
+    if (pic.kind === "map") {
+      return <MapPicture pins={mapPins} nameOf={words.name} names={mapNames} place={mapPlace} split={mapSplit} title={titled ? mapTitle.trim() || undefined : undefined} />;
+    }
     if (pic.kind !== "photos") return <div className="cal-chart">{charts[pic.kind]}</div>;
     const photos = pic.items
       .map((it): PagePhoto | undefined => (it.kind === "file" ? { url: it.url } : personPhoto(it.id)))
@@ -670,7 +748,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     <BackPage
       format={format}
       scheme={scheme}
-      title={back.kind === "overview" ? String(opts.year) : backKindLabel(t, back.kind)}
+      title={back.kind === "overview" ? String(opts.year) : (back.kind === "map" && mapTitle.trim()) || backKindLabel(t, back.kind, mapPlace)}
       signature={work.signature}
       site={site}
     >
@@ -679,7 +757,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       ) : back.kind === "gallery" ? (
         <WhoIsWho people={galleryPeople} />
       ) : (
-        renderPicture(back)
+        renderPicture(back, false)
       )}
     </BackPage>
   );
@@ -1013,7 +1091,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
             t={t}
           />
         </div>
-        <PicturePicker people={coverPeople} value={cover} onChange={setCover} personPhoto={personPhoto} words={words} chartChecks={chartChecks} />
+        <PicturePicker people={coverPeople} value={cover} onChange={setCover} personPhoto={personPhoto} words={words} chartChecks={chartChecks} mapChecks={mapChecks} mapPlace={mapPlace} />
       </>
     );
     preview = coverPage;
@@ -1045,10 +1123,11 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
           <SelectMenu
             value={work.back.kind}
             onChange={(v) => setBack({ kind: v } as Back)}
-            options={BACK_KINDS.map((k) => ({ value: k, label: backKindLabel(t, k) }))}
+            options={BACK_KINDS.map((k) => ({ value: k, label: backKindLabel(t, k, mapPlace) }))}
           />
         </label>
         {isChart(work.back.kind) && chartChecks}
+        {work.back.kind === "map" && mapChecks}
         {work.back.kind !== "none" && (
           <label className="cal-field">
             <span>{t("calendar.signature")}</span>
@@ -1076,6 +1155,8 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
           personPhoto={personPhoto}
           words={words}
           chartChecks={chartChecks}
+          mapChecks={mapChecks}
+          mapPlace={mapPlace}
         />
         <h3 className="cal-panel-head">{t("calendar.facts.title")}</h3>
         {m.candidates.length ? (
@@ -1147,10 +1228,13 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
  *  files of your own, up to {@link MAX_PHOTOS}, laid out as a collage when
  *  there are several — or a chart. */
 function PicturePicker({
-  people, value, onChange, personPhoto, words, chartChecks,
+  people, value, onChange, personPhoto, words, chartChecks, mapChecks, mapPlace,
 }: {
   /** What the charts write under a name, offered while a chart is picked. */
   chartChecks: React.ReactNode;
+  /** What the maps show, offered while the map is picked. */
+  mapChecks: React.ReactNode;
+  mapPlace: MapPlace;
   people: string[];
   value: Picture;
   onChange: (pic: Picture) => void;
@@ -1177,10 +1261,11 @@ function PicturePicker({
             const k = v as Picture["kind"];
             onChange(k === "photos" ? photos : { kind: k });
           }}
-          options={PICTURE_KINDS.map((k) => ({ value: k, label: t(`calendar.picture.${k}`) }))}
+          options={PICTURE_KINDS.map((k) => ({ value: k, label: pictureLabel(t, k, mapPlace) }))}
         />
       </label>
       {isChart(value.kind) && chartChecks}
+      {value.kind === "map" && mapChecks}
       {value.kind === "photos" && (
         <>
           <div className="cal-photo-picker">
