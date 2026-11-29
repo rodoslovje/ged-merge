@@ -18,7 +18,14 @@ export type UnionMarriage = "married" | "unmarried" | "unknown";
 
 /** `_MSTAT` values asserting the couple never married. `Unknown` (MyHeritage's
  *  REL_UNKNOWN) is deliberately absent — it states the opposite of knowing. */
-const UNMARRIED_STATUS = new Set(["partners", "partner", "unmarried", "never married", "not married", "single"]);
+const UNMARRIED_STATUS = new Set([
+  "partners", "partner", "unmarried", "never married", "not married", "single",
+  // The Status row is free text, so a user types it in the UI language.
+  "neporočena", "neporočen", "neporočeni", "partnerja", "partnerji", "zunajzakonska zveza", "zunajzakonska skupnost",
+  "nevjenčani", "nevjenčana", "nevjenčan", "partneri", "izvanbračna zajednica", "izvanbračna veza",
+]);
+/** `_MSTAT` values asserting a marriage, likewise in the UI languages. */
+const MARRIED_STATUS = new Set(["married", "poročena", "poročen", "poročeni", "vjenčani", "vjenčana", "vjenčan"]);
 /** Family events that only exist if a marriage did. */
 const MARRIAGE_EVIDENCE_TAGS = new Set(["MARR", "DIV", "DIVF", "ANUL"]);
 /** Family events that end a marriage. */
@@ -30,7 +37,7 @@ export function unionMarriage(fam: Family): UnionMarriage {
     if (MARRIAGE_EVIDENCE_TAGS.has(node.tag)) return "married";
     const value = node.value?.trim().toLowerCase() ?? "";
     if (node.tag === "_MSTAT") {
-      if (value === "married") return "married";
+      if (MARRIED_STATUS.has(value)) return "married";
       if (UNMARRIED_STATUS.has(value)) unmarried = true;
     }
     if (node.tag === "_MARRIED") {

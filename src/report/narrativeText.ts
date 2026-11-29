@@ -217,7 +217,8 @@ function tailOf(t: Translate, f: FactLine | undefined, lang: NarrativeLang, sex:
   // localized nominative-safe frames.
   const agency = f.agency ? t("narrative.agency", { agency: f.agency }) : "";
   const cause = f.cause ? t("narrative.cause", { cause: f.cause }) : "";
-  return [date, age, place, agency, cause].filter(Boolean).join(" ");
+  const type = f.type ? `(${f.type})` : "";
+  return [date, age, place, agency, type, cause].filter(Boolean).join(" ");
 }
 
 /** "Kranj,Kranj,Slovenia" arrives as parts — drop empty and repeated

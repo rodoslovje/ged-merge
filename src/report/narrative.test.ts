@@ -17,7 +17,7 @@ import { narrativeEntry, narrativeLangFor, narrativeParagraph } from "./narrativ
 import { narrativeEn } from "./lang/en";
 import { narrativeSl } from "./lang/sl";
 import { narrativeHr } from "./lang/hr";
-import { reportToText } from "./text";
+import { factText, reportToText } from "./text";
 
 function dataset(text: string) {
   return buildDataset(parseGedcom(new TextEncoder().encode(text).buffer));
@@ -460,6 +460,15 @@ describe("notes and sources in the narrative", () => {
       "Franc Novak se je rodil 5. maja 1848, krščen je bil 7. maja 1848 (Župnija Stražišče).¹ ² (Born at home.) " +
         "Umrl je leta 1912 (vzrok: pljučnica).³ ⁴",
     );
+  });
+
+  it("says what the record calls a birth (TYPE), in the sentence and on the list line", () => {
+    const typed = SOURCED.replace("1 BIRT\n", "1 BIRT\n2 TYPE nezakonski otrok\n");
+    const d = buildDescendants(dataset(typed), "@I1@", nameOf, NOW)!;
+    const r = rootEntry(d);
+    const e = narrativeEntry(tSl, narrativeLangFor("sl"), r, planEntry(r, childGroups(d).get(r.num)));
+    expect(e.paragraph).toContain("se je rodil 5. maja 1848 (nezakonski otrok)");
+    expect(factText(tSl, r.facts.find((f) => f.tag === "BIRT")!)).toBe("* 5 MAY 1848 (nezakonski otrok)");
   });
 
   it("gives a repeat citation its first number", () => {
