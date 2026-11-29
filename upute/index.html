@@ -810,10 +810,23 @@
                 umjesto da se koristi poljima mjesta i adrese (<code>1 RESI Bojanja vas 17, Metlika</code>), a
                 za smrt kratak opis (<code>1 DEAT died young</code>). Prilagođeni Događaj ili Činjenica čuva svoj
                 opis u istom polju. Polje se prikazuje kad god događaj ima takav
-                tekst, a inače je dostupno iz <strong>+ Dodaj</strong>. I bilo koji drugi događaj može nositi takav tekst
-                (<code>1 BIRT illegitimate child</code>). On se prikazuje u istom polju, gdje ga možete ispraviti ili
-                izbrisati, ali <strong>+ Dodaj</strong> ondje ne nudi to polje, jer standard ne dopušta
-                tekst u retku tog događaja.
+                tekst, a inače je dostupno iz <strong>+ Dodaj</strong>.
+              </p>
+              <p>
+                Kod drugih događaja, primjerice kod rođenja, polje <strong>vrijednost</strong> ne možete dodati, jer
+                standard ne dopušta tekst u retku tog događaja. Polje se prikazuje samo kad je tekst ondje već
+                upisao program iz kojeg datoteka potječe (<code>1 BIRT illegitimate child</code>); tada ga možete
+                ispraviti ili izbrisati.
+              </p>
+              <p>
+                Podatak o takvom događaju, primjerice da je dijete izvanbračno, zato upisujete drugdje. Kod rođenja
+                pod <strong>+ Dodaj</strong> odaberite polje <strong>Vrsta</strong> i u njega upišite
+                <em>izvanbračno dijete</em>; u datoteku se upisuje redak <code>2 TYPE izvanbračno dijete</code>,
+                koji standard dopušta kod svakog događaja. Dulje objašnjenje pripada u <strong>bilješku</strong>
+                rođenja. Da roditelji nisu bili vjenčani, bilježite kod njihove obitelji: izbornik
+                <strong>+ Dodaj obiteljski događaj</strong> završava skupinom <em>Nije se dogodilo:</em>, u kojoj
+                odabirete vjenčanje. Veza je tada označena znakom <span class="gm-glyph">⚯</span> umjesto
+                <span class="gm-glyph">⚭</span>.
               </p>
               <p>
                 Da biste promijenili vrstu događaja, kopirali ga ili uklonili cijeli događaj, upotrijebite padajući izbornik na oznaci

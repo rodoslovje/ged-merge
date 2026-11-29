@@ -807,10 +807,23 @@
                 there instead of using the place and address fields (<code>1 RESI Bojanja vas 17, Metlika</code>), and
                 for a death a short description (<code>1 DEAT died young</code>). A custom Event or Fact keeps its own
                 description in the same field. It shows whenever the event has such
-                text, and is otherwise available from <strong>+ Add</strong>. Any other event may carry such text
-                too (<code>1 BIRT illegitimate child</code>). It shows in the same field, where you can correct or
-                clear it, but <strong>+ Add</strong> does not offer the field there, because the standard allows no
-                text on that event's line.
+                text, and is otherwise available from <strong>+ Add</strong>.
+              </p>
+              <p>
+                On any other event — a birth, for one — you cannot add the <strong>value</strong> field, because
+                the standard allows no text on that event's line. The field shows only when the program the file
+                comes from already wrote text there (<code>1 BIRT illegitimate child</code>); you can then correct
+                or clear it.
+              </p>
+              <p>
+                A remark about such an event — that a child was illegitimate, say — therefore goes elsewhere. On
+                the birth, choose <strong>Type</strong> under <strong>+ Add</strong> and enter
+                <em>illegitimate child</em>; the file gets the line <code>2 TYPE illegitimate child</code>, which
+                the standard allows on every event. A longer explanation belongs in the birth's
+                <strong>note</strong>. That the parents never married is recorded on their family: the
+                <strong>+ Add Family Event</strong> menu ends with a <em>Did not happen:</em> group, where you pick
+                the marriage. The union is then marked <span class="gm-glyph">⚯</span> instead of
+                <span class="gm-glyph">⚭</span>.
               </p>
               <p>
                 To change an event's type, copy it or remove the whole event, use the dropdown menu on its event-type
