@@ -6256,6 +6256,33 @@ input.tree-zoom-pct:focus { outline: none; color: var(--text); background: var(-
   stroke: var(--muted);
   stroke-dasharray: 3 3;
 }
+/* Compact tree (CompactTreeSvg): a line of text per person, no box. The
+   connectors are hairlines in the text's own muted ink; the rect behind a
+   line is its click target and, selected, its accent outline (the shared
+   `.tree-node.selected rect` rule). */
+.compact-edge {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.compact-hit {
+  fill: transparent;
+}
+.compact-node:hover .compact-hit {
+  fill: var(--panel-2);
+}
+.compact-line {
+  fill: var(--muted);
+  font-size: 12px;
+  white-space: pre;
+}
+.compact-name {
+  fill: var(--text);
+  font-weight: 600;
+}
+.compact-mark {
+  fill: var(--accent);
+  font-weight: 600;
+}
 /* Complete Tree: each family's panel, a soft frame titled with its number and
    its topmost person — the number the spouse badges elsewhere point at. */
 .tree-panel-frame {

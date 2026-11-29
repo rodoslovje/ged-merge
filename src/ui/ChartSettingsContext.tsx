@@ -18,16 +18,17 @@ export const LIVING_NAMES: readonly LivingNameMode[] = ["anonymous", "initials",
  *  circle, per `fanShape`). */
 export type PedigreeType = "tree" | "fan";
 
-/** How the layered chart places its boxes: the tidy tree, or the grid of
+/** How the layered chart places its people: the tidy tree, the grid of
  *  aligned columns (a pedigree grid for ancestors, an indented outline for
- *  descendants). */
-export type TreeLayout = "tidy" | "grid";
+ *  descendants), or the compact tree — the same outline as lines of text
+ *  without boxes, for a print of several hundred people. */
+export type TreeLayout = "tidy" | "grid" | "compact";
 
 export type { FanShape };
 
 /** The look a pedigree page is actually drawing — the four the user can tell
  *  apart; keys the chart-kind title strings (`tree.kind.*`). */
-export type PedigreeVariant = "tree" | "grid" | "fan" | "circle";
+export type PedigreeVariant = "tree" | "grid" | "compact" | "fan" | "circle";
 
 /** The name-display override for a chart's own Married-surname toggle. The
  *  toggle is seeded from the global Name-display setting and independent after,
@@ -266,7 +267,8 @@ function load(defaults: { showAge: boolean; showMarriedName: boolean }): ChartSe
     const stored = legacy.kind === "grid" || legacy.kind === "circle" ? legacy.kind : legacy.type;
     const type: PedigreeType = stored === "fan" || stored === "circle" ? "fan" : DEFAULTS.type;
     const treeLayout: TreeLayout =
-      parsed.treeLayout === "grid" || (parsed.treeLayout === undefined && stored === "grid") ? "grid" : "tidy";
+      parsed.treeLayout === "compact" ? "compact"
+        : parsed.treeLayout === "grid" || (parsed.treeLayout === undefined && stored === "grid") ? "grid" : "tidy";
     const fanShape: FanShape =
       parsed.fanShape === "circle" || (parsed.fanShape === undefined && stored === "circle") ? "circle" : "fan";
     return {

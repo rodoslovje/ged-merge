@@ -28,7 +28,7 @@ const KIN_LAYOUTS: readonly string[] = ["surnames", "bars", "map"];
 export function chartViewWords(kind: ChartKind, s: ChartViewSettings, direction: ChartDirection, from?: string): string[] {
   const out: string[] = [];
   if (kind === "relationship" && from) out.push(from);
-  if (kind === "tree" && s.treeLayout === "grid") out.push("grid");
+  if (kind === "tree" && s.treeLayout !== "tidy") out.push(s.treeLayout);
   if (kind === "fan" && s.fanShape === "circle") out.push("circle");
   if (kind === "report" && s.reportNarrative) out.push("narrative");
   if (kind === "kin") {
@@ -44,7 +44,7 @@ export function chartViewWords(kind: ChartKind, s: ChartViewSettings, direction:
 export function chartViewOf(kind: ChartKind, words: readonly string[]): ChartView {
   const has = (w: string) => words.includes(w);
   const settings: Partial<ChartViewSettings> = {};
-  if (kind === "tree") settings.treeLayout = has("grid") ? "grid" : "tidy";
+  if (kind === "tree") settings.treeLayout = has("grid") ? "grid" : has("compact") ? "compact" : "tidy";
   if (kind === "fan") settings.fanShape = has("circle") ? "circle" : "fan";
   if (kind === "report") settings.reportNarrative = has("narrative");
   if (kind === "kin") {
