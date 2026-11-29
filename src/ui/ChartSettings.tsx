@@ -29,6 +29,9 @@ const DISPLAY_FIELDS: { key: "showLifespan" | "showAge" | "showPhoto" | "showKin
   { key: "emphasizeDirect", label: "emphasizeDirect" },
 ];
 
+/** The per-person fields the compact tree has no line for. */
+const COMPACT_OFF: ReadonlySet<string> = new Set(["showAddress", "showPhoto", "showKinship", "showFamilyCounts", "emphasizeDirect"]);
+
 /** Per-couple marriage fields (the "Marriage" group — both default off). */
 const MARRIAGE_FIELDS: { key: "showMarriageDate" | "showMarriagePlace"; label: string }[] = [
   { key: "showMarriageDate", label: "date" },
@@ -48,6 +51,7 @@ export function ChartSettings({
   availableGenerations,
   colorAxes = "all",
   kinshipFrom = false,
+  compact = false,
 }: {
   lockedType?: PedigreeType | "timeline" | "report" | "map" | "kin" | "network";
   /** How many generations the current view actually has to offer. Passing it
@@ -61,6 +65,9 @@ export function ChartSettings({
   /** The chart can measure its kinship labels from its own root instead of
    *  the start person, and so offers the choice. */
   kinshipFrom?: boolean;
+  /** The chart is the compact tree: lines of text, always left to right, with
+   *  no room for a photo, an address, a kinship line or the family counts. */
+  compact?: boolean;
 } = {}) {
   const { t } = useTranslation();
   const { settings, setAlignment, set } = useChartSettings();
@@ -105,7 +112,7 @@ export function ChartSettings({
           {/* Alignment applies to every layered chart — the tidy tree, the grid
               that shares its layout axes, and the relationship diagram (which
               reaches here as a locked "tree"); radial charts ignore it. */}
-          {effectiveType === "tree" && (
+          {effectiveType === "tree" && !compact && (
             <div className="chart-settings-group">
               <span className="chart-settings-heading">{t("tree.settings.alignment")}</span>
               <div className="chart-settings-segmented">
@@ -168,14 +175,17 @@ export function ChartSettings({
               {DISPLAY_FIELDS.filter(({ key }) => key !== "showPhoto" || folderName).map(({ key, label }) => {
                 // The radial fan / circle charts don't draw a kinship line, nor
                 // set a wedge's name in bold.
-                const disabled = (key === "showKinship" || key === "emphasizeDirect" || key === "showFamilyCounts") && effectiveType === "fan";
+                const radialOff = (key === "showKinship" || key === "emphasizeDirect" || key === "showFamilyCounts") && effectiveType === "fan";
+                // The compact tree writes a name, a lifespan and a place, and nothing else.
+                const compactOff = compact && COMPACT_OFF.has(key);
+                const disabled = radialOff || compactOff;
                 return (
                   <button
                     key={key}
                     className={settings[key] && !disabled ? "active" : ""}
                     aria-pressed={settings[key] && !disabled}
                     disabled={disabled}
-                    title={disabled ? t("tree.settings.notForRadial") : undefined}
+                    title={compactOff ? t("tree.settings.notForCompact") : radialOff ? t("tree.settings.notForRadial") : undefined}
                     onClick={() => set({ [key]: !settings[key] } as Partial<Settings>)}
                   >
                     {t(`tree.settings.display.${label}`)}
@@ -186,7 +196,7 @@ export function ChartSettings({
           </div>
           {/* Who the kinship labels are measured from — offered while they show,
               which the radial fan / circle charts never do. */}
-          {kinshipFrom && settings.showKinship && effectiveType !== "fan" && (
+          {kinshipFrom && settings.showKinship && effectiveType !== "fan" && !compact && (
             <div className="chart-settings-group">
               <span className="chart-settings-heading">{t("tree.settings.kinshipFrom")}</span>
               <div className="chart-settings-segmented">

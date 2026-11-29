@@ -6279,6 +6279,9 @@ input.tree-zoom-pct:focus { outline: none; color: var(--text); background: var(-
   fill: var(--text);
   font-weight: 600;
 }
+.compact-years {
+  font-size: 11px;
+}
 .compact-mark {
   fill: var(--accent);
   font-weight: 600;

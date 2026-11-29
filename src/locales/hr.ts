@@ -2681,6 +2681,7 @@ export const hr = {
   "tree.settings.privacy.living.name": "Ime i prezime",
   "tree.settings.privacy.living.all": "Svi podaci",
   "tree.settings.notForRadial": "Nije dostupno za lepezu / krug",
+  "tree.settings.notForCompact": "Nije dostupno za sažeto stablo",
   "charts.kind.label": "Vrsta dijagrama",
   "timeline.button": "Vremenska crta",
   "tree.settings.timeline.events": "Događaji",

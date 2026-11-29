@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { PAD, type Flat, type Placed } from "../chart/treeLayout";
+import { YearsText } from "./YearsText";
 import { COMPACT_ROW_H, COMPACT_STUB, compactSegments, type CompactLine } from "../chart/compactTree";
 
 // The compact tree's body: a line of text per person and the connectors
@@ -11,6 +12,7 @@ import { COMPACT_ROW_H, COMPACT_STUB, compactSegments, type CompactLine } from "
 /** The text styles a line is drawn in, as canvas fonts, for measuring it. */
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 const FONT_PX = 12;
+const YEARS_PX = 11;
 
 /** The drawn width of a line. Measured once per layout, in the page's own
  *  font; without a canvas (tests) an average glyph stands in. */
@@ -19,13 +21,17 @@ export function compactLineWidth(line: CompactLine): number {
     measureCtx = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   }
   const family = measureCtx ? getComputedStyle(document.body).fontFamily : "";
+  // The lifespan is set as data is everywhere else: the mono face, a size down.
+  const mono = measureCtx ? getComputedStyle(document.documentElement).getPropertyValue("--font-mono") || family : "";
   let w = 0;
   for (const seg of compactSegments(line)) {
     if (!measureCtx) {
       w += seg.text.length * 6.5;
       continue;
     }
-    measureCtx.font = `${seg.part === "name" ? 600 : 400} ${FONT_PX}px ${family}`;
+    measureCtx.font = seg.part === "years"
+      ? `400 ${YEARS_PX}px ${mono}`
+      : `${seg.part === "name" ? 600 : 400} ${FONT_PX}px ${family}`;
     w += measureCtx.measureText(seg.text).width;
   }
   return Math.ceil(w);
@@ -72,7 +78,7 @@ export const CompactTreeSvg = memo(function CompactTreeSvg({
               className={`tree-node compact-node${n.key === selectedKey ? " selected" : ""}${n.key === flashKey ? " find-hit" : ""}`}
               tabIndex={0}
               role="button"
-              aria-label={line.rest ? `${line.name} ${line.rest}` : line.name}
+              aria-label={line.years ? `${line.name}, ${line.years}` : line.name}
               aria-pressed={n.key === selectedKey}
               onClick={() => onSelect(n.key)}
               onKeyDown={(e) => {
@@ -85,7 +91,7 @@ export const CompactTreeSvg = memo(function CompactTreeSvg({
               <text className="compact-line" xmlSpace="preserve" x={COMPACT_STUB} y={COMPACT_ROW_H / 2} dominantBaseline="central">
                 {compactSegments(line).map((seg) =>
                   seg.part === "name" ? (
-                    <tspan key={seg.part} className="compact-name" fill={colorOf?.(n)}>{seg.text}</tspan>
+                    <tspan key={seg.part} className="compact-name" style={{ fill: colorOf?.(n) }}>{seg.text}</tspan>
                   ) : seg.part === "mark" ? (
                     <tspan
                       key={seg.part}
@@ -97,6 +103,11 @@ export const CompactTreeSvg = memo(function CompactTreeSvg({
                     >
                       {title && <title>{title}</title>}
                       {seg.text}
+                    </tspan>
+                  ) : seg.part === "years" ? (
+                    <tspan key={seg.part} className="compact-years gm-data">
+                      {" "}
+                      <YearsText text={line.years!} approx={line.approx} svg />
                     </tspan>
                   ) : (
                     <tspan key={seg.part}>{seg.text}</tspan>
