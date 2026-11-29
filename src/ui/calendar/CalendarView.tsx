@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 import type { Dataset, Individual } from "../../gedcom/types";
 import { reducedName } from "../../gedcom/nameDisplay";
-import { ancestorGens, buildCalendar, byDay, factKey, type CalendarOptions, type CalendarScope, type Fact, type MemorialMode } from "../../calendar/model";
+import { ancestorGens, buildCalendar, byDay, relativesInScope, factKey, type CalendarOptions, type CalendarScope, type Fact, type MemorialMode } from "../../calendar/model";
 import { HOLIDAY_COUNTRIES, holidaysFor, type HolidayCountry } from "../../calendar/holidays";
 import { NAME_CALENDARS, type NameCalendar } from "../../calendar/nameDays";
 import { noteToText } from "../../gedcom/noteHtml";
@@ -672,6 +672,10 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     const ancestors = mapPeople === "relatives" ? [] : ancestorGens(mainDs, rootId, mapGenerations).keys();
     return residencePins(mainDs, nearestFirst(mainDs, rootId, [...relatives, ...ancestors]), mapPlace);
   }, [mainDs, rootId, data.months, mapPlace, mapPeople, mapGenerations]);
+  const mapKin = useMemo(() => ({
+    blood: new Set(relativesInScope(mainDs, rootId, 3).keys()),
+    descendants: new Set(relativesInScope(mainDs, rootId, "descendants").keys()),
+  }), [mainDs, rootId]);
   // The choices under every map picked: they hold for all of them.
   const mapChecks = (
     <>
@@ -719,7 +723,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   const renderPicture = (pic: Picture, titled = true): React.ReactNode => {
     if (pic.kind === "stats") return <StatsCard stats={stats} nameOf={words.name} sexOf={words.sex} />;
     if (pic.kind === "map") {
-      return <MapPicture pins={mapPins} nameOf={words.name} names={mapNames} place={mapPlace} split={mapSplit} title={titled ? mapTitle.trim() || undefined : undefined} />;
+      return <MapPicture pins={mapPins} nameOf={words.name} names={mapNames} place={mapPlace} split={mapSplit} kin={mapKin} title={titled ? mapTitle.trim() || undefined : undefined} />;
     }
     if (pic.kind !== "photos") return <div className="cal-chart">{charts[pic.kind]}</div>;
     const photos = pic.items

@@ -59,13 +59,38 @@ describe("mapFlags", () => {
     expect(flags.map((f) => f.place)).toEqual(pins.map((p) => p.place));
   });
 
-  it("lets places that would stand on each other share the larger one's flag", () => {
+  it("keeps places that would stand on each other apart, each under its own name", () => {
     const flags = mapFlags(pins, [{ x: 0.5, y: 0.5 }, { x: 0.52, y: 0.51 }, { x: 0.1, y: 0.8 }], 1.5);
-    expect(flags).toHaveLength(2);
-    // The people of both, in the order they were given in: I3 before I4.
-    expect(flags[0]).toMatchObject({ place: "Ljubljana", ids: ["@I1@", "@I2@", pins[1].ids[0]] });
-    const mixed = residencePins(ds, ["@I3@", "@I1@", "@I2@"]);
-    expect(mapFlags(mixed, [{ x: 0.5, y: 0.5 }, { x: 0.51, y: 0.5 }], 1.5)[0].ids).toEqual(["@I3@", "@I1@", "@I2@"]);
+    expect(flags.map((f) => f.place)).toEqual(pins.map((p) => p.place));
+  });
+
+  it("lets touching places of one municipality share a flag under its name", () => {
+    const pin = (place: string, area: string | undefined, ids: string[], ranks: number[]): MapPin => ({ coord: { lat: 46, lon: 14 }, place, area, ids, ranks });
+    const near = [{ x: 0.5, y: 0.5 }, { x: 0.51, y: 0.5 }, { x: 0.52, y: 0.5 }, { x: 0.9, y: 0.9 }, { x: 0.6, y: 0.6 }, { x: 0.61, y: 0.6 }];
+    const flags = mapFlags([
+      pin("Kokrica", "Kranj", ["a", "b"], [2, 3]),
+      pin("Zgornje Bitnje", "Kranj", ["c"], [1]),
+      // A neighbour of another municipality, and a village of the first too far to touch.
+      pin("Šenčur", "Šenčur", ["d"], [4]),
+      pin("Žabnica", "Kranj", ["e"], [5]),
+      // Two more of the first that touch each other further off: the same flag, not a second "Kranj".
+      pin("Britof", "Kranj", ["f"], [6]),
+      pin("Predoslje", "Kranj", ["g"], [7]),
+    ], near, 1.5);
+    // The people of the crowded villages, in the order they were given in.
+    expect(flags.map((f) => [f.place, f.ids])).toEqual([["Kranj", ["c", "a", "b", "f", "g"]], ["Šenčur", ["d"]], ["Žabnica", ["e"]]]);
+    // One place drawn at two spots that touch keeps its own name.
+    expect(mapFlags([pin("Kokrica", "Kranj", ["a"], [1]), pin("Kokrica", "Kranj", ["b"], [2])], near, 1.5).map((f) => f.place)).toEqual(["Kokrica"]);
+  });
+
+  it("reads the municipality from a place of three parts or more", () => {
+    const three = buildDataset(parseGedcom(new TextEncoder().encode([
+      "0 HEAD", "1 CHAR UTF-8",
+      "0 @I1@ INDI", "1 BIRT", "2 PLAC Kokrica, Kranj, Slovenia", "3 MAP", "4 LATI N46.26", "4 LONG E14.35",
+      "0 @I2@ INDI", "1 BIRT", "2 PLAC Windsor, Canada", "3 MAP", "4 LATI N42.31", "4 LONG W83.03",
+      "0 TRLR", "",
+    ].join("\n")).buffer));
+    expect(residencePins(three, ["@I1@", "@I2@"]).map((p) => [p.place, p.area])).toEqual([["Kokrica", "Kranj"], ["Windsor", undefined]]);
   });
 });
 
@@ -120,6 +145,26 @@ describe("layoutCallouts", () => {
     expect(layoutCallouts(many, 40, 80, 0, 0.5, false, 0)[0].names).toBe(0);
   });
 
+  it("hands a crowded side's places to the other before it drops names", () => {
+    // Twelve places west of the middle: one column holds them only without
+    // names, the two together with three each.
+    const west = Array.from({ length: 12 }, (_, i) => flag(`P${i}`, 0.2 + i * 0.02, i / 12, 6));
+    const list = layoutCallouts(west, 40, 30);
+    const right = list.filter((c) => c.side === "right");
+    expect(right.length).toBeGreaterThan(0);
+    expect(Math.min(...list.map((c) => c.names))).toBeGreaterThanOrEqual(2);
+    // The ones handed over are those nearest the middle.
+    expect(Math.min(...right.map((c) => c.x))).toBeGreaterThan(Math.max(...list.filter((c) => c.side === "left").map((c) => c.x)));
+    // One column, as on a narrow map, cannot: the names go.
+    expect(layoutCallouts(west, 40, 30, 0, 0.5, true)[0].names).toBe(0);
+  });
+
+  it("lets a side with room write out more names than a crowded one", () => {
+    const list = layoutCallouts([...Array.from({ length: 8 }, (_, i) => flag(`W${i}`, 0.1 + i * 0.01, i / 8, 6)), flag("East", 0.9, 0.5, 6)], 40, 30);
+    const east = list.find((c) => c.place === "East")!;
+    expect(east.names).toBeGreaterThan(Math.min(...list.map((c) => c.names)));
+  });
+
   it("lets two neighbours change places rather than cross their lines", () => {
     // A coast and its hinterland: places at one height but far apart across
     // the map, with boxes pushed well below them by the ones above.
@@ -171,5 +216,20 @@ describe("mapRegions", () => {
     ]);
     expect(regions).toHaveLength(3);
     expect(away.map((p) => p.place)).toHaveLength(1);
+  });
+
+  it("gives a far-off region a map only where a blood relative lives", () => {
+    const pins = [pin("Kranj", 46.24, 14.36, 40), pin("La Châtre", 46.58, 1.99, 1), pin("Wrocław", 51.1, 17.03, 1)];
+    const none = new Set<string>();
+    const { regions, away } = mapRegions(pins, 3, { blood: new Set(["Kranj0", "Wrocław0"]), descendants: none });
+    expect(regions.map((r) => r.map((p) => p.place))).toEqual([["Kranj"], ["Wrocław"]]);
+    expect(away.map((p) => p.place)).toEqual(["La Châtre"]);
+    // The first region is the family's home whoever lives there.
+    expect(mapRegions(pins, 3, { blood: none, descendants: none }).regions.map((r) => r[0].place)).toEqual(["Kranj"]);
+    // With room for one far-off map, a descendant's region comes before a fuller one of other relatives.
+    const far = [pin("Kranj", 46.24, 14.36, 40), pin("Windsor", 42.3, -83.0, 5), pin("Melbourne", -37.8, 144.96, 1)];
+    const blood = new Set(["Windsor0", "Melbourne0"]);
+    expect(mapRegions(far, 2, { blood, descendants: none }).regions[1][0].place).toBe("Windsor");
+    expect(mapRegions(far, 2, { blood, descendants: new Set(["Melbourne0"]) }).regions[1][0].place).toBe("Melbourne");
   });
 });
