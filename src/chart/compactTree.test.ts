@@ -8,7 +8,8 @@ function node(key: string, children: TreeNode[] = [], partners: TreeNode[] = [])
 const lane = (laid: ReturnType<typeof layoutCompact>, key: string) =>
   laid.flat.nodes.find((n) => n.key === key)!.y / COMPACT_ROW_H;
 const col = (laid: ReturnType<typeof layoutCompact>, key: string) => laid.flat.nodes.find((n) => n.key === key)!.x;
-const width = (n: TreeNode) => n.key.length * 10;
+const width = { line: (n: TreeNode) => n.key.length * 10 };
+const lineWidth = width.line;
 
 describe("layoutCompact", () => {
   it("puts the first child on the parent's lane and a spouse on the next", () => {
@@ -42,12 +43,52 @@ describe("layoutCompact", () => {
     const laid = layoutCompact(tree, width);
     expect(col(laid, "short")).toBe(col(laid, "a-much-longer-line"));
     expect(col(laid, "x")).toBe(col(laid, "y"));
-    expect(col(laid, "x") - col(laid, "short")).toBeGreaterThan(width(node("a-much-longer-line")));
+    expect(col(laid, "x") - col(laid, "short")).toBeGreaterThan(lineWidth(node("a-much-longer-line")));
   });
 
   it("draws every person once, spouses included", () => {
     const tree = node("root", [node("k")], [node("w", [node("a"), node("b")])]);
     expect(layoutCompact(tree, width).flat.nodes.map((n) => n.key).sort()).toEqual(["a", "b", "k", "root", "w"]);
+  });
+});
+
+describe("layoutCompact notes", () => {
+  const noted = (keys: string[], w = 30) => ({ ...width, note: (n: TreeNode) => (keys.includes(n.key) ? w : undefined) });
+  const noteLane = (laid: ReturnType<typeof layoutCompact>, key: string) =>
+    laid.notes.find((n) => n.key === key)!.y / COMPACT_ROW_H;
+
+  it("gives a spouse's note the lane between the couple", () => {
+    const tree = node("root", [], [node("w1", [node("a")]), node("w2")]);
+    const laid = layoutCompact(tree, noted(["w1", "w2"]));
+    expect(noteLane(laid, "w1")).toBe(1);
+    expect(lane(laid, "w1")).toBe(2);
+    expect(noteLane(laid, "w2")).toBe(3);
+    expect(lane(laid, "w2")).toBe(4);
+    expect(laid.height).toBe(5 * COMPACT_ROW_H + 48);
+  });
+
+  it("puts a parent's note in the empty lane a branch already leaves", () => {
+    // Ancestors: the father has parents of his own, so a lane parts him from
+    // the mother with or without the note.
+    const tree = node("r", [node("father", [node("gf"), node("gm")]), node("mother")]);
+    const plain = layoutCompact(tree, width);
+    const laid = layoutCompact(tree, noted(["mother"]));
+    expect(lane(laid, "mother")).toBe(lane(plain, "mother"));
+    expect(noteLane(laid, "mother")).toBe(lane(laid, "mother") - 1);
+    expect(laid.height).toBe(plain.height);
+  });
+
+  it("makes room for a note where there is none", () => {
+    const laid = layoutCompact(node("r", [node("father"), node("mother")]), noted(["mother"]));
+    expect(lane(laid, "father")).toBe(0);
+    expect(noteLane(laid, "mother")).toBe(1);
+    expect(lane(laid, "mother")).toBe(2);
+  });
+
+  it("widens the column for a note longer than its lines", () => {
+    const tree = node("r", [node("a", [node("x")]), node("b")]);
+    const far = (laid: ReturnType<typeof layoutCompact>) => col(laid, "x") - col(laid, "a");
+    expect(far(layoutCompact(tree, noted(["b"], 200)))).toBeGreaterThan(far(layoutCompact(tree, width)));
   });
 });
 
@@ -63,7 +104,7 @@ describe("layoutCompactBowtie", () => {
   });
 
   it("puts the ancestors left of the root, each line ending at its column's trunk", () => {
-    const end = (key: string, name: string) => at(key).x + COMPACT_STUB + width(node(name));
+    const end = (key: string, name: string) => at(key).x + COMPACT_STUB + lineWidth(node(name));
     expect(end("a:father", "father")).toBe(end("a:mother", "mother"));
     expect(end("a:father", "father")).toBeLessThan(at("root").x);
     expect(end("a:grandfather", "grandfather")).toBeLessThan(at("a:father").x);
