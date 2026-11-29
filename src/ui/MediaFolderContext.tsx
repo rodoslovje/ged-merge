@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { findInDirectory } from "./mediaLookup";
 import { mediaKindOf, pathSegments } from "./mediaPath";
 import { mediaWarnSuppressed, suppressMediaWarn } from "./mediaPrefs";
 
@@ -113,40 +114,6 @@ async function idbPut(db: IDBDatabase, value: FileSystemDirectoryHandle | null):
 }
 
 // ── File resolution helpers ────────────────────────────────────────────────
-
-async function tryPath(
-  dir: FileSystemDirectoryHandle,
-  segments: string[],
-): Promise<File | null> {
-  try {
-    let current: FileSystemDirectoryHandle = dir;
-    for (let i = 0; i < segments.length - 1; i++) {
-      current = await current.getDirectoryHandle(segments[i], { create: false });
-    }
-    const fh = await current.getFileHandle(segments[segments.length - 1], { create: false });
-    return await fh.getFile();
-  } catch {
-    return null;
-  }
-}
-
-async function findByBasename(
-  dir: FileSystemDirectoryHandle,
-  name: string,
-  depth: number,
-): Promise<File | null> {
-  if (depth < 0) return null;
-  for await (const [entryName, entry] of dir) {
-    if (entry.kind === "file" && entryName.toLowerCase() === name.toLowerCase()) {
-      return await (entry as FileSystemFileHandle).getFile();
-    }
-    if (entry.kind === "directory" && depth > 0) {
-      const found = await findByBasename(entry as FileSystemDirectoryHandle, name, depth - 1);
-      if (found) return found;
-    }
-  }
-  return null;
-}
 
 /** Build lookup maps from a webkitdirectory FileList.
  *  webkitRelativePath looks like "FolderName/sub/photo.jpg".
@@ -353,12 +320,8 @@ export function MediaFolderProvider({ children }: { children: React.ReactNode })
             if (granted !== "granted") return undefined;
           }
         }
-        const segments = pathSegments(filePath);
-        if (segments.length === 0) return undefined;
-        const basename = segments[segments.length - 1];
-        file = await tryPath(handle, segments);
-        if (!file) file = await tryPath(handle, [basename]);
-        if (!file) file = await findByBasename(handle, basename, 2);
+        if (pathSegments(filePath).length === 0) return undefined;
+        file = await findInDirectory(handle, filePath);
       } else {
         file = lookupInMap(folder.map, filePath);
       }
