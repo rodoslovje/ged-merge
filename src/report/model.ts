@@ -43,6 +43,9 @@ export interface FactLine {
   /** The event's CAUS (practically: cause of death), appended by the
    *  narrative as a nominative-safe aside ("(vzrok: pljučnica)"). */
   cause?: string;
+  /** A vital event's TYPE — what the record says about the event itself
+   *  ("illegitimate child" on a birth), appended in parentheses. */
+  type?: string;
   /** The place hierarchy parts (most specific first), so the narrative can
    *  drop duplicated jurisdictions and re-space the commas. */
   placeParts?: string[];
@@ -372,7 +375,7 @@ export function factFor(indi: Individual, tags: string[], opts: ReportFactOption
   for (const tag of tags) {
     const e = indi.events.find((ev) => ev.tag === tag);
     if (e && dated(e)) {
-      const fact = withNote({ tag, glyph: EVENT_GLYPHS[tag], date: e.date && dateText(e.date), parsed: e.date, place: factPlace(e), ...factWhere(e) }, e, opts);
+      const fact = withNote({ tag, glyph: EVENT_GLYPHS[tag], date: e.date && dateText(e.date), parsed: e.date, place: factPlace(e), ...factWhere(e), type: e.type?.trim() || undefined }, e, opts);
       return withAge(fact, indi, e.date, ds, opts, e.age);
     }
   }

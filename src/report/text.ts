@@ -159,12 +159,13 @@ function sourceText(t: Translate, src: SourceLine): string {
 /** One fact line, date always first: `⚭ 4 FEB 1866, Škofja Loka — Marija
  *  Oblak (1845–1913), daughter of Janez Oblak and Neža Zupan`, `⚒ 1958,
  *  orodjar`. The AGNC joins the comma run like the place; the CAUS gets its
- *  localized frame: `† 1912, Ljubljana (vzrok: pljučnica)`. */
+ *  localized frame: `† 1912, Ljubljana (vzrok: pljučnica)`; a vital
+ *  event's TYPE precedes it, bare: `* 1850, Kranj (nezakonski otrok)`. */
 export function factText(t: Translate, f: FactLine, opts: ReportTextOptions = {}): string {
   const age = factAgeSuffix(opts.privacyLiving ? withPublicAges(f) : f);
   const datePart = f.date && age ? `${f.date} ${age}` : f.date;
   const when = [datePart, f.value, f.place, f.agency].filter(Boolean).join(", ");
-  const cause = f.cause ? ` ${t("narrative.cause", { cause: f.cause })}` : "";
+  const cause = (f.type ? ` (${f.type})` : "") + (f.cause ? ` ${t("narrative.cause", { cause: f.cause })}` : "");
   const lead = when ? `${f.glyph} ${when}` : f.glyph; // an undated ⚭ line leads with the partner alone
   return `${lead}${cause}${spouseText(t, f, opts)}`;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildDataset } from "./builder";
 import { parseGedcom } from "./parser";
-import { unionMark } from "./union";
+import { unionMark, unionMarriage } from "./union";
 
 const fam = (lines: string) => {
   const text = `0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 FAMS @F1@\n0 @I2@ INDI\n1 FAMS @F1@\n0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n${lines}0 TRLR\n`;
@@ -26,5 +26,11 @@ describe("unionMark", () => {
   it("marks a recorded unmarried partnership, and its separation", () => {
     expect(unionMark(fam("1 _MSTAT Partners\n"))).toEqual({ glyph: "⚯" });
     expect(unionMark(fam("1 _MSTAT Partners\n1 SEPA\n"))).toEqual({ glyph: "⚬⚬", ended: "separated" });
+  });
+
+  it("reads a status typed in Slovenian or Croatian", () => {
+    expect(unionMark(fam("1 _MSTAT Neporočena\n"))).toEqual({ glyph: "⚯" });
+    expect(unionMark(fam("1 _MSTAT nevjenčani\n"))).toEqual({ glyph: "⚯" });
+    expect(unionMarriage(fam("1 _MSTAT Poročena\n")!)).toBe("married");
   });
 });
