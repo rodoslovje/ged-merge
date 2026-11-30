@@ -5909,31 +5909,57 @@ a.source-ref.source-ref--fallback { opacity: 0.6; }
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   z-index: 10;
 }
-/* Two columns, each with its own groups on every chart — what the chart draws
-   on the left, the colour and the privacy on the right — so a setting is
-   always where it was. A phone stacks them. */
-.chart-settings-popover {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-}
-.chart-settings-col {
-  flex: 1 1 0;
-  min-width: 250px;
-}
-.chart-settings-col:empty { display: none; }
 .chart-settings-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin-bottom: 12px;
 }
-/* One column: a chart with few settings (see ChartSettings), and any phone. */
-.chart-settings-popover.one-column { flex-direction: column; align-items: stretch; gap: 0; }
-.chart-settings-popover.one-column .chart-settings-col { flex: 0 0 auto; min-width: 0; }
-@media (max-width: 560px) {
-  .chart-settings-popover { flex-direction: column; align-items: stretch; gap: 0; }
-  .chart-settings-col { flex: 0 0 auto; min-width: 0; }
+/* The chart and, beside it, the dock the options panel is set into. The dock
+   takes no room until the panel is in it. */
+.chart-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+}
+.chart-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chart-dock {
+  flex: 0 0 auto;
+  width: 288px;
+  min-height: 0;
+  display: flex;
+}
+.chart-dock:empty { display: none; }
+/* The options as a panel: one column of the same groups, framed as the chart
+   beside it is, scrolling within its own height. */
+.chart-settings-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.chart-settings-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.chart-settings-panel-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+@media print {
+  .chart-dock { display: none; }
 }
 .chart-settings-heading {
   font-size: 0.72rem;

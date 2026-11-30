@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
+import { useChartDock } from "./ChartPage";
 import { usePopoverKeyboard } from "../keyboard/usePopoverKeyboard";
 import { useTranslation } from "react-i18next";
 import { GearIcon } from "./icons/GearIcon";
@@ -75,14 +77,19 @@ export function ChartSettings({
   // so it isn't offered (the stored preference is kept, and comes back with the
   // folder).
   const { folderName } = useMediaFolder();
-  const [open, setOpen] = useState(false);
-  const { containerRef, triggerRef, onTriggerKeyDown } = usePopoverKeyboard(open, setOpen);
+  // Beside the chart there is a dock for the options (ChartPage): they stand
+  // open there as a panel, through chart kinds and visits, until closed. With
+  // no dock — a phone — they are a popover under the button.
+  const dock = useChartDock();
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const open = dock ? settings.panelOpen : popoverOpen;
+  const setOpen = (next: boolean) => (dock ? set({ panelOpen: next }) : setPopoverOpen(next));
+  // A panel is not a popover: a click on the chart must not close it.
+  const { containerRef, triggerRef, onTriggerKeyDown } = usePopoverKeyboard(open && !dock, setPopoverOpen);
   // The effective type drives which extra rows show; with a locked type it wins
   // even if the shared (persisted) type is something else.
   const effectiveType = lockedType ?? settings.type;
   const bars = settings.timelineLayout === "bars";
-  // The charts that draw no person boxes have a few settings only: one column holds them.
-  const oneColumn = effectiveType === "map" || effectiveType === "network" || effectiveType === "kin" || effectiveType === "report";
   // The Contemporaries surname rings draw one mark per band of people, so they
   // only offer the axes a band can answer for all of them at once — on Sex or
   // Living a band holds both, and one fill would have to pick a side.
@@ -96,23 +103,8 @@ export function ChartSettings({
   // one generation shallower than the tree in front of them.
   const shownGenerations = settings.maxGenerations ?? (availableGenerations ?? 1);
 
-  return (
-    <div className="chart-settings" ref={containerRef}>
-      <button
-        ref={triggerRef}
-        className={`tree-open-btn chart-settings-btn${open ? " open" : ""}`}
-        onClick={() => setOpen((o) => !o)}
-        onKeyDown={onTriggerKeyDown}
-        title={t("tree.settings.tooltip")}
-        aria-label={t("tree.settings.button")}
-        aria-expanded={open}
-      >
-        <GearIcon /> <span className="chart-settings-label">{t("tree.settings.button")}</span>
-      </button>
-      {open && (
-        <div className={`chart-settings-popover${oneColumn ? " one-column" : ""}`} role="dialog" aria-label={t("tree.settings.button")}>
-          {/* The first column: what this chart draws, and how. */}
-          <div className="chart-settings-col">
+  const groups = (
+    <>
           {/* How far from the root to draw — one shared choice across every
               view that fans out from a person. Only offered where there is a
               generation to drop; "All" is one step up from the deepest one. */}
@@ -372,9 +364,6 @@ export function ChartSettings({
               </div>
             </div>
           )}
-          </div>
-          {/* The second column, the same on every chart: the colour and the privacy. */}
-          <div className="chart-settings-col">
           {/* What a person's fill says — one shared choice for every chart
               that draws people. The report has no fills and the map colours
               its markers by event kind. */}
@@ -447,8 +436,36 @@ export function ChartSettings({
               </div>
             </div>
           )}
-          </div>
+    </>
+  );
+
+  return (
+    <div className="chart-settings" ref={containerRef}>
+      <button
+        ref={triggerRef}
+        className={`tree-open-btn chart-settings-btn${open ? " open" : ""}`}
+        onClick={() => setOpen(!open)}
+        onKeyDown={dock ? undefined : onTriggerKeyDown}
+        title={t("tree.settings.tooltip")}
+        aria-label={t("tree.settings.button")}
+        aria-expanded={open}
+      >
+        <GearIcon /> <span className="chart-settings-label">{t("tree.settings.button")}</span>
+      </button>
+      {open && !dock && (
+        <div className="chart-settings-popover" role="dialog" aria-label={t("tree.settings.button")}>
+          {groups}
         </div>
+      )}
+      {open && dock && createPortal(
+        <section className="chart-settings-panel" aria-label={t("tree.settings.tooltip")}>
+          <header className="chart-settings-panel-head">
+            <h3>{t("tree.settings.button")}</h3>
+            <button className="modal-close" onClick={() => setOpen(false)} title={t("help.close")} aria-label={t("help.close")}>×</button>
+          </header>
+          {groups}
+        </section>,
+        dock,
       )}
     </div>
   );

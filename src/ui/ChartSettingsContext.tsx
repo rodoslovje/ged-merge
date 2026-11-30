@@ -125,6 +125,8 @@ export interface ChartSettings {
   showMarriagePlace: boolean;
   /** Write the lifespan and the marriage as whole dates rather than years. */
   fullDates: boolean;
+  /** The chart options stand open in the panel beside the chart. */
+  panelOpen: boolean;
   /** How many generations away from the root a chart/report draws — one shared
    *  choice for every view that fans out from a person. `null` = all of them. */
   maxGenerations: number | null;
@@ -193,6 +195,7 @@ const DEFAULTS: ChartSettings = {
   showMarriageDate: false,
   showMarriagePlace: false,
   fullDates: false,
+  panelOpen: false,
   maxGenerations: null,
   privacyLiving: false,
   livingName: "anonymous",
@@ -294,6 +297,7 @@ function load(defaults: { showAge: boolean; showMarriedName: boolean }): ChartSe
       showMarriageDate: bool(parsed.showMarriageDate, DEFAULTS.showMarriageDate),
       showMarriagePlace: bool(parsed.showMarriagePlace, DEFAULTS.showMarriagePlace),
       fullDates: bool(parsed.fullDates, DEFAULTS.fullDates),
+      panelOpen: bool(parsed.panelOpen, DEFAULTS.panelOpen),
       maxGenerations: clampGenerations(parsed.maxGenerations),
       privacyLiving: bool(parsed.privacyLiving, DEFAULTS.privacyLiving),
       livingName: (LIVING_NAMES as readonly unknown[]).includes(parsed.livingName) ? parsed.livingName! : DEFAULTS.livingName,
