@@ -37,6 +37,7 @@ import {
   LIGHT_FROM,
   PHOTO_RING_W,
   RING_W,
+  ROOT_DATES_ROOM,
   ROOT_R,
   TAU,
   arcPath,
@@ -142,7 +143,7 @@ export function buildDescendantFanChart(
 ): FanChart {
   const maxGen = opts.maxGen ?? DEFAULT_MAX_GEN;
   const photoRings = opts.photoRings ?? DEFAULT_PHOTO_RINGS;
-  const { hasPhoto, dispOf, titleOf } = fanResolvers(opts);
+  const { hasPhoto, dispOf, fitDates, titleOf } = fanResolvers(opts);
 
   const sweep = opts.arc?.sweep ?? (shape === "circle" ? TAU : (FAN_DEG / 360) * TAU);
   const start = opts.arc?.start ?? -HALF - sweep / 2;
@@ -307,7 +308,7 @@ export function buildDescendantFanChart(
 
     if (gen === 0) {
       const showPhoto = hasPhoto(node);
-      const label = rootLabel(dispOf(node), fontPx, showPhoto);
+      const label = rootLabel(fitDates(dispOf(node), node, ROOT_DATES_ROOM, fontPx), fontPx, showPhoto);
       segments.push({
         key: "0:0",
         node,

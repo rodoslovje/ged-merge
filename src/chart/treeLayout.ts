@@ -757,6 +757,21 @@ export function placeFit(text: string, textX: number): { textLength?: number; le
   return text.length * PLACE_CHAR_W > available ? { textLength: available, lengthAdjust: "spacingAndGlyphs" } : {};
 }
 
+/** Glyph width of the 11px monospace lifespan font. */
+const YEAR_CHAR_W = 6.5;
+
+/** The width a lifespan row takes in a box whose text starts at `textX`, with
+ *  `reserved` px of the row kept for what stands at its end (the family
+ *  counts, the status badges), and the SVG `<text>` props that squeeze a row
+ *  of whole dates too wide for that into it. Bare years always fit. */
+export function yearsFit(text: string, textX: number, reserved = 0): { width: number; fit: ReturnType<typeof placeFit> } {
+  const available = rowWidth(textX) - reserved;
+  const natural = text.length * YEAR_CHAR_W;
+  return natural > available
+    ? { width: available, fit: { textLength: available, lengthAdjust: "spacingAndGlyphs" } }
+    : { width: natural, fit: {} };
+}
+
 /** Whether an address is too long for one row of a box, even squeezed. */
 export function addressOverflows(address: string | undefined, textX: number = TEXT_X_PLAIN): boolean {
   return !!address && address.length > placeRowChars(textX);

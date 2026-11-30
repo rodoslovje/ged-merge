@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Individual } from "../gedcom/types";
 import { TEXT_X_PHOTO, TEXT_X_PLAIN, addressOverflows, detailRowCount, placeFit, placeRowChars, wrapAddress } from "./treeLayout";
 import { parsePlace } from "../gedcom/place";
-import { ALL_DISPLAY, firstAddress, formatMarriage, addressLabel, homePlaceOf, lifespanLine, marriageApprox, nodeDisplay, nodeTooltip, onePlaceLine, placeLabel, placeLine, type NodeDisplayOptions } from "./nodeDisplay";
+import { ALL_DISPLAY, APPROX_YEAR, firstAddress, formatMarriage, addressLabel, homePlaceOf, lifespanLine, marriageApprox, nodeDisplay, nodeTooltip, onePlaceLine, placeLabel, placeLine, type NodeDisplayOptions } from "./nodeDisplay";
 import { marriageOf } from "./personTree";
 import { buildDataset } from "../gedcom/builder";
 import { parseGedcom } from "../gedcom/parser";
@@ -317,5 +317,30 @@ describe("marriageApprox", () => {
   it("leaves an exact date upright", () => {
     const m = marriageOf(ds.families.get("@F2@"), ds);
     expect(marriageApprox(m, formatMarriage(m, { date: true, place: false }))).toBeUndefined();
+  });
+});
+
+describe("full dates", () => {
+  it("writes the lifespan as whole dates where the caller has them", () => {
+    const input = { years: "1817–1890", dates: "26 JAN 1817 – 3 MAR 1890", age: 73 };
+    expect(lifespanLine({ showLifespan: true, showAge: true, fullDates: true }, input)).toBe("26 JAN 1817 – 3 MAR 1890 (73)");
+    expect(lifespanLine({ showLifespan: true, showAge: false }, input)).toBe("1817–1890");
+    expect(lifespanLine({ showLifespan: true, showAge: false, fullDates: true }, { years: "1817–1890" })).toBe("1817–1890");
+  });
+
+  it("drops the italics of an approximate year once the date says so itself", () => {
+    const input = { name: "A", years: "1817", yearsApprox: { birth: true }, dates: "ABT 1817", livingLabel: "Living" };
+    expect(nodeDisplay({ ...ALL_DISPLAY, fullDates: true }, input)).toMatchObject({ years: "ABT 1817", yearsApprox: undefined });
+    expect(nodeDisplay(ALL_DISPLAY, input)).toMatchObject({ years: "1817", yearsApprox: { birth: true } });
+  });
+
+  it("writes the marriage and its ending in full", () => {
+    const marriage = { year: "1850", date: "ABT 5 MAR 1850", place: "Kranj", approx: true, status: { glyph: "⚮", year: "1860", date: "JUN 1860" } };
+    const full = formatMarriage(marriage, { date: true, place: true, full: true });
+    expect(full).toBe("⚭ ABT 5 MAR 1850 Kranj ⚮ JUN 1860");
+    expect(marriageApprox(marriage, full)).toBeUndefined();
+    const short = formatMarriage(marriage, { date: true, place: true });
+    expect(short).toBe("⚭ 1850 Kranj ⚮ 1860");
+    expect(marriageApprox(marriage, short)).toEqual(APPROX_YEAR);
   });
 });

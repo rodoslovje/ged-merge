@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Dataset } from "../gedcom/types";
-import { isPresumedLiving, lifespanApproxOf, lifespanOf } from "../gedcom/lifespan";
+import { datesTooltipOf, isPresumedLiving, lifespanApproxOf, lifespanOf } from "../gedcom/lifespan";
 import { lifespanAge, lifespanTooltipOf } from "../gedcom/age";
 import { PAD, nodeHeight } from "../chart/treeLayout";
 import { ageStandalone, formatMarriage, lifespanLine, livingLabelFor, marriageApprox, addressLabel, familyCounts, placeLabel } from "../chart/nodeDisplay";
@@ -186,7 +186,7 @@ export function RelationshipChart({ mainDs, startId, targetId, backLabel, onBack
   // Marriage label fields, when either toggle is on (else no labels are drawn).
   const marriageFields =
     settings.showMarriageDate || settings.showMarriagePlace
-      ? { date: settings.showMarriageDate, place: settings.showMarriagePlace }
+      ? { date: settings.showMarriageDate, place: settings.showMarriagePlace, full: settings.fullDates }
       : undefined;
   // An association's link says which role, in the associate's own form of the
   // word, with an arrow to them: the godfather, not the godchild.
@@ -450,6 +450,7 @@ export function RelationshipChart({ mainDs, startId, targetId, backLabel, onBack
                         name={b.name}
                         years={b.years}
                         yearsApprox={lifespanApproxOf(indi)}
+                        dates={datesTooltipOf(indi) || undefined}
                         age={lifespanAge(indi)}
                         place={placeLabel(indi)}
                         address={addressLabel(indi)}

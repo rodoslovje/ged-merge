@@ -5896,21 +5896,35 @@ a.source-ref.source-ref--fallback { opacity: 0.6; }
   top: 100%;
   right: 0;
   margin: 4px 0 0;
-  padding: 12px;
+  /* The groups carry the gap beneath them (see below), so none is padded here. */
+  padding: 12px 12px 0;
   min-width: 220px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  max-width: calc(100vw - 32px);
+  /* Never taller than the page below the toolbar: the rest scrolls. */
+  max-height: calc(100dvh - 140px);
+  overflow-y: auto;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   z-index: 10;
 }
+/* With more than a few groups the popover sets them in two balanced columns,
+   or it runs the height of the page; a group never breaks across them. */
+.chart-settings-popover:has(.chart-settings-group:nth-child(4)) {
+  width: 580px;
+  columns: 2;
+  column-gap: 16px;
+}
 .chart-settings-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin-bottom: 12px;
+  break-inside: avoid;
+}
+@media (max-width: 560px) {
+  .chart-settings-popover:has(.chart-settings-group:nth-child(4)) { width: auto; columns: auto; }
 }
 .chart-settings-heading {
   font-size: 0.72rem;

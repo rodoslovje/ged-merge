@@ -189,6 +189,7 @@ export const TreeSvg = memo(function TreeSvg({
                 name={n.name}
                 years={n.years}
                 yearsApprox={n.yearsApprox}
+                dates={n.dates}
                 age={n.age}
                 place={n.place}
                 address={n.address}

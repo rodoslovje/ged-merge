@@ -231,6 +231,24 @@ export function ChartSettings({
               ))}
             </div>
           </div>
+          {/* How a date is written wherever a chart draws one — the lifespan and
+              the marriage alike: its year, or the whole date. */}
+          <div className="chart-settings-group">
+            <span className="chart-settings-heading">{t("tree.settings.dates")}</span>
+            <div className="chart-settings-segmented" role="radiogroup" aria-label={t("tree.settings.dates")}>
+              {([false, true] as const).map((full) => (
+                <button
+                  key={String(full)}
+                  role="radio"
+                  className={settings.fullDates === full ? "active" : ""}
+                  aria-checked={settings.fullDates === full}
+                  onClick={() => set({ fullDates: full })}
+                >
+                  {t(full ? "tree.settings.dates.full" : "tree.settings.dates.year")}
+                </button>
+              ))}
+            </div>
+          </div>
           </>)}
           {/* Timeline-only: whose bars carry event dots, the under-bar event
               labels, and the residence strip. */}

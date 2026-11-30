@@ -15,6 +15,7 @@ import {
   placeRowChars,
   truncate,
   wrapAddress,
+  yearsFit,
 } from "../chart/treeLayout";
 import { ageStandalone, ALL_DISPLAY, familyCountsText, livingLabelFor, nodeDisplay, type FamilyCounts, type NodeDisplayOptions } from "../chart/nodeDisplay";
 import { lineageClass, type Lineage } from "../match/kinship";
@@ -88,12 +89,12 @@ export function nodeStatusBadges(
   badge: { status: string; letter: string; title?: string } | undefined,
   modified: boolean,
   modifiedLetter: string,
-): ((ctx: { yearsY: number; textX: number; years?: string }) => ReactNode) | undefined {
+): ((ctx: { yearsY: number; textX: number; years?: string; yearsWidth: number }) => ReactNode) | undefined {
   if (!badge && !modified) return undefined;
-  return ({ yearsY, textX, years }) => {
-    // Estimate the displayed years label width (~6.5px/char) so badges sit just
-    // past it; the decision badge comes first, the M steps right when both show.
-    const badgeX = textX + (years ? years.length * 6.5 + 8 : 0) + 7;
+  return ({ yearsY, textX, years, yearsWidth }) => {
+    // Badges sit just past the displayed years label; the decision badge comes
+    // first, the M steps right when both show.
+    const badgeX = textX + (years ? yearsWidth + 8 : 0) + 7;
     const modX = badge ? badgeX + 18 : badgeX;
     return (
       <>
@@ -114,6 +115,14 @@ const COUNT_ICON = 10;
  * people hanging from one bracket — children of the same parents; the child
  * icon one person above the two that hang from them.
  */
+/** The width the counts take at the end of the lifespan row, gap included. */
+function countsWidth(parts: { n: number }[]): number {
+  return parts.reduce((w, { n }) => w + String(n).length * COUNT_CHAR_W + 3 + COUNT_ICON + 8, 0);
+}
+
+/** The room two status badges take past the lifespan. */
+const BADGES_W = 48;
+
 function FamilyCountMarks({ parts, title }: { parts: { kind: keyof FamilyCounts; n: number }[]; title: string }) {
   let right = NODE_W - 12;
   const placed = [...parts].reverse().map(({ kind, n }) => {
@@ -153,6 +162,9 @@ interface Props {
   years?: string;
   /** Which of `years` stand on an approximate date — set in italics. */
   yearsApprox?: YearsApprox;
+  /** The lifespan as whole dates, drawn in place of `years` when the chart
+   *  options ask for full dates. */
+  dates?: string;
   /** Whole-years age, folded into the lifespan line when the Age toggle is on. */
   age?: number;
   /** First-available place (last residence → birth → death); shown on its own row when enabled. */
@@ -180,7 +192,7 @@ interface Props {
   /** SVG badges to overlay, given the resolved text geometry. `years` is the
    *  lifespan as actually displayed (absent when hidden or privacy-redacted),
    *  so badge offsets track the real text, not the raw data. */
-  badges?: (ctx: { yearsY: number; textX: number; years?: string }) => ReactNode;
+  badges?: (ctx: { yearsY: number; textX: number; years?: string; yearsWidth: number }) => ReactNode;
   /** Which fields to show; defaults to all-on. */
   display?: NodeDisplayOptions;
   /** Presumed living — redacted under the privacy toggle. */
@@ -205,6 +217,7 @@ export function TreeNodeBox({
   name,
   years,
   yearsApprox,
+  dates,
   age,
   place,
   address,
@@ -225,7 +238,7 @@ export function TreeNodeBox({
 }: Props) {
   const { t } = useTranslation();
   const { folderName } = useMediaFolder();
-  const disp = nodeDisplay(display, { name, years, yearsApprox, age, ageText: age !== undefined ? ageStandalone(t, sex, age) : undefined, place, address, familyCounts, kinship, kinshipLineage, kinshipDirect, living, livingLabel: livingLabelFor(t, sex), livingName });
+  const disp = nodeDisplay(display, { name, years, yearsApprox, dates, age, ageText: age !== undefined ? ageStandalone(t, sex, age) : undefined, place, address, familyCounts, kinship, kinshipLineage, kinshipDirect, living, livingLabel: livingLabelFor(t, sex), livingName });
   // Main side first, then incoming — the same order TreeNodePhoto resolves.
   const photoPath =
     disp.showPhoto && photo && folderName
@@ -242,7 +255,9 @@ export function TreeNodeBox({
   // The counts stand at the end of the lifespan row, which they keep for
   // themselves when the person has no years to write there.
   const counts = familyCountsText(t, disp.familyCounts);
-  if (disp.years || counts) rows.push({ text: disp.years ?? "", cls: "tree-node-year", approx: disp.yearsApprox });
+  // The row's end is kept for the counts and for the status badges (two at most).
+  const yearsRow = yearsFit(disp.years ?? "", textX, (counts ? countsWidth(counts.parts) : 0) + (badges ? BADGES_W : 0));
+  if (disp.years || counts) rows.push({ text: disp.years ?? "", cls: "tree-node-year", approx: disp.yearsApprox, fit: yearsRow.fit });
   for (const text of disp.address ? wrapAddress(disp.address, display.addressLines === 2 ? 2 : 1, placeChars) : []) {
     rows.push({ text, cls: "tree-node-place tree-node-address", fit: placeFit(text, textX) });
   }
@@ -283,7 +298,7 @@ export function TreeNodeBox({
           size={PHOTO_SIZE}
         />
       )}
-      {badges?.({ yearsY: DETAIL_ROW_TOP, textX, years: disp.years })}
+      {badges?.({ yearsY: DETAIL_ROW_TOP, textX, years: disp.years, yearsWidth: yearsRow.width })}
     </>
   );
 }

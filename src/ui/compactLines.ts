@@ -17,6 +17,7 @@ export interface CompactDisplay {
   showPlace: boolean;
   showMarriageDate: boolean;
   showMarriagePlace: boolean;
+  fullDates?: boolean;
   privacyLiving: boolean;
 }
 
@@ -47,7 +48,7 @@ export function layCompact(
   source: CompactSource,
   marks = true,
 ): CompactChart {
-  const fields = { date: display.showMarriageDate, place: display.showMarriagePlace };
+  const fields = { date: display.showMarriageDate, place: display.showMarriagePlace, full: display.fullDates };
   // A line by the key it is drawn under (a bowtie's ancestors carry a
   // prefix), its width by the node the layout asks about.
   const lines: CompactChart["lines"] = new Map();
@@ -70,12 +71,12 @@ export function layCompact(
     const hidden = hiddenName(t, display.privacyLiving, livingNameOf, n.main ?? n.incoming, n.living, n.sex);
     const span = hidden
       ? undefined
-      : lifespanLine(display, { years: n.years, age: n.age, ageText: n.age !== undefined ? ageStandalone(t, n.sex, n.age) : undefined });
+      : lifespanLine(display, { years: n.years, dates: n.dates, age: n.age, ageText: n.age !== undefined ? ageStandalone(t, n.sex, n.age) : undefined });
     const line: CompactLine = {
       lead,
       name: hidden ?? n.name,
       years: span,
-      approx: span ? n.yearsApprox : undefined,
+      approx: span && !(display.fullDates && n.dates) ? n.yearsApprox : undefined,
       rest: !hidden && display.showPlace ? n.place : undefined,
       mark: !marks ? undefined : n.repeat && n.repeatOf ? "→" : n.hidden !== undefined ? `+${n.hidden}` : undefined,
     };

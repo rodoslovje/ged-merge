@@ -375,7 +375,7 @@ export function TimelineChart({ mainDs, rootId: currentRootId, startId, backLabe
   // `⚭ 1925 Kranj` label text beside them (the tooltip carries it regardless).
   const marriageFields =
     settings.showMarriageDate || settings.showMarriagePlace
-      ? { date: settings.showMarriageDate, place: settings.showMarriagePlace }
+      ? { date: settings.showMarriageDate, place: settings.showMarriagePlace, full: settings.fullDates }
       : undefined;
 
   /** One row's second (muted) label line: lifespan · place. The role chip is
@@ -386,6 +386,7 @@ export function TimelineChart({ mainDs, rootId: currentRootId, startId, backLabe
     const age = lifespanAge(mainDs.individuals.get(row.id));
     const lifespan = lifespanLine(settings, {
       years: row.years,
+      dates: row.dates,
       age,
       ageText: age !== undefined ? ageStandalone(t, row.sex, age) : undefined,
     });

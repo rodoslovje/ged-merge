@@ -19,7 +19,7 @@
 
 import { PAD } from "./treeLayout";
 import { countTreePeople, type TreeNode } from "./personTree";
-import { ALL_DISPLAY, formatMarriage, marriageApprox, nodeDisplay, nodeTooltip, onePlaceLine, type NodeDisplay, type NodeDisplayOptions } from "./nodeDisplay";
+import { ALL_DISPLAY, formatMarriage, lifespanLine, marriageApprox, nodeDisplay, nodeTooltip, onePlaceLine, type NodeDisplay, type NodeDisplayOptions } from "./nodeDisplay";
 import type { YearsApprox } from "../gedcom/lifespan";
 
 export type FanShape = "fan" | "circle";
@@ -238,6 +238,7 @@ export function fanResolvers(opts: FanChartOptions): {
   display: NodeDisplayOptions;
   hasPhoto: (node: TreeNode) => boolean;
   dispOf: (node: TreeNode) => NodeDisplay;
+  fitDates: (disp: NodeDisplay, node: TreeNode, room: number, fontPx: number) => NodeDisplay;
   titleOf: (node: TreeNode) => string;
 } {
   const display = opts.display ?? ALL_DISPLAY;
@@ -261,6 +262,7 @@ export function fanResolvers(opts: FanChartOptions): {
       name: node.name,
       years: node.years,
       yearsApprox: node.yearsApprox,
+      dates: node.dates,
       age: node.age,
       ageText: ageTextOf(node),
       place: node.place,
@@ -270,6 +272,17 @@ export function fanResolvers(opts: FanChartOptions): {
       livingLabel: livingLabelOf(node),
       livingName,
     }));
+  };
+  /** A lifespan of whole dates that is longer than the `room` (px) its line
+   *  has at `fontPx` goes back to the bare years: a wedge cannot grow, and a
+   *  date cut short says less than its year. */
+  const fitDates = (disp: NodeDisplay, node: TreeNode, room: number, fontPx: number): NodeDisplay => {
+    if (!display.fullDates || !node.dates || !disp.years || disp.years.length * fontPx * YEAR_CHAR <= room) return disp;
+    return {
+      ...disp,
+      years: lifespanLine({ ...display, fullDates: false }, { years: node.years, age: node.age, ageText: ageTextOf(node) }),
+      yearsApprox: display.showLifespan ? node.yearsApprox : undefined,
+    };
   };
   /** The hover text: the full name and lifespan regardless of what the wedge
    *  could fit, then the fields the settings show (see nodeTooltip) — the
@@ -287,7 +300,7 @@ export function fanResolvers(opts: FanChartOptions): {
       livingLabel: livingLabelOf(node),
       livingName: display.privacyLiving && node.living ? opts.livingNameOf?.(node) : undefined,
     });
-  return { display, hasPhoto, dispOf, titleOf };
+  return { display, hasPhoto, dispOf, fitDates, titleOf };
 }
 
 export function buildFanChart(
@@ -297,7 +310,7 @@ export function buildFanChart(
 ): FanChart {
   const maxGen = opts.maxGen ?? DEFAULT_MAX_GEN;
   const photoRings = opts.photoRings ?? DEFAULT_PHOTO_RINGS;
-  const { display, hasPhoto, dispOf, titleOf } = fanResolvers(opts);
+  const { display, hasPhoto, dispOf, fitDates, titleOf } = fanResolvers(opts);
 
   // 1. Walk ancestors into positioned slots (positions are unique, so pedigree
   //    collapse repeats a person rather than being deduped).
@@ -364,7 +377,7 @@ export function buildFanChart(
       // With a photo it sits in the upper half of the centre disk and the name
       // goes beneath; without one the name is centred in the disk.
       const showPhoto = hasPhoto(node);
-      const label = rootLabel(dispOf(node), fontPx, showPhoto);
+      const label = rootLabel(fitDates(dispOf(node), node, ROOT_DATES_ROOM, fontPx), fontPx, showPhoto);
       return {
         key: "0:0",
         node,
@@ -452,7 +465,7 @@ export function buildFanChart(
       // the lifespan and place are shown — otherwise the given/surname split would
       // push the label to four lines and crowd the ring.
       const splitName = !(gen <= 3 && !!genDisp.years && !!genDisp.place);
-      const texts = curvedTexts(genDisp, centre * delta, fontPx, splitName);
+      const texts = curvedTexts(fitDates(genDisp, node, centre * delta - 4, fontPx), centre * delta, fontPx, splitName);
       const n = texts.length;
       const gap = Math.min(lineGap, (bandHi - bandLo - 2) / Math.max(n, 1));
       return {
@@ -476,7 +489,7 @@ export function buildFanChart(
     // where the face ends instead of running over it.
     const band = labelBand(rIn, rOut, photo);
     const tooLong = genDisp.name.length * fontPx * 0.5 > band.depth;
-    const texts = labelTexts(genDisp, tooLong);
+    const texts = labelTexts(fitDates(genDisp, node, band.depth, fontPx), tooLong);
     const n = texts.length;
     // Lines stack tangentially within the rotated frame — tighten the gap so they
     // fit the wedge's angular width.
@@ -514,7 +527,7 @@ export function buildFanChart(
       const rMid = (rIn + rOut) / 2;
       const parentGen = gen + 1;
       const baseFont = FONT_BY_GEN[Math.min(parentGen, FONT_BY_GEN.length - 1)] ?? 6.5;
-      const fields = { date: display.showMarriageDate, place: display.showMarriagePlace };
+      const fields = { date: display.showMarriageDate, place: display.showMarriagePlace, full: display.fullDates };
       // A full circle flips its bottom half so the label isn't upside-down.
       const flip = shape === "circle" && Math.sin(mid) > 0;
       // The root's-parents collar in a circle spans the whole 360°, where a0 ≡ a1
@@ -543,7 +556,7 @@ export function buildFanChart(
         if (parentGen >= MARRIAGE_TWO_LINE_FROM && fields.date && fields.place && year && place) {
           const twoFont = round(Math.min(baseFont * 0.82, collarW * 0.4));
           const gap = twoFont * 1.08;
-          const dateText = formatMarriage(node.marriage, { date: true, place: false }, display.privacyLiving)!;
+          const dateText = formatMarriage(node.marriage, { ...fields, place: false }, display.privacyLiving)!;
           if (!overflows(dateText, twoFont, rMid + gap / 2) && !overflows(place, twoFont, rMid - gap / 2)) {
             fontPx = twoFont;
             // Date outer, place inner — reversed in the circle's bottom half so the
@@ -557,6 +570,10 @@ export function buildFanChart(
         if (!lines.length) {
           let text = formatMarriage(node.marriage, fields, display.privacyLiving);
           if (text && overflows(text, fontPx, rMid) && fields.date && fields.place) {
+            text = formatMarriage(node.marriage, { ...fields, place: false }, display.privacyLiving);
+          }
+          // A whole date too long for the arc gives way to its year.
+          if (text && overflows(text, fontPx, rMid) && fields.date && fields.full) {
             text = formatMarriage(node.marriage, { date: true, place: false }, display.privacyLiving);
           }
           if (text && !overflows(text, fontPx, rMid)) lines = [lineAt(text, rMid)];
@@ -594,6 +611,13 @@ export function labelTexts(disp: NodeDisplay, split: boolean): FanText[] {
   ];
 }
 
+/** Width of a lifespan glyph as a share of the ring's font: the monospace
+ *  face, set at 0.85 of the name size (see FanChartBody). */
+const YEAR_CHAR = 0.6 * 0.85;
+/** The room a lifespan line has in the centre disk, where it sits below the
+ *  middle and the disk is already narrowing. */
+export const ROOT_DATES_ROOM = (ROOT_R - 5) * 1.7;
+
 /** Smallest share of its ring font the centre disk's label may shrink to. */
 const ROOT_MIN_SCALE = 0.7;
 
@@ -617,7 +641,7 @@ export function rootLabel(
   // Width estimates: the bold name, and the monospace lifespan/place set at
   // 0.85 of the name size.
   const nameChar = 0.56;
-  const yearChar = 0.6 * 0.85;
+  const yearChar = YEAR_CHAR;
 
   const place = (f: number, wrapW: number) => {
     const gap = round(f * 1.22);

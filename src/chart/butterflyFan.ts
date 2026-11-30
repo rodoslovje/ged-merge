@@ -134,11 +134,11 @@ const lineLength = (text: string, kind: "name" | "years" = "name") =>
  *  shown, and photo-ring widths for the first two. */
 function siblingLabels(row: Sibling[], opts: FanChartOptions): { rIn: number; rOut: number } | undefined {
   if (row.length === 0) return undefined;
-  const { display, dispOf } = fanResolvers(opts);
+  const { display, dispOf, fitDates } = fanResolvers(opts);
   const collar = display.showMarriageDate || display.showMarriagePlace ? COLLAR_W : 0;
   const rIn = ROOT_R + collar;
   const ring1 = rIn + PHOTO_RING_W;
-  const longest = Math.max(...row.flatMap(({ node }) => labelTexts({ ...dispOf(node), place: undefined }, false).map((l) => lineLength(l.text, l.kind))));
+  const longest = Math.max(...row.flatMap(({ node }) => labelTexts({ ...fitDates(dispOf(node), node, 0, SIBLING_FONT), place: undefined }, false).map((l) => lineLength(l.text, l.kind))));
   const fits = rIn + SIBLING_PAD + longest + SIBLING_PAD_OUT <= ring1;
   return { rIn, rOut: fits ? ring1 : ring1 + collar + PHOTO_RING_W };
 }
@@ -159,7 +159,7 @@ function siblingSegments(
   side: "o" | "y",
 ): FanSegment[] {
   if (row.length === 0) return [];
-  const { dispOf, titleOf } = fanResolvers(opts);
+  const { dispOf, fitDates, titleOf } = fanResolvers(opts);
   const delta = (sweep - 2 * SIBLING_GAP) / row.length;
   const cx = r;
   const cy = r;
@@ -172,8 +172,9 @@ function siblingSegments(
     const a0 = start + SIBLING_GAP + (row.length - 1 - i) * delta;
     const a1 = a0 + delta;
     const mid = (a0 + a1) / 2;
-    // Name and lifespan only: like the descendants, a sibling drops the place.
-    const disp = { ...dispOf(node), place: undefined };
+    // Name and lifespan only: like the descendants, a sibling drops the place —
+    // and keeps to the years, in a notch too shallow for whole dates.
+    const disp = { ...fitDates(dispOf(node), node, 0, fontPx), place: undefined };
     const texts = labelTexts(disp, lineLength(disp.name) > hi - lo);
     const n = texts.length;
     const len = Math.min(hi - lo, Math.max(...texts.map((l) => lineLength(l.text, l.kind))));

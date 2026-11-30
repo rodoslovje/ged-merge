@@ -16,6 +16,7 @@ import {
 import { familiesByMarriage } from "../gedcom/familySort";
 import { lifespanAge } from "../gedcom/age";
 import { isApproximate } from "../gedcom/lifespan";
+import { displayDate } from "../gedcom/dateDisplay";
 import { localityParts } from "../gedcom/place";
 import { MARRIAGE_SYMBOL, addressLabel, familyCounts, placeLabel, type FamilyCounts } from "./nodeDisplay";
 import { unionMark } from "../gedcom/union";
@@ -110,6 +111,8 @@ export interface TreeNode {
  *  locality, like a person's lifespan/place. Either may be absent. */
 export interface MarriageInfo {
   year?: string;
+  /** The date in full, as the screen shows dates — set whenever `year` is. */
+  date?: string;
   place?: string;
   /** Either spouse is presumed living or declared private. When a chart redacts
    *  the living, the couple's date and place go with them: a wedding is as much
@@ -122,7 +125,7 @@ export interface MarriageInfo {
   /** What else the file says of the union (see `unionMark`): ⚯ a couple it
    *  records as never married, ⚮ a marriage it records as dissolved, ⚬⚬ a
    *  couple living apart — with the year that happened, when dated. */
-  status?: { glyph: string; year?: string };
+  status?: { glyph: string; year?: string; date?: string };
 }
 
 export interface MatchMaps {
@@ -325,6 +328,7 @@ export function marriageOf(fam: Family | undefined, ds: Dataset): MarriageInfo |
   if (!year && !place && !status) return undefined;
   return {
     year,
+    ...(year ? { date: displayDate(marr!.date!) } : null),
     place,
     ...(coupleLiving(fam, ds) ? { living: true } : null),
     ...(year && isApproximate(marr?.date) ? { approx: true } : null),
@@ -340,7 +344,7 @@ function unionStatus(fam: Family): MarriageInfo["status"] {
   const mark = unionMark(fam);
   if (mark.glyph === MARRIAGE_SYMBOL) return undefined;
   const ending = mark.ended ? fam.events.find((e) => ENDING_TAGS[mark.ended!].includes(e.tag) && e.date?.year !== undefined) : undefined;
-  return { glyph: mark.glyph, ...(ending ? { year: String(ending.date!.year) } : null) };
+  return { glyph: mark.glyph, ...(ending ? { year: String(ending.date!.year), date: displayDate(ending.date!) } : null) };
 }
 
 /** Is either spouse presumed living (or declared private)? See
