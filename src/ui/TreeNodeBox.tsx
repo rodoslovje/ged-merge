@@ -4,9 +4,10 @@ import type { GedNode, Sex } from "../gedcom/types";
 import {
   DETAIL_ROW_H,
   DETAIL_ROW_TOP,
+  NAME_Y,
   NODE_H,
   NODE_W,
-  PHOTO_SIZE,
+  photoSize,
   PHOTO_X,
   TEXT_X_PHOTO,
   TEXT_X_PLAIN,
@@ -248,7 +249,8 @@ export function TreeNodeBox({
           : null)
       : null;
   const textX = photoPath ? TEXT_X_PHOTO : TEXT_X_PLAIN;
-  const photoY = (nodeH - PHOTO_SIZE) / 2;
+  const photoSide = photoSize(nodeH);
+  const photoY = (nodeH - photoSide) / 2;
   // Lifespan, then address and place, then kinship — each on its own row beneath the name.
   const rows: { text: string; cls: string; approx?: YearsApprox; fit?: ReturnType<typeof placeFit> }[] = [];
   const placeChars = placeRowChars(textX);
@@ -277,7 +279,7 @@ export function TreeNodeBox({
         stroke={color}
         strokeWidth={strokeWidth}
       />
-      <text className={`tree-node-name${disp.kinshipDirect ? " kinship-direct" : ""}`} x={textX} y={23} style={{ fill: sexColorVar(sex) ?? "#fff" }} {...nameFit(disp.name, textX)}>
+      <text className={`tree-node-name${disp.kinshipDirect ? " kinship-direct" : ""}`} x={textX} y={NAME_Y} style={{ fill: sexColorVar(sex) ?? "#fff" }} {...nameFit(disp.name, textX)}>
         {disp.name}
       </text>
       {rows.map((r, i) => (
@@ -295,7 +297,7 @@ export function TreeNodeBox({
           compareRefCtx={photo.compareRefCtx}
           x={PHOTO_X}
           y={photoY}
-          size={PHOTO_SIZE}
+          size={photoSide}
         />
       )}
       {badges?.({ yearsY: DETAIL_ROW_TOP, textX, years: disp.years, yearsWidth: yearsRow.width })}

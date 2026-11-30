@@ -55,11 +55,11 @@ describe("planPrintScale", () => {
 });
 
 describe("planPrint on a roll", () => {
-  // Three generations, 64 grandchildren: left→right a strip some 800 px wide
+  // Three generations, 80 grandchildren: left→right a strip some 800 px wide
   // and several thousand tall — the shape a descendants chart takes.
   const strip: SheetChartSource = {
     ...source(node("r", Array.from({ length: 8 }, (_, i) =>
-      node(`c${i}`, Array.from({ length: 8 }, (_, j) => node(`c${i}g${j}`)))))),
+      node(`c${i}`, Array.from({ length: 10 }, (_, j) => node(`c${i}g${j}`)))))),
     ancestors: false,
   };
   const plans = (size: 0.5 | "fit") =>

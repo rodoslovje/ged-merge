@@ -60,7 +60,7 @@ import { useChartFind } from "./useChartFind";
 import { marriedNameOverride, pedigreeVariant, useChartSettings } from "./ChartSettingsContext";
 import { FanSiblingsToggle, PedigreeVariantTabs } from "./ChartKindTabs";
 import { buildSiblingRow } from "../chart/siblingRow";
-import { useNameOf, useSettingsSlice } from "./SettingsContext";
+import { useDateDisplayKey, useNameOf, useSettingsSlice } from "./SettingsContext";
 import { useChartShortcuts } from "../keyboard/useChartShortcuts";
 import { familyStepFor, isEditableTarget, isModalOpen } from "../keyboard/shortcuts";
 import { familyStepTarget } from "../gedcom/familyNav";
@@ -138,6 +138,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
 
   const { settings } = useChartSettings();
   const appSettings = useSettingsSlice(SETTINGS_KEYS);
+  const dateDisplay = useDateDisplayKey();
   // Names read as the Name-display settings say (married surname, order, …) —
   // the same formatter the lists, the timeline and the reports use.
   const nameOf = useNameOf(marriedNameOverride(settings.showMarriedName));
@@ -183,19 +184,20 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // Both directions build once per root/dataset: they feed the mode-button
   // head-counts and the current direction's chart, layered or radial — so
   // switching direction or chart type never rebuilds a tree.
-  const trees = useMemo(
-    () => ({
+  const trees = useMemo(() => {
+    // The trees carry dates as the screen writes them: a new Date display builds them anew.
+    void dateDisplay;
+    return {
       ancestors: rootPerson ? buildPersonTree(t, rootPerson, undefined, mainDs, EMPTY_DS, EMPTY_MAPS, "ancestors", undefined, nameOf) : undefined,
       descendants: rootPerson ? buildPersonTree(t, rootPerson, undefined, mainDs, EMPTY_DS, EMPTY_MAPS, "descendants", undefined, nameOf) : undefined,
-    }),
-    [t, rootPerson, mainDs, nameOf],
-  );
+    };
+  }, [t, rootPerson, mainDs, nameOf, dateDisplay]);
   // The root's brothers and sisters, for the radial bowtie's notches.
   const siblingsOn = bowtie && radial && settings.fanSiblings;
-  const siblings = useMemo(
-    () => (siblingsOn && rootPerson ? buildSiblingRow(t, rootPerson, mainDs, nameOf) : undefined),
-    [siblingsOn, t, rootPerson, mainDs, nameOf],
-  );
+  const siblings = useMemo(() => {
+    void dateDisplay;
+    return siblingsOn && rootPerson ? buildSiblingRow(t, rootPerson, mainDs, nameOf) : undefined;
+  }, [siblingsOn, t, rootPerson, mainDs, nameOf, dateDisplay]);
   // How deep each direction goes, and the trees as the generation limit leaves
   // them. The full trees stay behind them for the head-counts and the "of N"
   // readout, so raising the limit never rebuilds anything.
@@ -226,10 +228,10 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // choice holds per person, so a re-root starts capped again.
   const [completeAllFor, setCompleteAllFor] = useState<string | null>(null);
   const completeAll = completeAllFor === currentRootId;
-  const completeTree = useMemo(
-    () => (complete && rootPerson ? buildCompleteTree(t, rootPerson, mainDs, nameOf, completeAll ? Infinity : undefined) : undefined),
-    [complete, completeAll, t, rootPerson, mainDs, nameOf],
-  );
+  const completeTree = useMemo(() => {
+    void dateDisplay;
+    return complete && rootPerson ? buildCompleteTree(t, rootPerson, mainDs, nameOf, completeAll ? Infinity : undefined) : undefined;
+  }, [complete, completeAll, t, rootPerson, mainDs, nameOf, dateDisplay]);
   // Kinship can only show when there's a start person to measure against, and
   // only for a chart with someone related to them on it; gate it so the box
   // height doesn't reserve an always-empty kinship row.

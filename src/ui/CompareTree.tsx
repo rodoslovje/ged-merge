@@ -63,7 +63,7 @@ import { ChartPage } from "./ChartPage";
 import { ChartSettings } from "./ChartSettings";
 import { marriedNameOverride, pedigreeVariant, useChartSettings, type PedigreeType } from "./ChartSettingsContext";
 import { ChartKindTabs, PEDIGREE_KINDS, PedigreeVariantTabs } from "./ChartKindTabs";
-import { useNameOf, useSettingsSlice } from "./SettingsContext";
+import { useDateDisplayKey, useNameOf, useSettingsSlice } from "./SettingsContext";
 import { useChartShortcuts } from "../keyboard/useChartShortcuts";
 import { ScoreBadge } from "./ScoreBadge";
 
@@ -255,13 +255,15 @@ export function CompareTree({
   // Both directions build once per root/dataset/decisions: they feed the
   // mode-button counts and the current direction's chart, layered or radial —
   // so switching direction or chart type never rebuilds a tree.
-  const trees = useMemo(
-    () => ({
+  const dateDisplay = useDateDisplayKey();
+  const trees = useMemo(() => {
+    // The trees carry dates as the screen writes them: a new Date display builds them anew.
+    void dateDisplay;
+    return {
       ancestors: buildPersonTree(t, rootMain, rootIncoming, mainDs, compareDs, maps, "ancestors", isRejected, nameOf),
       descendants: buildPersonTree(t, rootMain, rootIncoming, mainDs, compareDs, maps, "descendants", isRejected, nameOf),
-    }),
-    [t, rootMain, rootIncoming, mainDs, compareDs, maps, isRejected, nameOf],
-  );
+    };
+  }, [t, rootMain, rootIncoming, mainDs, compareDs, maps, isRejected, nameOf, dateDisplay]);
   // How deep each direction reaches, and the trees as the generation limit
   // leaves them — the full trees stay behind for the counts and the "of N"
   // readout, so raising the limit never rebuilds anything.

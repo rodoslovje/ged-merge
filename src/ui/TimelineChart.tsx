@@ -27,7 +27,7 @@ import { chartSlug } from "./exportSvg";
 import { ChartExportMenu } from "./ChartExportMenu";
 import { ChartSettings } from "./ChartSettings";
 import { marriedNameOverride, useChartSettings } from "./ChartSettingsContext";
-import { useNameOf, useSettingsSlice } from "./SettingsContext";
+import { useDateDisplayKey, useNameOf, useSettingsSlice } from "./SettingsContext";
 import { useLivingNameOf } from "./useLivingName";
 import { useChartShortcuts } from "../keyboard/useChartShortcuts";
 import { useNodeColorer } from "./useNodeColorer";
@@ -171,12 +171,15 @@ export function TimelineChart({ mainDs, rootId: currentRootId, startId, backLabe
   // The family website leaves out the living it publishes without details:
   // their rows would be empty bars. With nobody left, the chart says so.
   const reduced = usePublishedSettings()?.reduced;
+  const dateDisplay = useDateDisplayKey();
   const data = useMemo(() => {
+    // The rows carry dates as the screen writes them: a new Date display builds them anew.
+    void dateDisplay;
     const built = buildTimeline(t, mainDs, currentRootId, nameOf, undefined, limit);
     if (!built || !reduced?.size) return built;
     const rows = built.rows.filter((r) => !reduced.has(r.id));
     return rows.length ? { ...built, rows } : { rows };
-  }, [t, mainDs, currentRootId, nameOf, limit, reduced]);
+  }, [t, mainDs, currentRootId, nameOf, limit, reduced, dateDisplay]);
   // What the stepper's "of N" counts: the deeper of the two directions, always
   // the full family, so raising the limit never has to rebuild anything first.
   const depth = useMemo(() => familyDepth(mainDs, currentRootId), [mainDs, currentRootId]);
