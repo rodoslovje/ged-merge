@@ -2848,7 +2848,7 @@ export const sl = {
   "tree.settings.marriage.place": "Kraj",
   "tree.settings.dates": "Datumi",
   "tree.settings.dates.year": "Letnica",
-  "tree.settings.dates.full": "Celoten datum",
+  "tree.settings.dates.full": "Celoten",
   "tree.settings.privacy": "Zasebnost",
   "tree.settings.privacy.hint": "Kaj diagrami pokažejo o živih osebah",
   "tree.settings.privacy.living.anonymous": "Sorodstvo",

@@ -2675,7 +2675,7 @@ export const hr = {
   "tree.settings.marriage.place": "Mjesto",
   "tree.settings.dates": "Datumi",
   "tree.settings.dates.year": "Godina",
-  "tree.settings.dates.full": "Cijeli datum",
+  "tree.settings.dates.full": "Cijeli",
   "tree.settings.privacy": "Privatnost",
   "tree.settings.privacy.hint": "Što dijagrami prikazuju o živim osobama",
   "tree.settings.privacy.living.anonymous": "Srodstvo",

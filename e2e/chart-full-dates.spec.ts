@@ -24,7 +24,7 @@ test("the chart options write whole dates on the tree", async ({ page }) => {
   await expect(marriage).toHaveText(/^⚭ \d{4}$/);
 
   await page.locator(".chart-settings-btn").first().click();
-  await page.getByRole("radiogroup", { name: "Dates" }).getByRole("radio", { name: "Full date" }).click();
+  await page.getByRole("radiogroup", { name: "Dates" }).getByRole("radio", { name: "Full", exact: true }).click();
   await expect(years).toHaveText(/^\d{2} [A-Z]{3} \d{4} – \d{2} [A-Z]{3} \d{4}$/);
   await expect(marriage).toHaveText(/^⚭ \d{2} [A-Z]{3} \d{4}$/);
 });

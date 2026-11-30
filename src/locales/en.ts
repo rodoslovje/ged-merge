@@ -2560,7 +2560,7 @@ export const en = {
   "tree.settings.marriage.place": "Place",
   "tree.settings.dates": "Dates",
   "tree.settings.dates.year": "Year",
-  "tree.settings.dates.full": "Full date",
+  "tree.settings.dates.full": "Full",
   "tree.settings.privacy": "Privacy",
   "tree.settings.privacy.hint": "What the charts show of living people",
   "tree.settings.privacy.living.anonymous": "Relationship",

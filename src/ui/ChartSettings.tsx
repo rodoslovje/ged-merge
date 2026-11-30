@@ -109,6 +109,8 @@ export function ChartSettings({
       </button>
       {open && (
         <div className="chart-settings-popover" role="dialog" aria-label={t("tree.settings.button")}>
+          {/* The first column: what this chart draws, and how. */}
+          <div className="chart-settings-col">
           {/* Alignment applies to every layered chart — the tidy tree, the grid
               that shares its layout axes, and the relationship diagram (which
               reaches here as a locked "tree"); radial charts ignore it. */}
@@ -305,27 +307,6 @@ export function ChartSettings({
               </div>
             </div>
           )}
-          {/* What a person's fill says — one shared choice for every chart
-              that draws people. The report has no fills and the map colours
-              its markers by event kind. */}
-          {effectiveType !== "report" && effectiveType !== "map" && axes.length > 0 && (
-            <div className="chart-settings-group">
-              <span className="chart-settings-heading">{t("chartColor.heading")}</span>
-              <div className="chart-settings-segmented chart-settings-toggles chart-settings-axes">
-                {axes.map((axis) => (
-                  <button
-                    key={axis}
-                    className={axisHere === axis ? "active" : ""}
-                    aria-pressed={axisHere === axis}
-                    title={t(`chartColor.axis.${axis}.tip`)}
-                    onClick={() => set({ colorAxis: axis })}
-                  >
-                    {t(`chartColor.axis.${axis}`)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           {/* Contemporaries-only: whether the closest kin are named on the chart. */}
           {effectiveType === "kin" && (
             <div className="chart-settings-group">
@@ -407,6 +388,30 @@ export function ChartSettings({
               </div>
             </div>
           )}
+          </div>
+          {/* The second column, the same on every chart: the colour and the privacy. */}
+          <div className="chart-settings-col">
+          {/* What a person's fill says — one shared choice for every chart
+              that draws people. The report has no fills and the map colours
+              its markers by event kind. */}
+          {effectiveType !== "report" && effectiveType !== "map" && axes.length > 0 && (
+            <div className="chart-settings-group">
+              <span className="chart-settings-heading">{t("chartColor.heading")}</span>
+              <div className="chart-settings-segmented chart-settings-toggles chart-settings-axes">
+                {axes.map((axis) => (
+                  <button
+                    key={axis}
+                    className={axisHere === axis ? "active" : ""}
+                    aria-pressed={axisHere === axis}
+                    title={t(`chartColor.axis.${axis}.tip`)}
+                    onClick={() => set({ colorAxis: axis })}
+                  >
+                    {t(`chartColor.axis.${axis}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {/* Privacy: what is left of people inferred to be living — the
               family website's choices, in its order: no name (their
               relationship), the initials, the given name, the whole name, or
@@ -437,6 +442,7 @@ export function ChartSettings({
                 {t("tree.settings.privacy.living.all")}
               </button>
             </div>
+          </div>
           </div>
         </div>
       )}

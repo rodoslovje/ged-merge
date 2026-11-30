@@ -5909,22 +5909,28 @@ a.source-ref.source-ref--fallback { opacity: 0.6; }
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   z-index: 10;
 }
-/* With more than a few groups the popover sets them in two balanced columns,
-   or it runs the height of the page; a group never breaks across them. */
-.chart-settings-popover:has(.chart-settings-group:nth-child(4)) {
-  width: 580px;
-  columns: 2;
-  column-gap: 16px;
+/* Two columns, each with its own groups on every chart — what the chart draws
+   on the left, the colour and the privacy on the right — so a setting is
+   always where it was. A phone stacks them. */
+.chart-settings-popover {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
 }
+.chart-settings-col {
+  flex: 1 1 0;
+  min-width: 250px;
+}
+.chart-settings-col:empty { display: none; }
 .chart-settings-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin-bottom: 12px;
-  break-inside: avoid;
 }
 @media (max-width: 560px) {
-  .chart-settings-popover:has(.chart-settings-group:nth-child(4)) { width: auto; columns: auto; }
+  .chart-settings-popover { flex-direction: column; align-items: stretch; gap: 0; }
+  .chart-settings-col { flex: 0 0 auto; min-width: 0; }
 }
 .chart-settings-heading {
   font-size: 0.72rem;
