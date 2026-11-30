@@ -5957,6 +5957,9 @@ a.source-ref.source-ref--fallback { opacity: 0.6; }
   color: var(--muted);
   border-radius: var(--radius-sm);
   padding: 5px 12px;
+  /* A set line height: the "→" of the alignment labels comes from a fallback
+     font, whose taller line would otherwise make those two buttons bigger. */
+  line-height: 1.33;
   cursor: pointer;
   white-space: nowrap;
 }
