@@ -2811,6 +2811,7 @@ export const sl = {
   "tree.exportGedcom.tooltip": "Prenesi osebe s tega diagrama kot datoteko GEDCOM — delite jo s kom, ki lahko to vejo združi v svoje drevo",
   "tree.settings.button": "Diagram",
   "tree.settings.tooltip": "Nastavitve diagrama: polja in zasebnost",
+  "tree.settings.panelTitle": "Nastavitve diagrama",
   "tree.settings.type.tree": "Drevo",
   "tree.settings.type.fan": "Pahljača",
   "tree.layout": "Postavitev",

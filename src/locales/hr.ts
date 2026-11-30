@@ -2638,6 +2638,7 @@ export const hr = {
   "tree.exportGedcom.tooltip": "Preuzmi osobe s ovog dijagrama kao datoteku GEDCOM — podijelite je s nekim tko tu granu može spojiti u svoje stablo",
   "tree.settings.button": "Dijagram",
   "tree.settings.tooltip": "Postavke dijagrama: polja i privatnost",
+  "tree.settings.panelTitle": "Postavke dijagrama",
   "tree.settings.type.tree": "Stablo",
   "tree.settings.type.fan": "Lepeza",
   "tree.layout": "Raspored",

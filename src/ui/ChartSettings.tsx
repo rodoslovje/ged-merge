@@ -458,9 +458,9 @@ export function ChartSettings({
         </div>
       )}
       {open && dock && createPortal(
-        <section className="chart-settings-panel" aria-label={t("tree.settings.tooltip")}>
+        <section className="chart-settings-panel" aria-label={t("tree.settings.panelTitle")}>
           <header className="chart-settings-panel-head">
-            <h3>{t("tree.settings.button")}</h3>
+            <h3>{t("tree.settings.panelTitle")}</h3>
             <button className="modal-close" onClick={() => setOpen(false)} title={t("help.close")} aria-label={t("help.close")}>×</button>
           </header>
           {groups}

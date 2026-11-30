@@ -2523,6 +2523,7 @@ export const en = {
   "tree.exportGedcom.tooltip": "Download the people in this chart as a GEDCOM file — share it so someone else can merge this branch into their own tree",
   "tree.settings.button": "Chart",
   "tree.settings.tooltip": "Chart settings: fields and privacy",
+  "tree.settings.panelTitle": "Chart settings",
   "tree.settings.type.tree": "Tree",
   "tree.settings.type.fan": "Fan",
   "tree.layout": "Layout",
