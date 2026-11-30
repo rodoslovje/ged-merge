@@ -72,6 +72,9 @@ export interface NominatimResult {
    * is answered with today's Slovenska cesta, and this is what says why.
    */
   former?: FormerName;
+  /** The house number the query wrote on that former name ("3" of
+   *  "Šelenburgova 3"), which the hit — today's street — does not carry. */
+  formerHouse?: string;
 }
 
 /** One raw jsonv2 row, reduced to what we read. */
@@ -130,15 +133,20 @@ export function osmFormerNames(namedetails: Record<string, string | undefined>):
  * a comma segment of the query names (house number aside, and compared the way
  * street names are, so "Šelenburgova 3" finds "Šelenburgova ulica"). None when
  * the segment names the feature as it is called today as well — a street given
- * an old name back was simply found.
+ * an old name back was simply found. The house number the segment wrote rides
+ * along.
  */
-function formerNameAsked(query: string, current: string[], names: FormerName[]): FormerName | undefined {
+function formerNameAsked(
+  query: string,
+  current: string[],
+  names: FormerName[],
+): { former: FormerName; house: string } | undefined {
   if (!names.length) return undefined;
   for (const segment of query.split(",")) {
     const written = stripHouseNumber(segment).trim();
     if (!written || current.some((c) => sameStreet(written, c))) continue;
     const former = names.find((f) => sameStreet(written, f.name));
-    if (former) return former;
+    if (former) return { former, house: segment.trim().slice(written.length).trim() };
   }
   return undefined;
 }
@@ -211,8 +219,11 @@ export function parseNominatimResponse(data: unknown, query = ""): NominatimResu
     if (parent && parent !== name) result.admin = parent;
     if (query && row.namedetails) {
       const current = [name, result.parts?.road].filter((s): s is string => !!s);
-      const former = formerNameAsked(query, current, osmFormerNames(row.namedetails));
-      if (former) result.former = former;
+      const asked = formerNameAsked(query, current, osmFormerNames(row.namedetails));
+      if (asked) {
+        result.former = asked.former;
+        if (asked.house) result.formerHouse = asked.house;
+      }
     }
     out.push(result);
   }

@@ -1,3 +1,4 @@
+import { parseNominatimResponse } from "./nominatim";
 import { describe, expect, it } from "vitest";
 import type { PlaceTargetFormat } from "../normalize/types";
 import { buildGazetteerIndex, type GazEntry } from "./gazetteer";
@@ -380,6 +381,35 @@ describe("GOV and OpenStreetMap as places", () => {
     // chain both would trim away the very level that file writes.
     const three = proposalFromGazEntry(entry, hrStyle(3))!;
     expect(three.plac).toBe("Bektež, Kutjevo, Croatia");
+  });
+
+  it("offers a street found under a former name as its town and both names", () => {
+    // The real answer to "Šelenburgova 3, Ljubljana, Ljubljana, Slovenia".
+    const [hit] = parseNominatimResponse(
+      [
+        {
+          lat: "46.0516352",
+          lon: "14.5031700",
+          name: "Slovenska cesta",
+          display_name: "Slovenska cesta, Grajski grič, Četrtna skupnost Center, Ljubljana, Upravna Enota Ljubljana, 1000, Slovenia",
+          category: "highway",
+          type: "service",
+          address: {
+            road: "Slovenska cesta",
+            quarter: "Grajski grič",
+            suburb: "Četrtna skupnost Center",
+            city: "Ljubljana",
+            municipality: "Ljubljana",
+            country: "Slovenia",
+          },
+          namedetails: { name: "Slovenska cesta", "old_name:1876-1952": "Šelenburgova ulica;Šelenburgove ulice" },
+        },
+      ],
+      "Šelenburgova 3, Ljubljana, Ljubljana, Slovenia",
+    );
+    const p = proposalFromNominatim(hit, style())!;
+    expect(p.plac).toBe("Ljubljana,Ljubljana,Slovenija");
+    expect(p.addr).toBe("Slovenska cesta / Šelenburgova ulica 3");
   });
 
   it("builds place and address from a Nominatim house, whose own name is the number", () => {

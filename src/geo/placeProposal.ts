@@ -460,6 +460,24 @@ export function proposalFromNominatim(result: NominatimResult, style: PlaceStyle
     return shaped && { ...shaped, coord: result.coord, source: "OSM", detail: result.label };
   }
 
+  // A street found under a former name: the place it is in, and both names as
+  // the address, today's first, the number staying with the name it was
+  // written on — what the register's own former-name answer writes
+  // ({@link proposalFromRn}). Without this the offer was the street's quarter
+  // as a place and no address at all. The place is the town where the row
+  // names one: a city street's "locality" is its quarter ("Četrtna skupnost
+  // Center"), and a street is filed under its town.
+  const settlement = parts?.town ?? parts?.locality;
+  if (result.former && parts?.road && settlement) {
+    const addr = [`${parts.road} / ${result.former.name}`, result.formerHouse].filter(Boolean).join(" ");
+    const shaped = shape(
+      { locality: settlement, admins: adminsOf(parts.admins ?? [parts.admin], country), country },
+      addr,
+      style,
+    );
+    return shaped && { ...shaped, coord: result.coord, source: "OSM", detail: result.label };
+  }
+
   const locality = parts?.locality ?? result.name;
   const admins = adminsOf(parts?.admins ?? [parts?.admin ?? result.admin], country);
   const shaped = shape({ locality, admins, country }, undefined, style);
