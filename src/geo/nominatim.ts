@@ -2,6 +2,9 @@ import { createThrottledQueue, geoFetch } from "./net";
 import type { GeoCoord } from "../gedcom/types";
 import type { Translate } from "../locales/i18n";
 import { foldSearch } from "../ui/globalSearch";
+import { stripHouseNumber } from "../gedcom/place";
+import { sameStreet } from "./addressRegister";
+import { formerNameLabel, type FormerName } from "./formerStreets";
 
 // Nominatim (nominatim.openstreetmap.org) free-text place/address search —
 // the online fallback for strings the offline gazetteer can't resolve,
@@ -62,6 +65,13 @@ export interface NominatimResult {
     /** Country name, in the language the search asked for. */
     country?: string;
   };
+  /**
+   * The former name the hit was found under, when the query named the feature
+   * by a name OpenStreetMap records as an old one (`old_name`, with the years
+   * it was borne where the tag carries them): "Šelenburgova ulica, Ljubljana"
+   * is answered with today's Slovenska cesta, and this is what says why.
+   */
+  former?: FormerName;
 }
 
 /** One raw jsonv2 row, reduced to what we read. */
@@ -73,6 +83,64 @@ interface RawResult {
   type?: string;
   category?: string;
   address?: Record<string, string | undefined>;
+  namedetails?: Record<string, string | undefined> | null;
+}
+
+/** A tag-key segment that says when a name was borne: "1876-1952", "-1876",
+ *  "1876-", "1952..1954" or a single year. */
+const YEARS = /^(?:(\d{4})?(?:-|\.\.)(\d{4})?|(\d{4}))$/;
+/** A tag-key segment that is a language code ("de", "sr-Latn"). */
+const LANGUAGE = /^[a-z]{2,3}(?:-[A-Za-z]+)?$/;
+
+/**
+ * The former names a feature's tags record, dated ones first.
+ *
+ * OpenStreetMap keeps them under `old_name`, optionally narrowed by language
+ * and by the years the name was borne (`old_name:de`, `old_name:1876-1952`,
+ * `old_name:de:-1876`), several names to a tag separated by ";". Keys that
+ * describe a name rather than give one (`old_name:1876-1952:etymology`, its
+ * `:wikidata`) are passed over. Exported for tests.
+ */
+export function osmFormerNames(namedetails: Record<string, string | undefined>): FormerName[] {
+  const out: FormerName[] = [];
+  for (const [key, value] of Object.entries(namedetails)) {
+    const [head, ...quals] = key.split(":");
+    if (head !== "old_name" || !value) continue;
+    let from: number | undefined;
+    let to: number | undefined;
+    let names = true;
+    for (const q of quals) {
+      const years = YEARS.exec(q);
+      if (years && q.length > 1) {
+        from = Number(years[1] ?? years[3]) || undefined;
+        to = Number(years[2] ?? years[3]) || undefined;
+      } else if (!LANGUAGE.test(q)) names = false;
+    }
+    if (!names) continue;
+    for (const name of value.split(";").map((n) => n.trim()).filter(Boolean)) {
+      out.push({ name, ...(from ? { from } : {}), ...(to ? { to } : {}) });
+    }
+  }
+  const dated = (f: FormerName) => (f.from || f.to ? 0 : 1);
+  return out.sort((a, b) => dated(a) - dated(b));
+}
+
+/**
+ * The former name a query asked for: the first of the feature's old names that
+ * a comma segment of the query names (house number aside, and compared the way
+ * street names are, so "Šelenburgova 3" finds "Šelenburgova ulica"). None when
+ * the segment names the feature as it is called today as well — a street given
+ * an old name back was simply found.
+ */
+function formerNameAsked(query: string, current: string[], names: FormerName[]): FormerName | undefined {
+  if (!names.length) return undefined;
+  for (const segment of query.split(",")) {
+    const written = stripHouseNumber(segment).trim();
+    if (!written || current.some((c) => sameStreet(written, c))) continue;
+    const former = names.find((f) => sameStreet(written, f.name));
+    if (former) return former;
+  }
+  return undefined;
 }
 
 /** `{key: value}` when the value is set, nothing when it isn't — so absent
@@ -103,8 +171,10 @@ function pickAll(address: Record<string, string | undefined>, keys: string[]): s
   return out;
 }
 
-/** Pure mapping of a jsonv2 response body to results (exported for tests). */
-export function parseNominatimResponse(data: unknown): NominatimResult[] {
+/** Pure mapping of a jsonv2 response body to results (exported for tests).
+ *  `query` is the text that was asked: with it, a hit found under a former name
+ *  says so ({@link NominatimResult.former}). */
+export function parseNominatimResponse(data: unknown, query = ""): NominatimResult[] {
   if (!Array.isArray(data)) return [];
   const out: NominatimResult[] = [];
   for (const row of data as RawResult[]) {
@@ -139,6 +209,11 @@ export function parseNominatimResponse(data: unknown): NominatimResult[] {
     // not an administrative parent.
     const parent = result.parts?.admin ?? label.split(",")[1]?.trim();
     if (parent && parent !== name) result.admin = parent;
+    if (query && row.namedetails) {
+      const current = [name, result.parts?.road].filter((s): s is string => !!s);
+      const former = formerNameAsked(query, current, osmFormerNames(row.namedetails));
+      if (former) result.former = former;
+    }
     out.push(result);
   }
   return out;
@@ -177,8 +252,18 @@ export function osmKindLabel(result: NominatimResult, t: Translate): string {
  * segments collapse (fold-blind), so the municipality spelt like its city
  * appears once. Where the service returned no structured parts — or too few to
  * beat the display line — that line stands, since it is all there is.
+ *
+ * A hit found under a former name ends with it — "Slovenska cesta, Ljubljana,
+ * Slovenija ← Šelenburgova ulica (1876–1952)", the same mark a register street
+ * found that way carries — since nothing else in the line says why a street
+ * called something else answers the address.
  */
 export function osmShortLabel(result: NominatimResult): string {
+  const line = osmPlacingLine(result);
+  return result.former ? `${line} ← ${formerNameLabel(result.former)}` : line;
+}
+
+function osmPlacingLine(result: NominatimResult): string {
   const p = result.parts;
   if (!p) return result.label;
   const segs: string[] = [];
@@ -208,11 +293,13 @@ export function osmShortLabel(result: NominatimResult): string {
  *
  * Compared fold-blind against the display line and the named parts, so
  * "Stražišče" matches whether it comes back as the road, the suburb or a
- * segment of the chain.
+ * segment of the chain. A former name the hit was found under counts too: the
+ * street called "Slovenska cesta" today is what "Šelenburgova ulica" asks for.
  */
 export function osmNamesPlace(result: NominatimResult, name: string): boolean {
   const want = foldSearch(name).trim();
   if (!want) return true;
+  if (result.former && sameStreet(name, result.former.name)) return true;
   const haystack = [result.label, result.name, result.parts?.road, result.parts?.locality, result.parts?.admin]
     .filter(Boolean)
     .map((s) => foldSearch(s!))
@@ -232,8 +319,10 @@ export function searchNominatim(query: string, language: string, signal?: AbortS
   return enqueue(async () => {
     // addressdetails: the named parts a hit needs to become a place or an
     // address, rather than only the coordinate its display line carries.
-    const url = `${ENDPOINT}?format=jsonv2&addressdetails=1&limit=5&q=${encodeURIComponent(query)}&accept-language=${encodeURIComponent(language)}`;
+    // namedetails: the feature's other names, so a hit found under a former
+    // street name can say which one.
+    const url = `${ENDPOINT}?format=jsonv2&addressdetails=1&namedetails=1&limit=5&q=${encodeURIComponent(query)}&accept-language=${encodeURIComponent(language)}`;
     const res = await geoFetch(url, { headers: { Accept: "application/json" } }, signal);
-    return parseNominatimResponse(await res.json());
+    return parseNominatimResponse(await res.json(), query);
   }, signal);
 }

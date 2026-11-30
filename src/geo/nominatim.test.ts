@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { osmKindLabel, osmNamesPlace, osmShortLabel, parseNominatimResponse, searchNominatim } from "./nominatim";
+import {
+  osmFormerNames,
+  osmKindLabel,
+  osmNamesPlace,
+  osmShortLabel,
+  parseNominatimResponse,
+  searchNominatim,
+} from "./nominatim";
 
 describe("parseNominatimResponse", () => {
   it("maps jsonv2 rows to coordinates with short and full labels", () => {
@@ -252,6 +259,57 @@ describe("osmNamesPlace", () => {
     expect(osmNamesPlace(stray, "Breg ob Savi")).toBe(true);
     expect(osmNamesPlace(real, "circe")).toBe(true);
     expect(osmNamesPlace(real, "")).toBe(true);
+  });
+});
+
+describe("former street names", () => {
+  // Ljubljana's Slovenska cesta as OpenStreetMap tags it (way 856225159).
+  const row = {
+    lat: "46.0519",
+    lon: "14.5035",
+    name: "Slovenska cesta",
+    display_name: "Slovenska cesta, Četrtna skupnost Center, Ljubljana, 1000, Slovenija",
+    category: "highway",
+    type: "tertiary",
+    address: { road: "Slovenska cesta", city: "Ljubljana", country: "Slovenija" },
+    namedetails: {
+      name: "Slovenska cesta",
+      old_name: "Glavna cesta proti nunam;Samostanska ulica",
+      "old_name:de": "Hauptstrasse gegen den Klosterfrauen;Klostergasse",
+      "old_name:-1876": "Nunska ulica;Nunske ulice;Poštne ulice;Nunska gassa",
+      "old_name:de:1876-": "Schellenburggasse",
+      "old_name:1876-1952": "Šelenburgova ulica;Šelenburgove ulice",
+      "old_name:1876-1952:etymology": "Jakob Schell Schellenburg",
+      "old_name:1876-1952:etymology:wikidata": "Q60231902",
+      "old_name:1954-1991": "Titova cesta",
+      "old_name:etymology": "Uršulinski samostan v Ljubljani",
+    },
+  };
+
+  it("reads the names and their years, and passes over what only describes a name", () => {
+    const names = osmFormerNames(row.namedetails);
+    expect(names).toContainEqual({ name: "Šelenburgova ulica", from: 1876, to: 1952 });
+    expect(names).toContainEqual({ name: "Nunska gassa", to: 1876 });
+    expect(names).toContainEqual({ name: "Schellenburggasse", from: 1876 });
+    expect(names).toContainEqual({ name: "Klostergasse" });
+    expect(names.map((n) => n.name)).not.toContain("Jakob Schell Schellenburg");
+    expect(names.map((n) => n.name)).not.toContain("Q60231902");
+    expect(names.map((n) => n.name)).not.toContain("Uršulinski samostan v Ljubljani");
+  });
+
+  it("says which former name a hit was found under", () => {
+    const [hit] = parseNominatimResponse([row], "Šelenburgova 3, Ljubljana");
+    expect(hit.former).toEqual({ name: "Šelenburgova ulica", from: 1876, to: 1952 });
+    expect(osmShortLabel(hit)).toBe("Slovenska cesta, Ljubljana, Slovenija ← Šelenburgova ulica (1876–1952)");
+    // The street is what the address asks for, not a stray.
+    expect(osmNamesPlace(hit, "Šelenburgova")).toBe(true);
+    expect(parseNominatimResponse([row], "Klostergasse, Laibach")[0].former).toEqual({ name: "Klostergasse" });
+  });
+
+  it("leaves a hit found under its own name alone", () => {
+    expect(parseNominatimResponse([row], "Slovenska cesta 3, Ljubljana")[0].former).toBeUndefined();
+    expect(parseNominatimResponse([row])[0].former).toBeUndefined();
+    expect(osmNamesPlace(parseNominatimResponse([row], "Slovenska cesta")[0], "Titova cesta")).toBe(false);
   });
 });
 
