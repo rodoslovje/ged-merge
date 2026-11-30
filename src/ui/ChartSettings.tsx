@@ -111,25 +111,6 @@ export function ChartSettings({
         <div className="chart-settings-popover" role="dialog" aria-label={t("tree.settings.button")}>
           {/* The first column: what this chart draws, and how. */}
           <div className="chart-settings-col">
-          {/* Alignment applies to every layered chart — the tidy tree, the grid
-              that shares its layout axes, and the relationship diagram (which
-              reaches here as a locked "tree"); radial charts ignore it. */}
-          {effectiveType === "tree" && !compact && (
-            <div className="chart-settings-group">
-              <span className="chart-settings-heading">{t("tree.settings.alignment")}</span>
-              <div className="chart-settings-segmented">
-                {ALIGNMENTS.map((a) => (
-                  <button
-                    key={a}
-                    className={settings.alignment === a ? "active" : ""}
-                    onClick={() => setAlignment(a)}
-                  >
-                    {t(`tree.settings.alignment.${a}`)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           {/* How far from the root to draw — one shared choice across every
               view that fans out from a person. Only offered where there is a
               generation to drop; "All" is one step up from the deepest one. */}
@@ -196,25 +177,6 @@ export function ChartSettings({
               })}
             </div>
           </div>
-          {/* Who the kinship labels are measured from — offered while they show,
-              which the radial fan / circle charts never do. */}
-          {kinshipFrom && settings.showKinship && effectiveType !== "fan" && !compact && (
-            <div className="chart-settings-group">
-              <span className="chart-settings-heading">{t("tree.settings.kinshipFrom")}</span>
-              <div className="chart-settings-segmented">
-                {KINSHIP_FROM.map((from) => (
-                  <button
-                    key={from}
-                    className={settings.kinshipFrom === from ? "active" : ""}
-                    aria-pressed={settings.kinshipFrom === from}
-                    onClick={() => set({ kinshipFrom: from })}
-                  >
-                    {t(`tree.settings.kinshipFrom.${from}`)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           {/* Per-couple marriage fields (date / place) — drawn on the couple's
               connector (tree / grid), the fan collar, or beside the timeline's
               ⚭ markers; both default off. */}
@@ -388,6 +350,26 @@ export function ChartSettings({
               </div>
             </div>
           )}
+          {/* Who the kinship labels are measured from — offered while they show,
+              which the radial fan / circle charts never do. Last in its column,
+              so that nothing moves when it comes and goes. */}
+          {kinshipFrom && settings.showKinship && effectiveType !== "fan" && !compact && (
+            <div className="chart-settings-group">
+              <span className="chart-settings-heading">{t("tree.settings.kinshipFrom")}</span>
+              <div className="chart-settings-segmented">
+                {KINSHIP_FROM.map((from) => (
+                  <button
+                    key={from}
+                    className={settings.kinshipFrom === from ? "active" : ""}
+                    aria-pressed={settings.kinshipFrom === from}
+                    onClick={() => set({ kinshipFrom: from })}
+                  >
+                    {t(`tree.settings.kinshipFrom.${from}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           </div>
           {/* The second column, the same on every chart: the colour and the privacy. */}
           <div className="chart-settings-col">
@@ -443,6 +425,26 @@ export function ChartSettings({
               </button>
             </div>
           </div>
+          {/* Alignment applies to every layered chart — the tidy tree, the grid
+              that shares its layout axes, and the relationship diagram (which
+              reaches here as a locked "tree"); radial charts ignore it. Last in its
+              column, as only those charts have it. */}
+          {effectiveType === "tree" && !compact && (
+            <div className="chart-settings-group">
+              <span className="chart-settings-heading">{t("tree.settings.alignment")}</span>
+              <div className="chart-settings-segmented">
+                {ALIGNMENTS.map((a) => (
+                  <button
+                    key={a}
+                    className={settings.alignment === a ? "active" : ""}
+                    onClick={() => setAlignment(a)}
+                  >
+                    {t(`tree.settings.alignment.${a}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           </div>
         </div>
       )}
