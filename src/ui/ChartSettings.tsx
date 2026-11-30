@@ -81,8 +81,8 @@ export function ChartSettings({
   // even if the shared (persisted) type is something else.
   const effectiveType = lockedType ?? settings.type;
   const bars = settings.timelineLayout === "bars";
-  // The map and the 3D network have a few settings only: one column holds them.
-  const oneColumn = effectiveType === "map" || effectiveType === "network";
+  // The charts that draw no person boxes have a few settings only: one column holds them.
+  const oneColumn = effectiveType === "map" || effectiveType === "network" || effectiveType === "kin" || effectiveType === "report";
   // The Contemporaries surname rings draw one mark per band of people, so they
   // only offer the axes a band can answer for all of them at once — on Sex or
   // Living a band holds both, and one fill would have to pick a side.
