@@ -81,6 +81,8 @@ export function ChartSettings({
   // even if the shared (persisted) type is something else.
   const effectiveType = lockedType ?? settings.type;
   const bars = settings.timelineLayout === "bars";
+  // The map and the 3D network have a few settings only: one column holds them.
+  const oneColumn = effectiveType === "map" || effectiveType === "network";
   // The Contemporaries surname rings draw one mark per band of people, so they
   // only offer the axes a band can answer for all of them at once — on Sex or
   // Living a band holds both, and one fill would have to pick a side.
@@ -108,7 +110,7 @@ export function ChartSettings({
         <GearIcon /> <span className="chart-settings-label">{t("tree.settings.button")}</span>
       </button>
       {open && (
-        <div className="chart-settings-popover" role="dialog" aria-label={t("tree.settings.button")}>
+        <div className={`chart-settings-popover${oneColumn ? " one-column" : ""}`} role="dialog" aria-label={t("tree.settings.button")}>
           {/* The first column: what this chart draws, and how. */}
           <div className="chart-settings-col">
           {/* How far from the root to draw — one shared choice across every

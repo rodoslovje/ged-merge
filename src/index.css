@@ -5928,6 +5928,9 @@ a.source-ref.source-ref--fallback { opacity: 0.6; }
   gap: 6px;
   margin-bottom: 12px;
 }
+/* One column: a chart with few settings (see ChartSettings), and any phone. */
+.chart-settings-popover.one-column { flex-direction: column; align-items: stretch; gap: 0; }
+.chart-settings-popover.one-column .chart-settings-col { flex: 0 0 auto; min-width: 0; }
 @media (max-width: 560px) {
   .chart-settings-popover { flex-direction: column; align-items: stretch; gap: 0; }
   .chart-settings-col { flex: 0 0 auto; min-width: 0; }
