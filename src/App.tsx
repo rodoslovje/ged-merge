@@ -1171,6 +1171,9 @@ function AppContent() {
   // compare tree no longer does. `list` is the worker list those counts were
   // last brought up to date for — a new one starts from the worker's main.
   const countedRef = useRef<{ list: MatchResult; mark: SyncMark; decisions: ReadonlyMap<string, CandidateDecision> } | null>(null);
+  /** The `matches` a recount last put in place: the list held with fresher
+   *  counts, which nothing that answers a new result may take for one. */
+  const recountedMatchesRef = useRef<MatchResult | null>(null);
   useEffect(() => {
     const mainDs = mainDatasetRef.current;
     const compareDs = compareDatasetRef.current;
@@ -1196,7 +1199,9 @@ function AppContent() {
     matchListRef.current = recounted;
     if (rematchRef.current) rematchRef.current.carried = withCounts(rematchRef.current.carried, counts);
     countedRef.current = { list: recounted, mark, decisions };
-    dispatch({ type: "matchesRecounted", result: { ...matches, individuals: withCounts(matches.individuals, counts) } });
+    const result = { ...matches, individuals: withCounts(matches.individuals, counts) };
+    recountedMatchesRef.current = result;
+    dispatch({ type: "matchesRecounted", result });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matches, decisions, editVersion, matching]);
 
@@ -1683,8 +1688,10 @@ function AppContent() {
   // match candidate at all, e.g. the start person), so its Left/Right match
   // navigation silently does nothing until the user manually picks a person
   // who is on the list.
+  // A recount is not a result landing: it follows an edit made in Edit (an
+  // added Death changes the person's counts), and must leave Edit on them.
   useEffect(() => {
-    if (!matches) return;
+    if (!matches || matches === recountedMatchesRef.current) return;
     const first = allSorted[0];
     if (first) setNavigateToId(first.mainId);
   // eslint-disable-next-line react-hooks/exhaustive-deps
