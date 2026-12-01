@@ -621,6 +621,18 @@ export function DatasetProvider({ dataset, children }: { dataset: Dataset | unde
  */
 const NAME_DISPLAY_KEYS = ["order", "uppercaseSurname", "marriedSurname"] as const;
 
+const DATE_DISPLAY_KEYS = ["dateDisplay"] as const;
+
+/**
+ * The "Date display" choice, as a memo dependency: chart data carries dates
+ * already written for the screen (a tree node's lifespan, a marriage's date),
+ * so the memo that builds it lists this to build it again when the choice
+ * changes.
+ */
+export function useDateDisplayKey(): string {
+  return useSettingsSlice(DATE_DISPLAY_KEYS).dateDisplay;
+}
+
 export function useNameOf(overrides?: Partial<NameDisplayOptions>) {
   // Only the three name-display fields: this hook is called on every list row
   // in the app, and its identity change invalidates the callers' memos — so it

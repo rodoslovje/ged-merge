@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usePopoverKeyboard } from "../keyboard/usePopoverKeyboard";
 import { BackButton } from "./BackButton";
@@ -17,6 +17,12 @@ import { usePublishedView } from "./PublishedView";
 //
 // On a phone the toolbar is one row — Back, the title, a ☰ — and the actions
 // and the controls row fold into the ☰'s panel, so the chart keeps the screen.
+
+/** The element beside the chart that the chart options are set into (see
+ *  ChartSettings) — null on a phone, where there is no room beside a chart
+ *  and the options open as a popover instead. */
+const ChartDockContext = createContext<HTMLElement | null>(null);
+export const useChartDock = (): HTMLElement | null => useContext(ChartDockContext);
 
 interface Props {
   /** Translated label for where Back lands. */
@@ -41,7 +47,11 @@ export function ChartPage({ backLabel, onBack, title, actions, controlsLeft, con
   const { settings } = useChartSettings();
   const published = usePublishedView();
   const hasControls = !!(controlsLeft || controlsRight);
+  // Held in state, not a ref: the options portal into it, and must render
+  // again once it exists.
+  const [dock, setDock] = useState<HTMLElement | null>(null);
   return (
+    <ChartDockContext.Provider value={phone ? null : dock}>
     <div className={`tree-page${settings.emphasizeDirect ? " chart-direct" : ""}`}>
       <div className="tree-toolbar">
         {/* The family website leaves going back to the browser's own Back: its
@@ -69,8 +79,15 @@ export function ChartPage({ backLabel, onBack, title, actions, controlsLeft, con
           {controlsRight}
         </div>
       )}
-      {children}
+      {/* The chart, and beside it the options panel while it is open. The
+          wrapper is there on a phone too, so that crossing the breakpoint
+          does not remount the chart. */}
+      <div className="chart-body">
+        <div className="chart-main">{children}</div>
+        {!phone && <aside className="chart-dock" ref={setDock} />}
+      </div>
     </div>
+    </ChartDockContext.Provider>
   );
 }
 

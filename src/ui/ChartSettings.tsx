@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
+import { useChartDock } from "./ChartPage";
 import { usePopoverKeyboard } from "../keyboard/usePopoverKeyboard";
 import { useTranslation } from "react-i18next";
 import { GearIcon } from "./icons/GearIcon";
@@ -75,8 +77,15 @@ export function ChartSettings({
   // so it isn't offered (the stored preference is kept, and comes back with the
   // folder).
   const { folderName } = useMediaFolder();
-  const [open, setOpen] = useState(false);
-  const { containerRef, triggerRef, onTriggerKeyDown } = usePopoverKeyboard(open, setOpen);
+  // Beside the chart there is a dock for the options (ChartPage): they stand
+  // open there as a panel, through chart kinds and visits, until closed. With
+  // no dock — a phone — they are a popover under the button.
+  const dock = useChartDock();
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const open = dock ? settings.panelOpen : popoverOpen;
+  const setOpen = (next: boolean) => (dock ? set({ panelOpen: next }) : setPopoverOpen(next));
+  // A panel is not a popover: a click on the chart must not close it.
+  const { containerRef, triggerRef, onTriggerKeyDown } = usePopoverKeyboard(open && !dock, setPopoverOpen);
   // The effective type drives which extra rows show; with a locked type it wins
   // even if the shared (persisted) type is something else.
   const effectiveType = lockedType ?? settings.type;
@@ -94,40 +103,8 @@ export function ChartSettings({
   // one generation shallower than the tree in front of them.
   const shownGenerations = settings.maxGenerations ?? (availableGenerations ?? 1);
 
-  return (
-    <div className="chart-settings" ref={containerRef}>
-      <button
-        ref={triggerRef}
-        className={`tree-open-btn chart-settings-btn${open ? " open" : ""}`}
-        onClick={() => setOpen((o) => !o)}
-        onKeyDown={onTriggerKeyDown}
-        title={t("tree.settings.tooltip")}
-        aria-label={t("tree.settings.button")}
-        aria-expanded={open}
-      >
-        <GearIcon /> <span className="chart-settings-label">{t("tree.settings.button")}</span>
-      </button>
-      {open && (
-        <div className="chart-settings-popover" role="dialog" aria-label={t("tree.settings.button")}>
-          {/* Alignment applies to every layered chart — the tidy tree, the grid
-              that shares its layout axes, and the relationship diagram (which
-              reaches here as a locked "tree"); radial charts ignore it. */}
-          {effectiveType === "tree" && !compact && (
-            <div className="chart-settings-group">
-              <span className="chart-settings-heading">{t("tree.settings.alignment")}</span>
-              <div className="chart-settings-segmented">
-                {ALIGNMENTS.map((a) => (
-                  <button
-                    key={a}
-                    className={settings.alignment === a ? "active" : ""}
-                    onClick={() => setAlignment(a)}
-                  >
-                    {t(`tree.settings.alignment.${a}`)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+  const groups = (
+    <>
           {/* How far from the root to draw — one shared choice across every
               view that fans out from a person. Only offered where there is a
               generation to drop; "All" is one step up from the deepest one. */}
@@ -194,25 +171,6 @@ export function ChartSettings({
               })}
             </div>
           </div>
-          {/* Who the kinship labels are measured from — offered while they show,
-              which the radial fan / circle charts never do. */}
-          {kinshipFrom && settings.showKinship && effectiveType !== "fan" && !compact && (
-            <div className="chart-settings-group">
-              <span className="chart-settings-heading">{t("tree.settings.kinshipFrom")}</span>
-              <div className="chart-settings-segmented">
-                {KINSHIP_FROM.map((from) => (
-                  <button
-                    key={from}
-                    className={settings.kinshipFrom === from ? "active" : ""}
-                    aria-pressed={settings.kinshipFrom === from}
-                    onClick={() => set({ kinshipFrom: from })}
-                  >
-                    {t(`tree.settings.kinshipFrom.${from}`)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           {/* Per-couple marriage fields (date / place) — drawn on the couple's
               connector (tree / grid), the fan collar, or beside the timeline's
               ⚭ markers; both default off. */}
@@ -227,6 +185,24 @@ export function ChartSettings({
                   onClick={() => set({ [key]: !settings[key] } as Partial<Settings>)}
                 >
                   {t(`tree.settings.marriage.${label}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+          {/* How a date is written wherever a chart draws one — the lifespan and
+              the marriage alike: its year, or the whole date. */}
+          <div className="chart-settings-group">
+            <span className="chart-settings-heading">{t("tree.settings.dates")}</span>
+            <div className="chart-settings-segmented" role="radiogroup" aria-label={t("tree.settings.dates")}>
+              {([false, true] as const).map((full) => (
+                <button
+                  key={String(full)}
+                  role="radio"
+                  className={settings.fullDates === full ? "active" : ""}
+                  aria-checked={settings.fullDates === full}
+                  onClick={() => set({ fullDates: full })}
+                >
+                  {t(full ? "tree.settings.dates.full" : "tree.settings.dates.year")}
                 </button>
               ))}
             </div>
@@ -284,27 +260,6 @@ export function ChartSettings({
                     {t("tree.settings.timeline.lifelines")}
                   </button>
                 )}
-              </div>
-            </div>
-          )}
-          {/* What a person's fill says — one shared choice for every chart
-              that draws people. The report has no fills and the map colours
-              its markers by event kind. */}
-          {effectiveType !== "report" && effectiveType !== "map" && axes.length > 0 && (
-            <div className="chart-settings-group">
-              <span className="chart-settings-heading">{t("chartColor.heading")}</span>
-              <div className="chart-settings-segmented chart-settings-toggles chart-settings-axes">
-                {axes.map((axis) => (
-                  <button
-                    key={axis}
-                    className={axisHere === axis ? "active" : ""}
-                    aria-pressed={axisHere === axis}
-                    title={t(`chartColor.axis.${axis}.tip`)}
-                    onClick={() => set({ colorAxis: axis })}
-                  >
-                    {t(`chartColor.axis.${axis}`)}
-                  </button>
-                ))}
               </div>
             </div>
           )}
@@ -389,6 +344,47 @@ export function ChartSettings({
               </div>
             </div>
           )}
+          {/* Who the kinship labels are measured from — offered while they show,
+              which the radial fan / circle charts never do. Last in its column,
+              so that nothing moves when it comes and goes. */}
+          {kinshipFrom && settings.showKinship && effectiveType !== "fan" && !compact && (
+            <div className="chart-settings-group">
+              <span className="chart-settings-heading">{t("tree.settings.kinshipFrom")}</span>
+              <div className="chart-settings-segmented">
+                {KINSHIP_FROM.map((from) => (
+                  <button
+                    key={from}
+                    className={settings.kinshipFrom === from ? "active" : ""}
+                    aria-pressed={settings.kinshipFrom === from}
+                    onClick={() => set({ kinshipFrom: from })}
+                  >
+                    {t(`tree.settings.kinshipFrom.${from}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {/* What a person's fill says — one shared choice for every chart
+              that draws people. The report has no fills and the map colours
+              its markers by event kind. */}
+          {effectiveType !== "report" && effectiveType !== "map" && axes.length > 0 && (
+            <div className="chart-settings-group">
+              <span className="chart-settings-heading">{t("chartColor.heading")}</span>
+              <div className="chart-settings-segmented chart-settings-toggles chart-settings-axes">
+                {axes.map((axis) => (
+                  <button
+                    key={axis}
+                    className={axisHere === axis ? "active" : ""}
+                    aria-pressed={axisHere === axis}
+                    title={t(`chartColor.axis.${axis}.tip`)}
+                    onClick={() => set({ colorAxis: axis })}
+                  >
+                    {t(`chartColor.axis.${axis}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {/* Privacy: what is left of people inferred to be living — the
               family website's choices, in its order: no name (their
               relationship), the initials, the given name, the whole name, or
@@ -420,7 +416,56 @@ export function ChartSettings({
               </button>
             </div>
           </div>
+          {/* Alignment applies to every layered chart — the tidy tree, the grid
+              that shares its layout axes, and the relationship diagram (which
+              reaches here as a locked "tree"); radial charts ignore it. Last in its
+              column, as only those charts have it. */}
+          {effectiveType === "tree" && !compact && (
+            <div className="chart-settings-group">
+              <span className="chart-settings-heading">{t("tree.settings.alignment")}</span>
+              <div className="chart-settings-segmented">
+                {ALIGNMENTS.map((a) => (
+                  <button
+                    key={a}
+                    className={settings.alignment === a ? "active" : ""}
+                    onClick={() => setAlignment(a)}
+                  >
+                    {t(`tree.settings.alignment.${a}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+    </>
+  );
+
+  return (
+    <div className="chart-settings" ref={containerRef}>
+      <button
+        ref={triggerRef}
+        className={`tree-open-btn chart-settings-btn${open ? " open" : ""}`}
+        onClick={() => setOpen(!open)}
+        onKeyDown={dock ? undefined : onTriggerKeyDown}
+        title={t("tree.settings.tooltip")}
+        aria-label={t("tree.settings.button")}
+        aria-expanded={open}
+      >
+        <GearIcon /> <span className="chart-settings-label">{t("tree.settings.button")}</span>
+      </button>
+      {open && !dock && (
+        <div className="chart-settings-popover" role="dialog" aria-label={t("tree.settings.button")}>
+          {groups}
         </div>
+      )}
+      {open && dock && createPortal(
+        <section className="chart-settings-panel" aria-label={t("tree.settings.panelTitle")}>
+          <header className="chart-settings-panel-head">
+            <h3>{t("tree.settings.panelTitle")}</h3>
+            <button className="modal-close" onClick={() => setOpen(false)} title={t("help.close")} aria-label={t("help.close")}>×</button>
+          </header>
+          {groups}
+        </section>,
+        dock,
       )}
     </div>
   );

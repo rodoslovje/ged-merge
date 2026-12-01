@@ -4,7 +4,7 @@ import { emptyDataset } from "../gedcom/builder";
 import type { Dataset } from "../gedcom/types";
 import { buildPersonTree, pruneTree, type TreeNode } from "../chart/personTree";
 import { indexPositions, type BranchInfo, type NodePosition } from "../chart/nodeColor";
-import { useNameOf } from "./SettingsContext";
+import { useDateDisplayKey, useNameOf } from "./SettingsContext";
 import { marriedNameOverride, useChartSettings } from "./ChartSettingsContext";
 
 // Empty compare side for the tree builder (see EditTree); module-level so its
@@ -37,7 +37,10 @@ export function useBloodTrees(
   const { settings } = useChartSettings();
   const nameOf = useNameOf(marriedNameOverride(settings.showMarriedName));
   const limit = generations ?? settings.maxGenerations;
+  const dateDisplay = useDateDisplayKey();
   return useMemo(() => {
+    // The trees carry dates as the screen writes them: a new Date display builds them anew.
+    void dateDisplay;
     const root = ds.individuals.get(rootId);
     const build = (mode: "ancestors" | "descendants") => {
       if (!root) return undefined;
@@ -49,7 +52,7 @@ export function useBloodTrees(
     const a = indexPositions(ancestors, "ancestors");
     const d = indexPositions(descendants, "descendants", "d:", a.positions, a.branches);
     return { ancestors, descendants, positions: d.positions, branches: d.branches };
-  }, [t, ds, rootId, nameOf, limit]);
+  }, [t, ds, rootId, nameOf, limit, dateDisplay]);
 }
 
 /** Each person's first position in the trees, by id — for a chart that draws

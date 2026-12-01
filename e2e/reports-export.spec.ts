@@ -122,7 +122,7 @@ test("reports download as text and RTF, with the living redacted on request", as
   // Initials: the living daughter keeps "V. K." in place of her relationship,
   // and still no dates or place.
   await page.getByRole("tab", { name: "List" }).click();
-  await page.locator(".chart-settings-btn").click();
+  // The options panel is still open beside the report.
   await page.getByRole("radio", { name: "Initials" }).click();
   await expect(page.locator(".report-entry .report-name", { hasText: "V. K." })).toHaveCount(1);
   const initials = await exportAs(page, "Text file");

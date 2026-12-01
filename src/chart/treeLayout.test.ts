@@ -138,7 +138,7 @@ describe("layout alignment", () => {
 
   it("wraps a marriage label to the gap between side-by-side spouses", () => {
     // 80px between the boxes fits ~10 characters a line, 56px four lines.
-    expect(wrapLabel("⚭ 1850 Lozice pri Podnanosu (Dolenje)", 72, NODE_H)).toEqual(["⚭ 1850", "Lozice pri", "Podnanosu", "(Dolenje)"]);
+    expect(wrapLabel("⚭ 1850 Lozice pri Podnanosu (Dolenje)", 72, 56)).toEqual(["⚭ 1850", "Lozice pri", "Podnanosu", "(Dolenje)"]);
     // A word too long for the line is cut; text past the last line ends in "…".
     expect(wrapLabel("Podnanosu", 40, NODE_H)).toEqual(["Podn…"]);
     expect(wrapLabel("⚭ 1850 Lozice pri Podnanosu (Dolenje)", 72, 26)).toEqual(["⚭ 1850", "Lozice pr…"]);

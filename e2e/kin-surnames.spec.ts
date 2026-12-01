@@ -53,12 +53,12 @@ test("the surnames layout bands every relative and marks the elders' edge", asyn
 
   // The colour key filters bands and their captions together — a caption left
   // behind by the band it named floats on bare ground and names nobody.
+  // The options panel stays open beside the chart from here on.
   await page.locator(".chart-settings-btn").first().click();
   // Only the axes a whole band can answer are offered here — a band holds men
   // and women, so Sex is not among them.
   await expect(page.getByRole("button", { name: "Sex", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Generation", exact: true }).click();
-  await page.keyboard.press("Escape");
   await page.locator(".kin-legend .map-kind-chip").last().click();
   await expect(page.locator(".kin-surname-band")).not.toHaveCount(5);
   // Bands and captions are filtered in the same render, but the band count is
@@ -72,11 +72,9 @@ test("the surnames layout bands every relative and marks the elders' edge", asyn
   await expect(page.locator(".kin-surname-band")).toHaveCount(5);
 
   // Names off, bands stay: the toggle is the shared Contemporaries one.
-  await page.locator(".chart-settings-btn").first().click();
   await page.getByRole("button", { name: "Names", exact: true }).click();
   await expect(page.locator(".kin-surname")).toHaveCount(0);
   await expect(page.locator(".kin-surname-band")).toHaveCount(5);
-  await page.keyboard.press("Escape");
 
   // A band answers about its blood relatives, never with a person's own panel.
   // Dispatched rather than clicked: a band's bounding box is a rectangle across
@@ -97,20 +95,16 @@ test("an axis these rings cannot answer falls back to Plain, and says so", async
   // Sex on the wheel, where every mark is one person and the axis is offered.
   await page.locator(".chart-settings-btn").first().click();
   await page.getByRole("button", { name: "Sex", exact: true }).click();
-  await page.keyboard.press("Escape");
 
   // On the rings a mark is a band of people, so the choice cannot be honoured.
   await page.getByRole("tablist", { name: "Layout" }).getByRole("tab", { name: "Surnames" }).click();
   await expect(page.locator(".kin-surname-band").first()).toBeVisible();
-  await page.locator(".chart-settings-btn").first().click();
   // Plain is what is in force, so Plain is what shows as chosen — leaving none
   // of them lit reads as a broken control.
   await expect(page.getByRole("button", { name: "Plain", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Escape");
 
   // …and the choice itself is untouched: the wheel still colours by sex.
   await page.getByRole("tablist", { name: "Layout" }).getByRole("tab", { name: "Wheel" }).click();
-  await page.locator(".chart-settings-btn").first().click();
   await expect(page.getByRole("button", { name: "Sex", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 

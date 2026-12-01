@@ -34,6 +34,9 @@ export interface NodeDisplayOptions {
   showMarriageDate: boolean;
   /** Show the marriage place on the couple's connector / fan collar. */
   showMarriagePlace: boolean;
+  /** Write the lifespan and the marriage as whole dates ("26 Jan 1817 – 3 Mar
+   *  1890") where the file records them, in place of the bare years. */
+  fullDates?: boolean;
   privacyLiving: boolean;
 }
 
@@ -60,17 +63,19 @@ export const MARRIAGE_SYMBOL = EVENT_GLYPHS.MARR;
 export interface MarriageFields {
   date: boolean;
   place: boolean;
+  /** The date in full rather than its year — the charts' Dates choice. */
+  full?: boolean;
 }
 
 /**
- * The connector label for a marriage: `⚭ <year>, <place>` — the year (when `date`)
- * and place (when `place`), joined — then the union's status when the file
+ * The connector label for a marriage: `⚭ <year>, <place>` — the year (when `date`;
+ * the whole date with `full`) and place (when `place`), joined — then the union's status when the file
  * records one: `⚮ 1960` divorced, `⚬⚬` living apart, `⚯` never married.
  * Returns undefined when nothing is selected or recorded, so callers render
  * nothing.
  */
 export function formatMarriage(
-  marriage: { year?: string; place?: string; living?: boolean; status?: { glyph: string; year?: string } } | undefined,
+  marriage: { year?: string; date?: string; place?: string; living?: boolean; status?: { glyph: string; year?: string; date?: string } } | undefined,
   fields: MarriageFields,
   /** Redacting the living (the charts' privacy switch): a couple with a living
    *  partner then has no label at all — the wedding is that person's data. */
@@ -78,11 +83,12 @@ export function formatMarriage(
 ): string | undefined {
   if (!marriage) return undefined;
   if (redactLiving && marriage.living) return undefined;
-  const parts = [fields.date ? marriage.year : undefined, fields.place ? marriage.place : undefined].filter(Boolean);
+  const when = (of: { year?: string; date?: string }) => (fields.full && of.date) || of.year;
+  const parts = [fields.date ? when(marriage) : undefined, fields.place ? marriage.place : undefined].filter(Boolean);
   const wedding = parts.length ? `${MARRIAGE_SYMBOL} ${parts.join(" ")}` : undefined;
   const { status } = marriage;
   const ending = status && (fields.date || fields.place)
-    ? (fields.date && status.year ? `${status.glyph} ${status.year}` : status.glyph)
+    ? (fields.date && status.year ? `${status.glyph} ${when(status)}` : status.glyph)
     : undefined;
   return [wedding, ending].filter(Boolean).join(" ") || undefined;
 }
@@ -93,12 +99,14 @@ export const APPROX_YEAR: YearsApprox = { birth: true };
 
 /** Which part of a marriage label to set in italics: its year, when the label
  *  carries one and the date is not exact (see `MarriageInfo.approx`). The
- *  label leads with that year, so {@link APPROX_YEAR} marks it. */
+ *  label leads with that year, so {@link APPROX_YEAR} marks it. A label that
+ *  writes the date in full says "about" in so many words, and has no italics. */
 export function marriageApprox(
-  marriage: { year?: string; approx?: boolean } | undefined,
+  marriage: { year?: string; date?: string; approx?: boolean } | undefined,
   text: string | undefined,
 ): YearsApprox | undefined {
-  return marriage?.approx && marriage.year && text?.includes(marriage.year) ? APPROX_YEAR : undefined;
+  if (!marriage?.approx || !marriage.year || !text?.includes(marriage.year)) return undefined;
+  return marriage.date && marriage.date !== marriage.year && text.includes(marriage.date) ? undefined : APPROX_YEAR;
 }
 
 /**
@@ -307,6 +315,9 @@ export interface NodeDisplayInput {
   years?: string;
   /** Which of `years` stand on an approximate date — set in italics. */
   yearsApprox?: YearsApprox;
+  /** The same lifespan as whole dates ("26 Jan 1817 – 3 Mar 1890"), written in
+   *  place of `years` under the Dates choice ({@link NodeDisplayOptions.fullDates}). */
+  dates?: string;
   /** The person's whole-years age (at death, or current for the living), when
    *  known — see `lifespanAge`. Folded into the shown lifespan line. */
   age?: number;
@@ -363,14 +374,15 @@ export interface NodeDisplay {
  * The lifespan line with the age folded in, honouring the two toggles:
  * lifespan + age → "1817–1890 (73)"; age only → the standalone "age 73" /
  * "star 73 let" ({@link ageText}); lifespan only → "1817–1890"; neither (or no
- * data) → undefined. Shared by every chart that renders a lifespan line so the
+ * data) → undefined. With `fullDates` the span is the whole dates, where the
+ * caller has them. Shared by every chart that renders a lifespan line so the
  * behaviour stays identical.
  */
 export function lifespanLine(
-  opts: { showLifespan: boolean; showAge: boolean },
-  input: { years?: string; age?: number; ageText?: string },
+  opts: { showLifespan: boolean; showAge: boolean; fullDates?: boolean },
+  input: { years?: string; dates?: string; age?: number; ageText?: string },
 ): string | undefined {
-  const span = opts.showLifespan ? input.years || undefined : undefined;
+  const span = opts.showLifespan ? (opts.fullDates && input.dates) || input.years || undefined : undefined;
   if (opts.showAge && input.age !== undefined) {
     return span ? `${span} (${input.age})` : (input.ageText ?? String(input.age));
   }
@@ -397,7 +409,8 @@ export function nodeDisplay(opts: NodeDisplayOptions, input: NodeDisplayInput): 
   return {
     name: input.name,
     years: lifespanLine(opts, input),
-    yearsApprox: opts.showLifespan ? input.yearsApprox : undefined,
+    // Whole dates carry their own "about" / "before"; only bare years need the italics.
+    yearsApprox: opts.showLifespan && !(opts.fullDates && input.dates) ? input.yearsApprox : undefined,
     address,
     place: opts.showPlace || (opts.showAddress && !address) ? input.place : undefined,
     ...(opts.showFamilyCounts && input.familyCounts ? { familyCounts: input.familyCounts } : {}),

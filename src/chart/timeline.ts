@@ -9,6 +9,7 @@ import type { Dataset, Family, GedEvent, Individual, Sex } from "../gedcom/types
 import {
   birthSortKey,
   birthYear,
+  datesTooltipOf,
   deathYear,
   formatLifespan,
   isDeceased,
@@ -84,6 +85,8 @@ export interface TimelineRow {
   name: string;
   /** Lifespan label ("1817–1921", "1817–", …) — may be "". */
   years: string;
+  /** The same lifespan as whole dates, for the charts' full-dates choice. */
+  dates?: string;
   sex: Sex;
   living: boolean;
   /** Declared private — redacted like the living, without affecting the bar. */
@@ -310,6 +313,7 @@ function makeRow(
     gen,
     name: nameOf(indi),
     years: formatLifespan(birth, death, deceased),
+    dates: datesTooltipOf(indi) || undefined,
     sex: indi.sex,
     living,
     private: !!indi.private,

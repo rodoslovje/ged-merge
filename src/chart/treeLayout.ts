@@ -13,12 +13,15 @@ export type ChartAlignment = "lr" | "tb";
 // ─── Node / grid sizing ───────────────────────────────────────────────────────
 
 export const NODE_W = 220;
-// Box height matches the Edit-mode person card (a ~50px photo + padding).
-export const NODE_H = 56;
+// The box of a name and one detail row, with little air above and below them —
+// a chart is read by the hundred boxes, and their height is its length.
+export const NODE_H = 46;
+// Baseline of the name.
+export const NAME_Y = 18;
 // Each stacked detail line (lifespan, place, kinship) below the name is this tall.
 export const DETAIL_ROW_H = 16;
 // Baseline of the first detail row (beneath the name).
-export const DETAIL_ROW_TOP = 40;
+export const DETAIL_ROW_TOP = 35;
 
 /** Which detail rows the current settings show — lifespan, place, and kinship each
  *  get their own stacked row beneath the name. */
@@ -60,7 +63,9 @@ export function nodeHeight(o: DetailToggles): number {
 export const PHOTO_SIZE = 50;
 // Photo sits on the left, vertically centred, ~3px inside the box border.
 export const PHOTO_X = 3;
-export const PHOTO_Y = (NODE_H - PHOTO_SIZE) / 2;
+/** The photo's side in a box `nodeH` tall: {@link PHOTO_SIZE}, or what the
+ *  lowest box (a name and one row) leaves inside its border. */
+export const photoSize = (nodeH: number): number => Math.min(PHOTO_SIZE, nodeH - 2 * PHOTO_X);
 // Text begins right of the photo column when a media folder is loaded (photos
 // then occupy the reserved space); otherwise it starts at the left padding.
 export const TEXT_X_PHOTO = PHOTO_X + PHOTO_SIZE + 8;
@@ -755,6 +760,21 @@ export function placeRowChars(textX: number = TEXT_X_PLAIN): number {
 export function placeFit(text: string, textX: number): { textLength?: number; lengthAdjust?: "spacingAndGlyphs" } {
   const available = rowWidth(textX);
   return text.length * PLACE_CHAR_W > available ? { textLength: available, lengthAdjust: "spacingAndGlyphs" } : {};
+}
+
+/** Glyph width of the 11px monospace lifespan font. */
+const YEAR_CHAR_W = 6.5;
+
+/** The width a lifespan row takes in a box whose text starts at `textX`, with
+ *  `reserved` px of the row kept for what stands at its end (the family
+ *  counts, the status badges), and the SVG `<text>` props that squeeze a row
+ *  of whole dates too wide for that into it. Bare years always fit. */
+export function yearsFit(text: string, textX: number, reserved = 0): { width: number; fit: ReturnType<typeof placeFit> } {
+  const available = rowWidth(textX) - reserved;
+  const natural = text.length * YEAR_CHAR_W;
+  return natural > available
+    ? { width: available, fit: { textLength: available, lengthAdjust: "spacingAndGlyphs" } }
+    : { width: natural, fit: {} };
 }
 
 /** Whether an address is too long for one row of a box, even squeezed. */
