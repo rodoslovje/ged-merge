@@ -4,6 +4,7 @@ import type { Dataset, GedNode } from "../gedcom/types";
 import { objeInfoOf } from "../gedcom/source";
 import { useMediaFolder } from "./MediaFolderContext";
 import { basename, MEDIA_ACCEPT, mediaKindOf, sameMediaFile } from "./mediaPath";
+import { makeThumbUrl, queueThumb } from "./mediaThumb";
 import type { Translate } from "../locales/i18n";
 
 /** A photo chosen in the picker: its folder-relative path plus, when the file
@@ -27,7 +28,6 @@ interface Props {
 
 interface FolderImage {
   path: string;
-  url: string;
   /** True when this file is already referenced by an `OBJE` somewhere. */
   existing: boolean;
   /** Top-level shared `OBJE` xref backing the file, if any. */
@@ -80,14 +80,90 @@ function groupBySubfolder(items: FolderImage[]): { folder: string; items: Folder
     .map(([folder, items]) => ({ folder, items }));
 }
 
+/** The cells' small pictures for one folder listing: path → object URL, null
+ *  for a file the browser cannot draw. `closed` once the listing is gone and
+ *  its URLs are revoked — a copy that finishes after that is dropped. */
+interface ThumbCache {
+  urls: Map<string, string | null>;
+  closed: boolean;
+}
+
+/**
+ * One cell's picture: a small copy of the file, made when the cell first
+ * scrolls into view and kept in `cache` for as long as the dialog shows this
+ * folder listing. Never the file itself — a folder of several hundred large
+ * scans, each loaded whole, runs the tab out of memory.
+ */
+function PickerThumb({ path, cache }: { path: string; cache: ThumbCache }) {
+  const { resolveFileObject } = useMediaFolder();
+  const [url, setUrl] = useState<string | null | undefined>(() => cache.urls.get(path));
+  const holder = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    const el = holder.current;
+    if (url !== undefined || !el) return;
+    let job: ReturnType<typeof queueThumb<string | null>> | null = null;
+    let gone = false;
+    const load = async (): Promise<string | null> => {
+      const file = await resolveFileObject?.(path);
+      if (!file) return null;
+      // An SVG is shown as it is: it is small, and not every browser turns
+      // one into a bitmap.
+      if (path.toLowerCase().endsWith(".svg")) return URL.createObjectURL(file);
+      return makeThumbUrl(file);
+    };
+    const start = () => {
+      const mine = queueThumb(load);
+      job = mine;
+      void mine.promise.then((made) => {
+        if (job !== mine) return; // dropped before its turn came
+        if (cache.closed) {
+          if (made) URL.revokeObjectURL(made);
+          return;
+        }
+        cache.urls.set(path, made);
+        if (!gone) setUrl(made);
+      });
+    };
+    if (typeof IntersectionObserver === "undefined") {
+      start();
+      return () => { gone = true; };
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries[entries.length - 1].isIntersecting;
+        if (visible && !job) start();
+        else if (!visible && job) {
+          // Scrolled past: leave the queue to the cells now in view. `cancel`
+          // only drops a copy not yet started, so one being made still lands.
+          const waitingJob = job;
+          if (waitingJob.cancel()) job = null;
+        }
+      },
+      { root: el.closest(".add-media-body"), rootMargin: "200px" },
+    );
+    observer.observe(el);
+    return () => {
+      gone = true;
+      observer.disconnect();
+      const waitingJob = job;
+      if (waitingJob?.cancel()) job = null;
+    };
+  }, [path, cache, url, resolveFileObject]);
+
+  if (url) return <img src={url} alt="" className="add-media-thumb" />;
+  return <span ref={holder} className="add-media-thumb add-media-doc" aria-hidden="true" />;
+}
+
 /** Picker that lists the chosen media folder's images, split into ones not yet
  *  in the file ("New") and ones already referenced ("Existing"), and adds the
  *  selected photos to the current person. Works in both handle and filemap
  *  modes — it only references files by relative path, never writes. */
 export function AddMediaDialog({ isOpen, onClose, onAdd, dataset, t, single }: Props) {
-  const { folderName, canReferenceFiles, openFolder, listMediaFiles, resolveFile, canImportFiles, importFile } = useMediaFolder();
+  const { folderName, canReferenceFiles, openFolder, listMediaFiles, canImportFiles, importFile } = useMediaFolder();
   const [loading, setLoading] = useState(false);
   const [images, setImages] = useState<FolderImage[]>([]);
+  const [thumbs, setThumbs] = useState<ThumbCache>(() => ({ urls: new Map(), closed: false }));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   // Bumped by Refresh to re-walk the folder (handle mode picks up files copied
@@ -103,6 +179,8 @@ export function AddMediaDialog({ isOpen, onClose, onAdd, dataset, t, single }: P
     setQuery("");
     setImportError(false);
     setLoading(true);
+    const cache: ThumbCache = { urls: new Map(), closed: false };
+    setThumbs(cache);
     let cancelled = false;
     (async () => {
       // Recompute the referenced-files index on every open: dataset.records is
@@ -110,25 +188,26 @@ export function AddMediaDialog({ isOpen, onClose, onAdd, dataset, t, single }: P
       // this session must still re-classify here as "Already in your file".
       const referenced = referencedByBasename(dataset.records);
       const paths = await listMediaFiles();
-      const urls = await Promise.all(paths.map((p) => resolveFile(p)));
       if (cancelled) return;
       const items: FolderImage[] = [];
       for (let i = 0; i < paths.length; i++) {
-        const url = urls[i];
-        if (!url) continue;
         // Of the records sharing this basename, only one whose stored path
         // names this very file counts — never a same-named file elsewhere.
         const ref = (referenced.get(basename(paths[i]).toLowerCase()) ?? []).find((r) => sameMediaFile(r.file, paths[i]));
         const meta = ref?.meta || undefined;
         const searchText = [paths[i], meta].filter(Boolean).join(" ").toLowerCase();
-        items.push({ path: paths[i], url, existing: ref !== undefined, existingXref: ref?.xref, meta, searchText });
+        items.push({ path: paths[i], existing: ref !== undefined, existingXref: ref?.xref, meta, searchText });
       }
       items.sort((a, b) => a.path.localeCompare(b.path));
       setImages(items);
       setLoading(false);
     })();
-    return () => { cancelled = true; };
-  }, [isOpen, listMediaFiles, resolveFile, dataset.records, reloadKey]);
+    return () => {
+      cancelled = true;
+      cache.closed = true;
+      for (const url of cache.urls.values()) if (url) URL.revokeObjectURL(url);
+    };
+  }, [isOpen, listMediaFiles, dataset.records, reloadKey]);
 
   const handleAdd = () => {
     const byPath = new Map(images.map((im) => [im.path, im] as const));
@@ -199,7 +278,7 @@ export function AddMediaDialog({ isOpen, onClose, onAdd, dataset, t, single }: P
           {mediaKindOf(im.path) === "pdf" ? (
             <span className="add-media-thumb add-media-doc" aria-hidden="true">📄</span>
           ) : (
-            <img src={im.url} alt="" className="add-media-thumb" />
+            <PickerThumb path={im.path} cache={thumbs} />
           )}
           <span className="add-media-name">{basename(im.path)}</span>
         </button>
