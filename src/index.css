@@ -5745,6 +5745,13 @@ a.source-ref.source-ref--fallback { opacity: 0.6; }
 }
 /* The kind switcher holds five tabs; tighter padding keeps the row compact. */
 .charts-kind button { padding: 5px 12px; }
+/* The kind switcher picks the chart; the rows beside it only set that chart's
+   options. Its chosen tab is filled with the accent, so the two read apart. */
+.charts-kind { border-color: color-mix(in oklch, var(--accent) 45%, var(--border)); }
+.charts-kind button.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
 /* Right cluster of the controls row: the find box, plus the legend on the views
    that have one. */
 .tree-controls-right {
