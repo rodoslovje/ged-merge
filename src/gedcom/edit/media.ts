@@ -3,7 +3,7 @@ import { childrenByTag, firstChild, removeChildren } from "../node";
 import { mediaContainerOf, type MediaAddress } from "../media";
 import { fileFormOf } from "../mediaForm";
 import type { Dataset, GedNode } from "../types";
-import { FAM_CHILD_ORDER, INDI_CHILD_ORDER, insertOrdered, insertRecord, nextXref } from "./shared";
+import { EVENT_CHILD_ORDER, FAM_CHILD_ORDER, INDI_CHILD_ORDER, insertOrdered, insertRecord, nextXref } from "./shared";
 import { bumpSourceCacheVersion, getMediaAndSourceCtx, memoOnContent } from "./cache";
 import type { FormatOverrides } from "../../normalize/formatOverrides";
 import { linkKey } from "../../normalize/links";
@@ -69,7 +69,9 @@ export function createMediaRecord(
 // ── Record media (OBJE) ─────────────────────────────────────────────────────
 //
 // Edit-mode helpers for attaching/removing/reordering a record's media — the
-// record is a person (`INDI`) or a family (`FAM`). The inline-vs-shared choice
+// record is a person (`INDI`) or a family (`FAM`), and a photo of one of its
+// events (a wedding, a burial's obituary) hangs on that event's own line
+// instead: the attach helpers take either as `raw`. The inline-vs-shared choice
 // (whether to write an inline `1 OBJE`/`2 FILE` block or a `1 OBJE @O@` pointer
 // to a top-level record) is the caller's, driven by the main file's detected
 // `MediaMode`; these helpers just realize whichever the caller picks.
@@ -101,9 +103,9 @@ export function findSharedMediaByFile(records: GedNode[], file: string): GedNode
   return undefined;
 }
 
-/** Append a new `OBJE` node after the record's last existing `OBJE` (so a
- * just-added photo is reliably last among the photos, regardless of where the
- * existing ones sit in the record), or at the canonical position if it's the
+/** Append a new `OBJE` node after the record's (or event's) last existing
+ * `OBJE` (so a just-added photo is reliably last among the photos, regardless
+ * of where the existing ones sit), or at the canonical position if it's the
  * first. Mirrors `addEventNode`'s "after the last same-tag node" placement. */
 function appendMediaNode(raw: GedNode, node: GedNode): GedNode {
   const objes = childrenByTag(raw, "OBJE");
@@ -111,17 +113,19 @@ function appendMediaNode(raw: GedNode, node: GedNode): GedNode {
     const lastIdx = raw.children.indexOf(objes[objes.length - 1]);
     raw.children.splice(lastIdx + 1, 0, node);
   } else {
-    insertOrdered(raw, node, raw.tag === "FAM" ? FAM_CHILD_ORDER : INDI_CHILD_ORDER);
+    insertOrdered(raw, node, raw.level > 0 ? EVENT_CHILD_ORDER : raw.tag === "FAM" ? FAM_CHILD_ORDER : INDI_CHILD_ORDER);
   }
   return node;
 }
 
-/** Add an inline `1 OBJE`/`2 FILE` photo block to an `INDI`/`FAM` record (inline mode). */
+/** Add an inline `OBJE`/`FILE` photo block to an `INDI`/`FAM` record, or to
+ *  one of its events (inline mode). */
 export function attachInlineMedia(raw: GedNode, file: string, title?: string): GedNode {
   return appendMediaNode(raw, buildObjeNode(raw.level + 1, file, title));
 }
 
-/** Add a `1 OBJE @O@` pointer to a top-level shared media record (shared mode). */
+/** Add an `OBJE @O@` pointer to a top-level shared media record, on a record
+ *  or on one of its events (shared mode). */
 export function attachMediaPointer(raw: GedNode, objeXref: string): GedNode {
   return appendMediaNode(raw, { level: raw.level + 1, tag: "OBJE", value: objeXref, children: [] });
 }

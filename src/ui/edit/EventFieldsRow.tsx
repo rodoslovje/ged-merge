@@ -17,6 +17,7 @@ import { ClearableTextarea } from "./ClearableInput";
 import { isTallNoteList, NOTE_CHIP_CH, NotesEditor } from "./NotesEditor";
 import { useAssoc } from "./AssocContext";
 import { useResearch } from "./ResearchContext";
+import { useEventMedia } from "./EventMediaContext";
 import { ResearchRefs } from "./ResearchSection";
 import { EventAssociates } from "./EventAssociates";
 import { SuggestInput } from "./SuggestInput";
@@ -521,6 +522,7 @@ export function EventFieldsRow({
   // still edit; only writing a new one is refused.
   const assocApi = useAssoc();
   const researchApi = useResearch();
+  const eventMedia = useEventMedia();
   const canAssoc = !!assocApi && !!eventNode && canWriteEventAssociation(assocApi.version);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -643,6 +645,8 @@ export function EventFieldsRow({
     // Like a source, always offered: an event names as many godparents and
     // witnesses as the register does, so "already shown" is no reason to stop.
     ...(canAssoc ? [{ key: "assoc", label: t("assoc.add") }] : []),
+    // A photo of the event itself — the wedding, the obituary beside a burial.
+    ...(eventMedia && eventNode && eventMedia.canAddTo(eventNode) ? [{ key: "media", label: t("media.add") }] : []),
     // And a research note: a question about this event, kept apart from it.
     ...(researchApi && eventNode ? [{ key: "research", label: t("research.add") }] : []),
     // Rarely used, so last: the age a record states (each spouse's on a family
@@ -654,7 +658,7 @@ export function EventFieldsRow({
         ]
       : [{ key: "age", label: t("event.colAge") }]),
     { key: "sortDate", label: t("event.colSortDate") },
-  ].filter((f) => f.key === "source" || f.key === "assoc" || f.key === "research" || !show[f.key as keyof typeof show]);
+  ].filter((f) => f.key === "source" || f.key === "assoc" || f.key === "media" || f.key === "research" || !show[f.key as keyof typeof show]);
 
   /**
    * The fields a typical event is filled in, in the order they are typed: an
@@ -701,6 +705,10 @@ export function EventFieldsRow({
   function addDetail(key: string) {
     if (key === "source") {
       onAddSource();
+      return;
+    }
+    if (key === "media") {
+      if (eventNode) eventMedia?.addTo(eventNode);
       return;
     }
     if (key === "research") {
