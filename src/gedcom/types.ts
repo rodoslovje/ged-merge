@@ -524,6 +524,9 @@ export interface GedEvent {
   /** A media link's title (the `OBJE`'s `TITL`), keyed by its URL in
    *  `mediaLinks` — only for the links that carry one. */
   mediaTitles?: Record<string, string>;
+  /** How many of the event's own direct `OBJE` children name a local file —
+   *  the photos and scans of the event itself, which a media folder shows. */
+  mediaFiles?: number;
   /** Source citations (`SOUR`) attached to this event. */
   sources?: SourceCitation[];
   /** People this event names who are not the record's relatives — the

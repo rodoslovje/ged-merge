@@ -476,6 +476,8 @@ function buildEvent(node: GedNode, media: MediaLinks, sourceCtx: SourceContext, 
     const titles = collectMediaTitles(node, media, sourceCtx);
     if (titles) event.mediaTitles = titles;
   }
+  const mediaFiles = countMediaFiles(node, sourceCtx);
+  if (mediaFiles) event.mediaFiles = mediaFiles;
   const associations = associationsIn(node);
   if (associations.length) {
     readAssocNotes(associations, noteIndex, media);
@@ -690,6 +692,19 @@ function collectEditableLinks(node: GedNode): string[] {
     }
   }
   return out;
+}
+
+/** How many of `node`'s own direct `OBJE` children name a local file rather
+ *  than a URL — see GedEvent.mediaFiles. */
+function countMediaFiles(node: GedNode, sourceCtx: SourceContext): number {
+  let count = 0;
+  for (const child of node.children) {
+    if (child.tag !== "OBJE") continue;
+    const v = child.value?.trim();
+    const info = v && isPointer(v) ? sourceCtx.objeIndex.get(v) : objeInfoOf(child);
+    if (info?.file && !info.url) count++;
+  }
+  return count;
 }
 
 /**

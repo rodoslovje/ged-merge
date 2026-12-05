@@ -104,12 +104,14 @@ import { RelativesIcon } from "./icons/RelativesIcon";
 import { AssociatesPanel } from "./edit/AssociatesPanel";
 import { AssocProvider, type AssocApi } from "./edit/AssocContext";
 import { ResearchProvider } from "./edit/ResearchContext";
+import { EventMediaProvider, type EventMediaApi } from "./edit/EventMediaContext";
 import { ResearchSection } from "./edit/ResearchSection";
 import { useResearchNotes } from "./edit/useResearchNotes";
 import { addAssociation, moveAssociation, removeAssociation, setAssociationNotes, writeAssociation } from "../gedcom/edit";
 import { deletePerson } from "./edit/deletePerson";
 import { attachDroppedMedia } from "./edit/droppedMedia";
-import { sharedMediaMutation } from "./edit/sharedMedia";
+import { eventOrRecord, sharedMediaMutation, type EventAt } from "./edit/sharedMedia";
+import { allowsChild } from "../tools/conformance/allows";
 import { NameEditor } from "./edit/NameEditor";
 import { StartPersonChip } from "./edit/StartPersonChip";
 import { SexToggle } from "./edit/SexToggle";
@@ -887,14 +889,18 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
    *  an inline OBJE/FILE block, or a pointer to a shared top-level OBJE. In
    *  shared mode an `existingXref` (or a record with the same file) is reused,
    *  else a new top-level OBJE is created and captured as a record patch.
-   *  `indi`: see {@link ownerCommit}. */
-  function addMediaTo(owner: MediaOwner, file: string, existingXref?: string, indi?: Individual) {
+   *  `indi`: see {@link ownerCommit}. `at` hangs the photo on one of the
+   *  owner's events instead of the record itself. */
+  function addMediaTo(owner: MediaOwner, file: string, existingXref?: string, indi?: Individual, at?: EventAt) {
     if (mediaMode === "inline") {
-      ownerCommit(owner, (raw) => { attachInlineMedia(raw, file); }, undefined, indi);
+      ownerCommit(owner, (raw) => {
+        const container = eventOrRecord(raw, at);
+        if (container) attachInlineMedia(container, file);
+      }, undefined, indi);
       return;
     }
     const extraPatches: RecordPatch[] = [];
-    ownerCommit(owner, sharedMediaMutation(dataset.records, file, writeVersion, existingXref, extraPatches), extraPatches, indi);
+    ownerCommit(owner, sharedMediaMutation(dataset.records, file, writeVersion, existingXref, extraPatches, at), extraPatches, indi);
   }
 
   /** Edit a photo's metadata (title/date/place/description). An inline OBJE is
@@ -996,25 +1002,27 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
   const mediaRefCtx = mediaCtxFor({ kind: "individual" });
 
   /** After adding a single photo, open it in the viewer so its metadata can be
-   *  filled in straight away. Adds append to the record's own `OBJE` children,
-   *  so target the last of those by address — a plain last-tray-index could
-   *  land on an event-level photo instead. */
-  function openLastMedia(owner: MediaOwner) {
+   *  filled in straight away. Adds append to the `OBJE` children of the record
+   *  (or of the event at `at`), so target the last of those by address — a
+   *  plain last-tray-index could land on another line's photo instead. */
+  function openLastMedia(owner: MediaOwner, at?: EventAt) {
     const raw = ownerRaw(owner);
-    if (!raw) return;
-    const objeCount = childrenByTag(raw, "OBJE").length;
+    const container = raw && eventOrRecord(raw, at);
+    if (!raw || !container) return;
+    const objeCount = childrenByTag(container, "OBJE").length;
     if (objeCount === 0) return;
-    openPerson(raw, dataset.records, { objeIndex: objeCount - 1 }, mediaCtxFor(owner), true);
+    openPerson(raw, dataset.records, { ...at, objeIndex: objeCount - 1 }, mediaCtxFor(owner), true);
   }
 
-  /** Which record the picker adds to — set by the "Add media" entry points. */
-  const [mediaAddTarget, setMediaAddTarget] = useState<MediaOwner>({ kind: "individual" });
+  /** Which record — and which of its events, if any — the picker adds to; set
+   *  by the "Add media" entry points. */
+  const [mediaAddTarget, setMediaAddTarget] = useState<{ owner: MediaOwner; at?: EventAt }>({ owner: { kind: "individual" } });
 
   /** The "Add media" entry point: ensure a media folder is chosen, then open
    *  the picker (which lists the folder's images — works in every browser that
    *  can load a folder). Dragging files in from outside is the Chrome/Edge-only
    *  path handled separately. */
-  const handleAddMedia = useStableHandler((owner: MediaOwner) => {
+  const handleAddMedia = useStableHandler((owner: MediaOwner, at?: EventAt) => {
     if (!folderName) {
       setPendingConfirm({
         message: t("media.selectFolderPrompt"),
@@ -1024,9 +1032,70 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
       });
       return;
     }
-    setMediaAddTarget(owner);
+    setMediaAddTarget({ owner, at });
     setMediaPickerOpen(true);
   });
+
+  /** The record an event row's node belongs to — the person on screen or one
+   *  of their families — and where among its lines the event stands. */
+  function eventMediaTarget(node: GedNode): { owner: MediaOwner; raw: GedNode; at: EventAt } | undefined {
+    if (!person) return undefined;
+    const owners: Array<{ owner: MediaOwner; raw: GedNode }> = [{ owner: { kind: "individual" }, raw: person.raw }];
+    for (const id of [...person.spouseOf, ...person.childOf]) {
+      const fam = dataset.families.get(id);
+      if (fam) owners.push({ owner: { kind: "family", fam }, raw: fam.raw });
+    }
+    for (const { owner, raw } of owners) {
+      const eventIndex = childrenByTag(raw, node.tag).indexOf(node);
+      if (eventIndex !== -1) return { owner, raw, at: { eventTag: node.tag, eventIndex } };
+    }
+    return undefined;
+  }
+  const addEventMedia = useStableHandler((node: GedNode) => {
+    const target = eventMediaTarget(node);
+    if (target) handleAddMedia(target.owner, target.at);
+  });
+  /** Show an event's photos alone. With no media folder there is nothing to
+   *  show them from, so that is asked for first. */
+  const openEventMedia = useStableHandler((node: GedNode) => {
+    const target = eventMediaTarget(node);
+    if (!target) return;
+    if (!folderName) {
+      setPendingConfirm({
+        message: t("media.selectFolderPrompt"),
+        confirmLabel: t("media.chooseFolder"),
+        danger: false,
+        action: () => { void openFolder(); },
+      });
+      return;
+    }
+    openPerson(target.raw, dataset.records, 0, mediaCtxFor(target.owner), false, target.at);
+  });
+  const addFamilyMedia = useStableHandler((fam: Family) => handleAddMedia({ kind: "family", fam }));
+  const familyMediaStrip = useStableHandler((fam: Family) => {
+    const owner: MediaOwner = { kind: "family", fam };
+    return {
+      refCtx: mediaCtxFor(owner),
+      onDelete: (addr: MediaAddress & Pick<MediaRef, "alsoAt">) => handleDeleteMedia(owner, addr),
+      onReorder: (from: number, to: number) => commitFamily(fam, (f) => reorderMedia(f.raw, from, to)),
+    };
+  });
+  const canAddEventMedia = useStableHandler((node: GedNode) => {
+    const target = eventMediaTarget(node);
+    return !!target && allowsChild(writeVersion, [target.raw.tag, node.tag], "OBJE");
+  });
+  // One object for good: a fresh one on every render would re-render every
+  // event row that reads it.
+  const eventMediaApi = useMemo<EventMediaApi>(
+    () => ({
+      canAddTo: canAddEventMedia,
+      addTo: addEventMedia,
+      openOn: openEventMedia,
+      addToFamily: addFamilyMedia,
+      familyStrip: familyMediaStrip,
+    }),
+    [canAddEventMedia, addEventMedia, openEventMedia, addFamilyMedia, familyMediaStrip],
+  );
 
   /** Remove the owner's media at `addr`. Mirrors `commitRemoveSource`:
    *  snapshots the shared OBJE first so undo can restore it if the delete
@@ -1972,6 +2041,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
     <PlaceLookupProvider value={placeLookup}>
     <AssocProvider value={assocApi}>
     <ResearchProvider value={research.api}>
+    <EventMediaProvider value={eventMediaApi}>
     <CardMergePreviewContext.Provider value={cardMergePreview}>
     <div className="section open edit-view" onKeyDown={editFieldKeys}>
       <div className="section-body" ref={editBodyRef}>
@@ -2512,8 +2582,9 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
         isOpen={mediaPickerOpen}
         onClose={() => setMediaPickerOpen(false)}
         onAdd={(picked) => {
-          for (const p of picked) addMediaTo(mediaAddTarget, p.path, p.existingXref);
-          if (picked.length === 1) openLastMedia(mediaAddTarget);
+          const { owner, at } = mediaAddTarget;
+          for (const p of picked) addMediaTo(owner, p.path, p.existingXref, undefined, at);
+          if (picked.length === 1) openLastMedia(owner, at);
         }}
         dataset={dataset}
         t={t}
@@ -2553,6 +2624,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
       )}
     </div>
     </CardMergePreviewContext.Provider>
+    </EventMediaProvider>
     </ResearchProvider>
     </AssocProvider>
     </PlaceLookupProvider>

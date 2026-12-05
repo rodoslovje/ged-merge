@@ -37,8 +37,14 @@ async function openEdit(page: import("@playwright/test").Page, version: "5.5.1" 
  * as adding an event or another name does — there is nothing to confirm — and
  * the row opens with the caret in the role and a note waiting.
  */
-async function addAssociate(panel: import("@playwright/test").Locator, name: string, note?: string) {
-  await panel.getByRole("button", { name: "+ Add associate" }).click();
+async function addAssociate(
+  panel: import("@playwright/test").Locator,
+  name: string,
+  note?: string,
+  /** How the picker is opened, where the record has no chip of its own for it. */
+  open: () => Promise<void> = () => panel.getByRole("button", { name: "+ Add associate" }).click(),
+) {
+  await open();
   const picker = panel.locator(".relative-picker-input");
   await expect(picker).toBeVisible();
   await picker.fill(name);
@@ -331,9 +337,14 @@ test("a 7.0 family record takes its own witnesses", async ({ page }) => {
 
   const family = page.locator(".edit-family").filter({ has: page.locator(".edit-assoc") }).first();
   const panel = family.locator(".edit-assoc");
-  await expect(panel.getByRole("button", { name: "+ Add associate" })).toBeVisible();
+  // A family's associate is added from the family's one "+ Add" menu, beside
+  // its note, source and media — the panel has no chip of its own.
+  await expect(panel.getByRole("button", { name: "+ Add associate" })).toHaveCount(0);
 
-  await addAssociate(panel, "Jozefa");
+  await addAssociate(panel, "Jozefa", undefined, async () => {
+    await family.locator(".edit-name-chip-add", { hasText: /^\+ Add$/ }).click();
+    await page.getByRole("option", { name: "Association", exact: true }).click();
+  });
 
   await expect(panel.locator(".edit-event-assoc")).toHaveCount(1);
   await expect(panel.locator(".edit-event-assoc")).toContainText("Jozefa");

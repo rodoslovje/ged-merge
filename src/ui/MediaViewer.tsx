@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useModalKeyboard } from "../keyboard/useModalKeyboard";
 import type { Dataset, GedDate, GedNode, Individual } from "../gedcom/types";
 import type { CropRegion } from "../gedcom/source";
-import { collectMediaRefs, type MediaAddress, type MediaRef } from "../gedcom/media";
+import { collectMediaRefs, mediaRefOnEvent, type MediaAddress, type MediaRef } from "../gedcom/media";
 import { mediaKindOf } from "./mediaPath";
 import { familySpouses, mediaUsedBy, type PersonRef } from "../tools/sources";
 import { lifespanLabel } from "../match/relatives";
@@ -169,7 +169,8 @@ interface MediaViewerCtx {
    *  autofocuses the edit form's first field once — used by the add flow so a
    *  just-added photo is ready to caption; left off for plain viewing (tray
    *  navigation / opening from Edit) so the user decides whether to edit. */
-  openPerson(raw: GedNode, records: GedNode[], start?: number | MediaAddress, refCtx?: MediaRefContext, focusEdit?: boolean): void;
+  /** `onEvent` shows only the photos of one of the record's events. */
+  openPerson(raw: GedNode, records: GedNode[], start?: number | MediaAddress, refCtx?: MediaRefContext, focusEdit?: boolean, onEvent?: Pick<MediaAddress, "eventTag" | "eventIndex">): void;
 }
 
 /** The preferences this file reads — subscribed field by field, so an
@@ -349,8 +350,9 @@ export function MediaViewerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const openPerson = useCallback(
-    async (raw: GedNode, records: GedNode[], start: number | MediaAddress = 0, refCtx?: MediaRefContext, focusEdit = false) => {
-      const refs = collectMediaRefs(raw, records);
+    async (raw: GedNode, records: GedNode[], start: number | MediaAddress = 0, refCtx?: MediaRefContext, focusEdit = false, onEvent?: Pick<MediaAddress, "eventTag" | "eventIndex">) => {
+      const all = collectMediaRefs(raw, records);
+      const refs = onEvent ? all.filter((r) => mediaRefOnEvent(r, onEvent)) : all;
       if (refs.length === 0) return;
       const resolved = await Promise.all(refs.map((r) => resolveFile(r.file)));
       const items: MediaItem[] = [];

@@ -184,6 +184,15 @@ export function collectMediaRefs(raw: GedNode, records: GedNode[]): MediaRef[] {
   return refs;
 }
 
+/** Whether `ref` hangs on the event at `at` — by its own address, or by one
+ *  of the further links folded into it (the same photo on the person and on
+ *  the event shows once, under the person's link). */
+export function mediaRefOnEvent(ref: MediaRef, at: Pick<MediaAddress, "eventTag" | "eventIndex">): boolean {
+  const here = (a: Pick<MediaAddress, "eventTag" | "eventIndex">) =>
+    a.eventTag === at.eventTag && (a.eventIndex ?? 0) === (at.eventIndex ?? 0);
+  return here(ref) || (ref.alsoAt ?? []).some(here);
+}
+
 /** Resolve a media address to its container node — the record itself or the
  *  addressed event — against the record's *current* children. */
 export function mediaContainerOf(raw: GedNode, addr: MediaAddress): GedNode | undefined {
