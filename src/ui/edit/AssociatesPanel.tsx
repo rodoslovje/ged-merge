@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Association, Dataset, GedNode, Individual } from "../../gedcom/types";
 import type { Translate } from "../../locales/i18n";
 import { eventDisplayLabel, indiEventNodes } from "../../gedcom/eventTags";
@@ -43,6 +43,7 @@ export function RecordAssociates({
   associations,
   canAdd,
   moveTargets,
+  addNonce,
   t,
 }: {
   /** The `INDI` or `FAM` record node the associations hang under. */
@@ -54,12 +55,22 @@ export function RecordAssociates({
   canAdd: boolean;
   /** Events one of these could be filed under instead. */
   moveTargets?: { node: GedNode; label: string }[];
+  /** When given, adding starts from a menu elsewhere (a family's "+ Add") and
+   *  no chip of its own is drawn: each increment opens the person picker. */
+  addNonce?: number;
   t: Translate;
 }) {
   const api = useAssoc();
   const [adding, setAdding] = useState(false);
+  const seenNonce = useRef(addNonce);
+  useEffect(() => {
+    if (addNonce === seenNonce.current) return;
+    seenNonce.current = addNonce;
+    setAdding(true);
+  }, [addNonce]);
   const offerAdd = !!api && canAdd;
-  if (!associations.length && !offerAdd) return null;
+  const ownChip = offerAdd && addNonce === undefined;
+  if (!associations.length && !adding && !ownChip) return null;
 
   return (
     <div className="edit-record-label-row">
@@ -88,7 +99,7 @@ export function RecordAssociates({
           removeTitle={t("assoc.removeFromRecord")}
         />
       )}
-      {offerAdd && !adding && (
+      {ownChip && !adding && (
         <button
           type="button"
           className="edit-name-chip edit-name-chip-add"

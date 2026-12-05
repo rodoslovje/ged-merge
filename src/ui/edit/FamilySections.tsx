@@ -1,6 +1,6 @@
 import { useFormatOverrides, useTargetFormat } from "../TargetFormatContext";
 import { writeVersionOf } from "../../normalize/formatOverrides";
-import { Fragment, memo, type CSSProperties } from "react";
+import { Fragment, memo, useState, type CSSProperties } from "react";
 import { altLabel, altShiftLabel, keyHint } from "../../keyboard/shortcuts";
 import { familySiblings } from "../../gedcom/familyNav";
 import { sexClass } from "../sex";
@@ -599,18 +599,22 @@ interface FamilySectionProps extends SharedSectionProps {
  * such a file already carries is still shown and still editable — a file's own
  * words are never hidden, whatever dialect it claims.
  */
-function FamilyAssociates({ fam, t }: { fam: Family; t: Translate }) {
+function FamilyAssociates({ fam, addNonce, t }: { fam: Family; addNonce: number; t: Translate }) {
   const api = useAssoc();
   const associations = fam.associations ?? [];
   const canAdd = !!api && canWriteFamilyAssociation(api.version);
   if (!associations.length && !canAdd) return null;
+  // Adding starts from the family's "+ Add" menu, so with nobody named yet
+  // there is nothing to show here. The section's own rule and spacing wait
+  // for content: the picker, or the associates already named.
   return (
-    <div className="edit-record-section edit-assoc">
+    <div className="edit-record-section edit-assoc edit-assoc--menu-added">
       <RecordAssociates
         record={fam.raw}
         ownerId={fam.id}
         associations={associations}
         canAdd={canAdd}
+        addNonce={addNonce}
         moveTargets={assocMoveTargets(famEventNodes(fam.raw), t)}
         t={t}
       />
@@ -677,6 +681,9 @@ export const FamilySection = memo(function FamilySection({
   const { eventOffer } = useTargetFormat();
   const formatName = useNameOf();
   const familyMedia = useEventMedia();
+  const assocApi = useAssoc();
+  const canAddFamAssoc = !!assocApi && canWriteFamilyAssociation(assocApi.version);
+  const [famAssocNonce, setFamAssocNonce] = useState(0);
   const familyStrip = fam && familyMedia ? familyMedia.familyStrip(fam) : undefined;
   const personName = (id: string | undefined): string => {
     if (!id) return "";
@@ -792,11 +799,13 @@ export const FamilySection = memo(function FamilySection({
                   { value: "note", label: t("event.colNote") },
                   { value: "source", label: t("event.colLink") },
                   ...(familyMedia ? [{ value: "media", label: t("event.colMedia") }] : []),
+                  ...(canAddFamAssoc ? [{ value: "assoc", label: t("assoc.add") }] : []),
                 ],
               }]}
               onSelect={(what) => {
                 if (what === "note") onAddFamNote(fam.id);
                 else if (what === "source") onOpenSourceDialog({ kind: "family", fam });
+                else if (what === "assoc") setFamAssocNonce((n) => n + 1);
                 else familyMedia?.addToFamily(fam);
               }}
               trigger={<>+ {t("edit.addDetail")}</>}
@@ -923,7 +932,7 @@ export const FamilySection = memo(function FamilySection({
           }}
         />
       )}
-      {fam && <FamilyAssociates fam={fam} t={t} />}
+      {fam && <FamilyAssociates fam={fam} addNonce={famAssocNonce} t={t} />}
       {fam && ((fam.links ?? []).length > 0 || (fam.sources ?? []).length > 0 || (famLinksMerge.links?.length ?? 0) > 0 || (famLinksMerge.sources?.length ?? 0) > 0) && (
         <div className="edit-record-section">
           <LinksEditor
