@@ -6,7 +6,7 @@ import { parseGedcom } from "../../gedcom/parser";
 import { buildDataset } from "../../gedcom/builder";
 import { serializeGedcom } from "../../gedcom/serialize";
 import { attachInlineMedia } from "../../gedcom/edit";
-import { collectMediaRefs } from "../../gedcom/media";
+import { collectMediaRefs, mediaRefOnEvent } from "../../gedcom/media";
 import { validateConformance } from "../../tools/conformance/conformance";
 
 const records = (): GedNode[] => [
@@ -101,5 +101,31 @@ describe("a photo added to an event", () => {
     attachInlineMedia(buri, "obituary.jpg");
     expect(serializeGedcom(ds.records)).toContain("2 PLAC Kranj\n2 OBJE\n3 FILE obituary.jpg\n4 FORM jpg\n2 NOTE");
     expect(validateConformance(ds)).toEqual(before);
+  });
+});
+
+describe("the photos an event row counts and opens", () => {
+  const WITH_MEDIA = [
+    "0 @I1@ INDI", "1 NAME Ana /Novak/",
+    "1 OBJE @O1@",
+    "1 BURI", "2 DATE 1950", "2 OBJE @O1@", "2 OBJE @O2@", "2 OBJE @O3@",
+    "1 BURI", "2 DATE 1951",
+    "0 @O1@ OBJE", "1 FILE obituary.jpg", "2 FORM image/jpeg",
+    "0 @O2@ OBJE", "1 FILE stone.jpg", "2 FORM image/jpeg",
+    "0 @O3@ OBJE", "1 FILE https://example.org/register/12", "2 FORM text/html",
+  ];
+
+  it("counts an event's local files, not its links to web pages", () => {
+    const person = file("7.0", ...WITH_MEDIA).individuals.get("@I1@")!;
+    const burials = person.events.filter((e) => e.tag === "BURI");
+    expect(burials.map((e) => e.mediaFiles)).toEqual([2, undefined]);
+  });
+
+  it("finds the event's photos, the one shown under the person's own link too", () => {
+    const ds = file("7.0", ...WITH_MEDIA);
+    const refs = collectMediaRefs(ds.individuals.get("@I1@")!.raw, ds.records);
+    const on = (eventIndex: number) => refs.filter((r) => mediaRefOnEvent(r, { eventTag: "BURI", eventIndex })).map((r) => r.file);
+    expect(on(0)).toEqual(["obituary.jpg", "stone.jpg"]);
+    expect(on(1)).toEqual([]);
   });
 });

@@ -48,6 +48,9 @@ import { assocMoveTargets, RecordAssociates } from "./AssociatesPanel";
 import { useAssoc } from "./AssocContext";
 import { harvestedLinksOf, LinksEditor } from "./LinksEditor";
 import { nodeId } from "./nodeId";
+import { DropdownMenu } from "../DropdownMenu";
+import { PersonMedia } from "../PersonMedia";
+import { useEventMedia } from "./EventMediaContext";
 import { FAMILY_EVENT_TAGS, familyEventHasMergeData, offersEventTag } from "./editConstants";
 import type { FamilyCommit, OpenEditSource, OpenMediaLink, SourceDialogTarget } from "./types";
 import type { RecordMergePreview } from "../../merge/recordPreview";
@@ -673,6 +676,8 @@ export const FamilySection = memo(function FamilySection({
   const formatOverrides = useFormatOverrides();
   const { eventOffer } = useTargetFormat();
   const formatName = useNameOf();
+  const familyMedia = useEventMedia();
+  const familyStrip = fam && familyMedia ? familyMedia.familyStrip(fam) : undefined;
   const personName = (id: string | undefined): string => {
     if (!id) return "";
     const indi = dataset.individuals.get(id);
@@ -776,25 +781,26 @@ export const FamilySection = memo(function FamilySection({
               onDeny={(tag) => commitFamily(fam, (f) => addNegativeAssertion(f.raw, tag, dataset.version))}
             />
           )}
+          {/* One "+ Add" for what the family itself takes — a note, a source,
+              a photo — named as an event's own menu names them. */}
           {fam && (
-            <button
-              type="button"
+            <DropdownMenu
               className="edit-name-chip edit-name-chip-add"
-              title={t("edit.addNoteTooltip")}
-              onClick={() => onAddFamNote(fam.id)}
-            >
-              + {t("edit.addNote")}
-            </button>
-          )}
-          {fam && !(fam.links ?? []).length && !(fam.sources ?? []).length && (
-            <button
-              type="button"
-              className="edit-name-chip edit-name-chip-add"
-              title={t("edit.addLink")}
-              onClick={() => onOpenSourceDialog({ kind: "family", fam })}
-            >
-              + {t("edit.addLink")}
-            </button>
+              title={t("edit.addToFamilyTooltip")}
+              groups={[{
+                items: [
+                  { value: "note", label: t("event.colNote") },
+                  { value: "source", label: t("event.colLink") },
+                  ...(familyMedia ? [{ value: "media", label: t("event.colMedia") }] : []),
+                ],
+              }]}
+              onSelect={(what) => {
+                if (what === "note") onAddFamNote(fam.id);
+                else if (what === "source") onOpenSourceDialog({ kind: "family", fam });
+                else familyMedia?.addToFamily(fam);
+              }}
+              trigger={<>+ {t("edit.addDetail")}</>}
+            />
           )}
           {/* The privacy lock ends the row, after the chips that add. */}
           {fam && (
@@ -902,6 +908,21 @@ export const FamilySection = memo(function FamilySection({
           )}
         </div>
       </div>
+      {/* The family's own photos, and those of its events. A family rebuilt
+          by an edit is a new object, which is what re-reads them. */}
+      {fam && familyStrip && (
+        <PersonMedia
+          key={`fphotos-${fam.id}-${nodeId(fam)}-${undoVersion}`}
+          raw={fam.raw}
+          records={dataset.records}
+          refCtx={familyStrip.refCtx}
+          editable={{
+            onAdd: () => familyMedia?.addToFamily(fam),
+            onDelete: familyStrip.onDelete,
+            onReorder: familyStrip.onReorder,
+          }}
+        />
+      )}
       {fam && <FamilyAssociates fam={fam} t={t} />}
       {fam && ((fam.links ?? []).length > 0 || (fam.sources ?? []).length > 0 || (famLinksMerge.links?.length ?? 0) > 0 || (famLinksMerge.sources?.length ?? 0) > 0) && (
         <div className="edit-record-section">

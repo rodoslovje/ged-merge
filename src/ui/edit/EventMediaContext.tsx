@@ -1,5 +1,7 @@
 import { createContext, useContext } from "react";
-import type { GedNode } from "../../gedcom/types";
+import type { Family, GedNode } from "../../gedcom/types";
+import type { MediaAddress, MediaRef } from "../../gedcom/media";
+import type { MediaRefContext } from "../MediaViewer";
 
 // A photo of an event — the wedding, the obituary beside a burial — is added
 // from the event's own row. Picking the file and writing the link belong to
@@ -11,6 +13,17 @@ export interface EventMediaApi {
   canAddTo: (node: GedNode) => boolean;
   /** Open the media picker to add photos to `node`. */
   addTo: (node: GedNode) => void;
+  /** Show the photos of `node` (an event) in the viewer. */
+  openOn: (node: GedNode) => void;
+  /** Open the media picker to add photos to a family itself. */
+  addToFamily: (fam: Family) => void;
+  /** What a family's own strip of photos needs: the viewer's edit context,
+   *  and removing and reordering them. */
+  familyStrip: (fam: Family) => {
+    refCtx: MediaRefContext;
+    onDelete: (addr: MediaAddress & Pick<MediaRef, "alsoAt">) => void;
+    onReorder: (from: number, to: number) => void;
+  };
 }
 
 const EventMediaContext = createContext<EventMediaApi | null>(null);

@@ -1055,6 +1055,31 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
     const target = eventMediaTarget(node);
     if (target) handleAddMedia(target.owner, target.at);
   });
+  /** Show an event's photos alone. With no media folder there is nothing to
+   *  show them from, so that is asked for first. */
+  const openEventMedia = useStableHandler((node: GedNode) => {
+    const target = eventMediaTarget(node);
+    if (!target) return;
+    if (!folderName) {
+      setPendingConfirm({
+        message: t("media.selectFolderPrompt"),
+        confirmLabel: t("media.chooseFolder"),
+        danger: false,
+        action: () => { void openFolder(); },
+      });
+      return;
+    }
+    openPerson(target.raw, dataset.records, 0, mediaCtxFor(target.owner), false, target.at);
+  });
+  const addFamilyMedia = useStableHandler((fam: Family) => handleAddMedia({ kind: "family", fam }));
+  const familyMediaStrip = useStableHandler((fam: Family) => {
+    const owner: MediaOwner = { kind: "family", fam };
+    return {
+      refCtx: mediaCtxFor(owner),
+      onDelete: (addr: MediaAddress & Pick<MediaRef, "alsoAt">) => handleDeleteMedia(owner, addr),
+      onReorder: (from: number, to: number) => commitFamily(fam, (f) => reorderMedia(f.raw, from, to)),
+    };
+  });
   const canAddEventMedia = useStableHandler((node: GedNode) => {
     const target = eventMediaTarget(node);
     return !!target && allowsChild(writeVersion, [target.raw.tag, node.tag], "OBJE");
@@ -1062,8 +1087,14 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
   // One object for good: a fresh one on every render would re-render every
   // event row that reads it.
   const eventMediaApi = useMemo<EventMediaApi>(
-    () => ({ canAddTo: canAddEventMedia, addTo: addEventMedia }),
-    [canAddEventMedia, addEventMedia],
+    () => ({
+      canAddTo: canAddEventMedia,
+      addTo: addEventMedia,
+      openOn: openEventMedia,
+      addToFamily: addFamilyMedia,
+      familyStrip: familyMediaStrip,
+    }),
+    [canAddEventMedia, addEventMedia, openEventMedia, addFamilyMedia, familyMediaStrip],
   );
 
   /** Remove the owner's media at `addr`. Mirrors `commitRemoveSource`:

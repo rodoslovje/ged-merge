@@ -489,6 +489,7 @@ export function EventFieldsRow({
   // rebuild), so they render as read-only chips below.
   const [links, setLinks] = useState<string[]>(ev?.editableLinks ?? []);
   const mediaLinks = ev?.mediaLinks ?? [];
+  const mediaFiles = ev?.mediaFiles ?? 0;
   const harvestedLinks = harvestedLinksOf(ev?.links, [...(ev?.editableLinks ?? []), ...mediaLinks]);
   // The page images the merge will link here, minus any the event already has
   // (`linkPageMedia` never adds a page twice, and neither should the preview).
@@ -607,7 +608,7 @@ export function EventFieldsRow({
   const sortDateShown = Boolean(sortDateField.value.trim());
   const noteShown = Boolean(noteField.value.trim()) || noteField.isMerge;
   const sourcesShown =
-    Boolean(ev?.sources?.length) || Boolean(sourcesMergeVal?.length) || Boolean(previewPageImages.length) || links.length > 0 || mediaLinks.length > 0 || harvestedLinks.length > 0;
+    Boolean(ev?.sources?.length) || Boolean(sourcesMergeVal?.length) || Boolean(previewPageImages.length) || links.length > 0 || mediaLinks.length > 0 || mediaFiles > 0 || harvestedLinks.length > 0;
   // A field renders when it has content OR the user added it from the "+ Detail"
   // menu. Empty, un-added fields stay hidden — no more revealing every empty
   // field on hover, which read as a crowded row of blank labelled inputs.
@@ -646,7 +647,7 @@ export function EventFieldsRow({
     // witnesses as the register does, so "already shown" is no reason to stop.
     ...(canAssoc ? [{ key: "assoc", label: t("assoc.add") }] : []),
     // A photo of the event itself — the wedding, the obituary beside a burial.
-    ...(eventMedia && eventNode && eventMedia.canAddTo(eventNode) ? [{ key: "media", label: t("media.add") }] : []),
+    ...(eventMedia && eventNode && eventMedia.canAddTo(eventNode) ? [{ key: "media", label: t("event.colMedia") }] : []),
     // And a research note: a question about this event, kept apart from it.
     ...(researchApi && eventNode ? [{ key: "research", label: t("research.add") }] : []),
     // Rarely used, so last: the age a record states (each spouse's on a family
@@ -1344,6 +1345,18 @@ export function EventFieldsRow({
               </a>
             </span>
           ))}
+          {/* The event's own photos and scans: one mark for them all, which
+              opens just these in the viewer. */}
+          {mediaFiles > 0 && eventNode && eventMedia && (
+            <button
+              type="button"
+              className="link-icon edit-link-icon edit-event-media"
+              {...tipProps(t("event.mediaOpen"))}
+              onClick={() => eventMedia.openOn(eventNode)}
+            >
+              🖼{mediaFiles > 1 ? <span className="edit-event-media-count">{mediaFiles}</span> : null}
+            </button>
+          )}
           {/* Always the generic 🔗, never the site glyph — beside a ⛪ source
               citation a second ⛪ read as another citation, when this is only
               a media link. */}

@@ -5374,6 +5374,8 @@ a.source-ref.source-ref--fallback { opacity: 0.6; }
 .icon-tip-actions .btn-secondary { text-decoration: none; padding: 8px 14px; }
 /* Edit mode: a legacy link row collapsed to its icon (click to edit). */
 .edit-link-icon { cursor: pointer; }
+/* How many photos an event carries, beside the mark that opens them. */
+.edit-event-media-count { margin-left: 2px; font-size: 0.75em; color: var(--muted); }
 /* A relative's name rendered as a jump-to-person link. */
 .person-link {
   appearance: none;
