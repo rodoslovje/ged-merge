@@ -2920,7 +2920,7 @@ export const hr = {
   "map.clusterTooltip": "Događaja: {{count}} — kliknite za približavanje",
   "map.panelTitle": "Događaja ovdje: {{count}}",
   "map.panelMore": "…i još {{count}} — približite kartu da se skupina razdvoji",
-  "map.periodCountry.tooltip": "Država i pokrajina kojima je mjesto pripadalo u vrijeme događaja, prema podacima OpenHistoricalMapa",
+  "map.periodCountry.tooltip": "Pokrajina i država kojima je mjesto pripadalo u vrijeme događaja, prema podacima OpenHistoricalMapa",
   "map.tilesNotice": "Prikazati pozadinu karte? Pločice se učitavaju od pružatelja odabranog u postavkama, čime mu se otkriva područje koje gledate. Bez njih se karta crta na ugrađenom obrisu svijeta, koji radi i bez internetske veze.",
   "map.tilesEnable": "Učitaj pločice",
   "map.empty": "U ovoj datoteci nema mjesta s koordinatama.",

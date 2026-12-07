@@ -2811,7 +2811,7 @@ export const en = {
   "map.clusterTooltip": "{{count}} events — click to zoom in",
   "map.panelTitle": "{{count}} events here",
   "map.panelMore": "…and {{count}} more — zoom in to split this group",
-  "map.periodCountry.tooltip": "The country and land this place belonged to at the time of the event, from OpenHistoricalMap",
+  "map.periodCountry.tooltip": "The land and country this place belonged to at the time of the event, from OpenHistoricalMap",
   "map.tilesNotice": "Show a map background? Tiles load from the provider chosen in Settings, which reveals the viewed region to it. Without them the map draws on a built-in offline outline.",
   "map.tilesEnable": "Load map tiles",
   "map.empty": "No places with coordinates in this file.",

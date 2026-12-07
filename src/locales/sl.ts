@@ -3107,7 +3107,7 @@ export const sl = {
   "map.clusterTooltip": "Dogodkov: {{count}} — klik za približanje",
   "map.panelTitle": "Dogodkov tukaj: {{count}}",
   "map.panelMore": "…in še {{count}} — približajte za razdelitev skupine",
-  "map.periodCountry.tooltip": "Država in dežela, ki jima je kraj pripadal v času dogodka, po podatkih OpenHistoricalMap",
+  "map.periodCountry.tooltip": "Dežela in država, ki jima je kraj pripadal v času dogodka, po podatkih OpenHistoricalMap",
   "map.tilesNotice": "Naj se prikaže kartografsko ozadje? Ploščice se nalagajo pri ponudniku, izbranem v nastavitvah, kar mu razkrije območje, ki si ga ogledujete. Brez njih se zemljevid riše na vgrajenem obrisu sveta, ki deluje brez povezave.",
   "map.tilesEnable": "Naloži ploščice",
   "map.empty": "V tej datoteki ni krajev s koordinatami.",

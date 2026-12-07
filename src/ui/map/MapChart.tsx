@@ -818,14 +818,16 @@ export default function MapChart({ mainDs, rootId, startId, backLabel, onBack, o
     return [...panel.points].sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999)).slice(0, PANEL_MAX_ROWS);
   }, [panel]);
   const periodOf = usePeriodTerritories(panelRows, appSettings.allowMapTiles);
-  /** "Austria-Hungary · Duchy of Carniola" for one row, or "" when unknown. */
+  /** "Duchy of Carniola, Austria-Hungary" for one row, or "" when unknown —
+   *  smallest first and comma-separated, the way a place value is written, so
+   *  it reads as the ending the place would have had at the time. */
   const periodLabel = (p: MapPoint): string => {
     const period = periodOf(p);
     if (!period) return "";
-    return [period.country, period.region]
+    return [period.region, period.country]
       .map((territory) => (territory ? territoryName(territory, i18n.language) : ""))
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
   };
 
   const root = mainDs.individuals.get(rootId);

@@ -132,7 +132,7 @@ test("an event in the marker's list names the country of its own time, asked for
   await openPanel();
   const periods = page.locator(".map-panel-period");
   await expect(periods).toHaveCount(2);
-  await expect(periods.nth(0)).toHaveText("Austria-Hungary · Duchy of Carniola");
+  await expect(periods.nth(0)).toHaveText("Duchy of Carniola, Austria-Hungary");
   await expect(periods.nth(1)).toHaveText("Slovenia");
   // Two events at one coordinate are one question, and one tile.
   expect(tileRequests).toBe(1);
