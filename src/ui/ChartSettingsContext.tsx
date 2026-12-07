@@ -157,6 +157,9 @@ export interface ChartSettings {
    *  at the time. Off by default — a report is handed to other people, and the
    *  names are only as good as OpenHistoricalMap's coverage. */
   reportPeriodCountry: boolean;
+  /** Report: write a place by its first part alone, without the jurisdictions
+   *  (and today's country) after it. */
+  reportShortPlace: boolean;
   /** Report: show person notes under the name and event notes under the fact. */
   showNotes: boolean;
   /** Report: show source citations under the person and their fact lines. */
@@ -212,6 +215,7 @@ const DEFAULTS: ChartSettings = {
   showOccupation: false,
   showEducation: false,
   reportPeriodCountry: false,
+  reportShortPlace: false,
   showNotes: false,
   showSources: false,
   reportNarrative: false,
@@ -323,6 +327,7 @@ function load(defaults: { showAge: boolean; showMarriedName: boolean }): ChartSe
       showOccupation: bool(parsed.showOccupation, DEFAULTS.showOccupation),
       showEducation: bool(parsed.showEducation, DEFAULTS.showEducation),
       reportPeriodCountry: bool(parsed.reportPeriodCountry, DEFAULTS.reportPeriodCountry),
+      reportShortPlace: bool(parsed.reportShortPlace, DEFAULTS.reportShortPlace),
       showNotes: bool(parsed.showNotes, DEFAULTS.showNotes),
       showSources: bool(parsed.showSources, DEFAULTS.showSources),
       kinLayout:

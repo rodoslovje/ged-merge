@@ -3170,6 +3170,8 @@ export const sl = {
   "tree.settings.report.occupation": "Poklic",
   "tree.settings.report.education": "Izobrazba",
   "tree.settings.report.residence": "Prebivališče",
+  "tree.settings.report.shortPlace": "Kratek kraj",
+  "tree.settings.report.shortPlace.tooltip": "Od kraja se izpiše samo prvi del — Ljubljana namesto Ljubljana, Ljubljana, Slovenija. Kadar je vklopljena tudi takratna država, ostane kraj brez podatka o njej izpisan v celoti.",
   "tree.settings.report.periodCountry": "Takratna država",
   "tree.settings.report.periodCountry.tooltip": "Za krajem se izpišeta dežela in država, ki jima je kraj pripadal v času dogodka. Potrebno je dovoljenje za nalaganje ploščic v Nastavitvah → Zemljevid.",
   "tree.settings.report.notes": "Opombe",

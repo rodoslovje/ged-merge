@@ -320,6 +320,14 @@ export function ChartSettings({
                   {t("tree.settings.report.periodCountry")}
                 </button>
                 <button
+                  className={settings.reportShortPlace ? "active" : ""}
+                  aria-pressed={settings.reportShortPlace}
+                  title={t("tree.settings.report.shortPlace.tooltip")}
+                  onClick={() => set({ reportShortPlace: !settings.reportShortPlace })}
+                >
+                  {t("tree.settings.report.shortPlace")}
+                </button>
+                <button
                   className={settings.showNotes ? "active" : ""}
                   aria-pressed={settings.showNotes}
                   onClick={() => set({ showNotes: !settings.showNotes })}

@@ -486,6 +486,29 @@ describe("notes and sources in the narrative", () => {
     expect(factText(tSl, plain.facts.find((f) => f.tag === "BIRT")!)).toBe("* 5 MAY 1848, Kranj");
   });
 
+  it("writes a place by its first part alone when asked to, but whole where the country of the time is unknown", () => {
+    const placed = SOURCED.replace("1 BIRT\n", "1 BIRT\n2 PLAC Kranj, Kranj, Slovenija\n2 ADDR Glavni trg 4\n");
+    const birth = (opts: Parameters<typeof buildDescendants>[4]) => {
+      const d = buildDescendants(dataset(placed), "@I1@", nameOf, NOW, opts)!;
+      const r = rootEntry(d);
+      return {
+        line: factText(tSl, r.facts.find((f) => f.tag === "BIRT")!),
+        prose: narrativeEntry(tSl, narrativeLangFor("sl"), r, planEntry(r, childGroups(d).get(r.num))).paragraph,
+      };
+    };
+    // On its own: the first part, with the address kept.
+    const short = birth({ shortPlace: true });
+    expect(short.line).toBe("* 5 MAY 1848, Glavni trg 4, Kranj");
+    expect(short.prose).toContain("na naslovu Glavni trg 4, Kranj");
+    expect(short.prose).not.toContain("Slovenija");
+    // With the country of the time: the short place carries it …
+    const known = birth({ shortPlace: true, periodOf: () => "Vojvodina Kranjska, Avstrijsko cesarstvo" });
+    expect(known.line).toBe("* 5 MAY 1848, Glavni trg 4, Kranj (Vojvodina Kranjska, Avstrijsko cesarstvo)");
+    // … and a place it has no answer for stays whole.
+    const unknown = birth({ shortPlace: true, periodOf: () => undefined });
+    expect(unknown.line).toBe("* 5 MAY 1848, Glavni trg 4, Kranj, Kranj, Slovenija");
+  });
+
   it("gives a repeat citation its first number", () => {
     const twice = SOURCED.replace("2 SOUR @S2@\n3 PAGE 114\n", "2 SOUR @S1@\n3 PAGE 23\n");
     const d = buildDescendants(dataset(twice), "@I1@", nameOf, NOW, { sources: true })!;

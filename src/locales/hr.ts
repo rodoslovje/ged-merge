@@ -2981,6 +2981,8 @@ export const hr = {
   "tree.settings.report.occupation": "Zanimanje",
   "tree.settings.report.education": "Obrazovanje",
   "tree.settings.report.residence": "Prebivalište",
+  "tree.settings.report.shortPlace": "Kratko mjesto",
+  "tree.settings.report.shortPlace.tooltip": "Od mjesta se ispisuje samo prvi dio — Ljubljana umjesto Ljubljana, Ljubljana, Slovenija. Kad je uključena i tadašnja država, mjesto za koje nema podatka o njoj ostaje ispisano u cijelosti.",
   "tree.settings.report.periodCountry": "Tadašnja država",
   "tree.settings.report.periodCountry.tooltip": "Iza mjesta ispisuju se pokrajina i država kojima je mjesto pripadalo u vrijeme događaja. Potrebno je dopustiti učitavanje pločica u Postavkama → Karta.",
   "tree.settings.report.notes": "Bilješke",

@@ -66,7 +66,7 @@ import { useChartShortcuts } from "../keyboard/useChartShortcuts";
 // accent, everyone else fades toward the panel.
 /** The preferences this file reads — subscribed field by field, so an
  *  unrelated one changing leaves it alone (see useSettingsSlice). */
-const SETTINGS_KEYS = ["showKinship"] as const;
+const SETTINGS_KEYS = ["showKinship", "allowMapTiles"] as const;
 
 const COLOR_PERSON = "var(--accent)";
 const COLOR_FAMILY = "color-mix(in srgb, var(--node-main) 45%, var(--panel))";
@@ -133,11 +133,14 @@ export function ReportView({ mainDs, rootId: currentRootId, startId, backLabel, 
       notes: settings.showNotes,
       sources: settings.showSources,
       age: settings.showAge,
-      ...(settings.reportPeriodCountry
+      // Only where it can answer: without map tiles the lookup is inert, and
+      // the short place must then behave as it does with no period at all.
+      ...(settings.reportPeriodCountry && appSettings.allowMapTiles
         ? { periodOf: (e: GedEvent) => periodCountry(e.place?.coord, e.date) || undefined }
         : null),
+      shortPlace: settings.reportShortPlace,
     }),
-    [settings.showOccupation, settings.showEducation, settings.showResidence, settings.showNotes, settings.showSources, settings.showAge, settings.reportPeriodCountry, periodCountry],
+    [settings.showOccupation, settings.showEducation, settings.showResidence, settings.showNotes, settings.showSources, settings.showAge, settings.reportPeriodCountry, settings.reportShortPlace, appSettings.allowMapTiles, periodCountry],
   );
   const ancestors = useMemo(
     () => buildAhnentafel(mainDs, currentRootId, nameOf, undefined, factOpts),

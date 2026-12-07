@@ -142,6 +142,10 @@ export interface ReportFactOptions {
    *  {@link FactLine.period}. Injected, like `nameOf`: the report stays pure
    *  and the caller owns where the answer comes from. */
   periodOf?: (e: GedEvent) => string | undefined;
+  /** Write a place by its first part alone ("Ljubljana", not "Ljubljana,
+   *  Ljubljana, Slovenia"); the address is kept. See `factWhere` for the one
+   *  case that keeps the whole place. */
+  shortPlace?: boolean;
 }
 
 /** One numbered person in a report. */
@@ -586,12 +590,20 @@ export function factPlace(e: GedEvent): string | undefined {
 function factWhere(
   e: GedEvent,
   opts: ReportFactOptions,
-): Pick<FactLine, "addr" | "placeParts" | "agency" | "cause" | "sortDate" | "period"> {
+): Pick<FactLine, "addr" | "placeParts" | "agency" | "cause" | "sortDate" | "period" | "place"> {
   const addr = e.address?.raw;
+  const period = (e.place && opts.periodOf?.(e)) || undefined;
+  // The short place: its first part alone — "Ljubljana (Duchy of Carniola,
+  // Austria-Hungary)" rather than today's country beside the one of the time.
+  // Where the report names the country of the time but has none for this
+  // event, the place stays whole: a bare village name, with nothing after it,
+  // could be any of several.
+  const first = opts.shortPlace && (period || !opts.periodOf) ? e.place?.parts.find((p) => p.trim()) : undefined;
   return {
-    period: (e.place && opts.periodOf?.(e)) || undefined,
+    period,
+    ...(first ? { place: [addr !== e.place?.raw ? addr : undefined, first].filter(Boolean).join(", ") } : null),
     addr: addr && addr !== e.place?.raw ? addr : undefined,
-    placeParts: e.place?.parts,
+    placeParts: first ? [first] : e.place?.parts,
     agency: e.agency,
     cause: e.cause,
     sortDate: e.sortDate,

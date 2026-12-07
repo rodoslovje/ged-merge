@@ -2872,6 +2872,8 @@ export const en = {
   "tree.settings.report.occupation": "Occupation",
   "tree.settings.report.education": "Education",
   "tree.settings.report.residence": "Residence",
+  "tree.settings.report.shortPlace": "Short place",
+  "tree.settings.report.shortPlace.tooltip": "Write a place by its first part alone — Ljubljana, not Ljubljana, Ljubljana, Slovenia. With Country of the time on, a place it has no answer for stays whole.",
   "tree.settings.report.periodCountry": "Country of the time",
   "tree.settings.report.periodCountry.tooltip": "After a place, name the land and country it belonged to at the time of the event. Needs map tiles allowed in Settings → Map.",
   "tree.settings.report.notes": "Notes",
