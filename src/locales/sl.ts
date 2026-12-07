@@ -2096,6 +2096,7 @@ export const sl = {
   "tools.publish.omitted": "Na strani nikoli ni kontaktnih podatkov ali ID-jev zapisov.",
   "tools.publish.download": "Prenesi spletno stran (.html)",
   "tools.publish.include.photos": "Fotografije",
+  "tools.publish.include.periodCountry": "Takratna država",
   "tools.publish.photosHint": "Fotografije se preberejo iz vaše mape z mediji ({{folder}}), spletna stran pa se nato prenese kot ZIP: njene datoteke (index.html in kar naloži) in fotografije. Fotografija, na kateri je skrita oseba, se ne objavi, tudi če je skupinska.",
   "tools.publish.photosNoFolder": "Za fotografije izberite mapo z mediji.",
   "tools.publish.photosCount": "Fotografije: {{count}} · izpuščene zaradi skrite osebe na njih: {{withheld}}",

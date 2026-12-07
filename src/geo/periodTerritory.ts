@@ -1,7 +1,8 @@
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import type { GeoCoord } from "../gedcom/types";
-import { pickName, type TileCoords } from "./ohmBorders";
+import type { TileCoords } from "./ohmBorders";
+import { pickName } from "./territoryName";
 
 // Which country an event's place stood in *when the event happened*.
 //

@@ -40,6 +40,34 @@ describe("packTree", () => {
     expect(unpackTree(JSON.parse(JSON.stringify(packed)))).toEqual(tree);
   });
 
+  it("writes each territory of the time once", () => {
+    const carniola = { name: "Krain", name_sl: "Vojvodina Kranjska" };
+    const monarchy = { name: "Österreich-Ungarn", name_sl: "Avstro-Ogrska" };
+    const slovenia = { name: "Slovenija" };
+    const timed: PublishedTree = {
+      ...tree,
+      people: [
+        {
+          id: "a",
+          events: [
+            { tag: "BIRT", date: "1900", place: "Kranj", period: [carniola, monarchy] },
+            { tag: "RESI", date: "1910", place: "Kranj", period: [carniola, monarchy] },
+            { tag: "DEAT", date: "1995", place: "Kranj", period: [slovenia] },
+          ],
+        },
+      ],
+      families: [],
+    };
+    const packed = packTree(timed);
+    expect(packed.territories).toEqual([carniola, monarchy, slovenia]);
+    expect(packed.people[0].events).toEqual([
+      { tag: "BIRT", date: "1900", pl: 0, pt: [0, 1] },
+      { tag: "RESI", date: "1910", pl: 0, pt: [0, 1] },
+      { tag: "DEAT", date: "1995", pl: 0, pt: [2] },
+    ]);
+    expect(unpackTree(JSON.parse(JSON.stringify(packed)))).toEqual(timed);
+  });
+
   it("keeps the id of a family member who is not among the people", () => {
     const odd = { ...tree, families: [{ id: "g", husband: "a", children: ["zz"] }] };
     const packed = packTree(odd);

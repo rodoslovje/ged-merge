@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Dataset } from "../../gedcom/types";
 import { nextTask, runSliced } from "../../state/localLoad";
+import { periodLookup } from "../../geo/territoryLookup";
 import {
   buildPublishedTreeSteps,
   defaultPublishOptions,
@@ -10,6 +11,7 @@ import {
   SITE_INCLUDES,
   START_PAGES,
   type LivingMode,
+  type PeriodOf,
   type PublishOptions,
   type PublishSummary,
   type ScopeKind,
@@ -41,7 +43,7 @@ import { ToolSummary } from "./ToolSummary";
 /** The app's display settings a site carries (see {@link SiteDisplay}). */
 const PERSIST_KEYS = ["persistWorkspace"] as const;
 /** The author's map, which the site's map starts from. */
-const MAP_KEYS = ["mapBasemap", "mapTileUrl", "mapOverlays"] as const;
+const MAP_KEYS = ["mapBasemap", "mapTileUrl", "mapOverlays", "allowMapTiles"] as const;
 const DISPLAY_KEYS = ["order", "uppercaseSurname", "marriedSurname", "dateDisplay", "showAge", "showKinship", "emphasizeDirect"] as const;
 
 /** The on/off display settings, with their labels in Settings. */
@@ -173,9 +175,22 @@ export function PublishPanel({ dataset, fileName, startId, editVersion, active }
       if (!alive()) return;
       setPhase({ step: "data", done: 0, total: 1 });
       const site = { ...options, map: { ...options.map, overlays: siteOverlays }, lang: i18n.language };
+      // The territories of the time are read before the walk (from this
+      // browser's store, else OpenHistoricalMap) and written into the page, so
+      // the site itself asks nobody. Only with map tiles allowed, as elsewhere.
+      let periodOf: PeriodOf | undefined;
+      if (options.include.periodCountry && appMap.allowMapTiles) {
+        const events = function* () {
+          for (const indi of dataset.individuals.values()) yield* indi.events;
+          for (const fam of dataset.families.values()) yield* fam.events;
+        };
+        const lookup = await periodLookup(events(), SUPPORTED_LANGUAGES);
+        if (!alive()) return;
+        periodOf = (e) => lookup(e).map((territory) => territory.names);
+      }
       const steps = buildPublishedTreeSteps(dataset, site, siteStart, new Date(), (done, total) => {
         if (alive()) setPhase({ step: "data", done, total });
-      });
+      }, periodOf);
       const result = await runSliced(steps, alive);
       if (!result) {
         if (mounted.current) setError(t("tools.publish.changed"));
@@ -407,7 +422,10 @@ export function PublishPanel({ dataset, fileName, startId, editVersion, active }
             <label key={key} className="tools-norm-check">
               <input
                 type="checkbox"
-                checked={options.include[key]}
+                checked={!!options.include[key]}
+                // The territories come from OpenHistoricalMap's tiles, so this
+                // one waits for the same consent as the map.
+                disabled={key === "periodCountry" && !appMap.allowMapTiles}
                 onChange={() => set({ include: { ...options.include, [key]: !options.include[key] } })}
               />
               <span>{t(`tools.publish.include.${key}`)}</span>

@@ -943,7 +943,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.site-event-cause {
+.site-event-cause,
+.site-event-period {
   color: var(--muted);
 }
 

@@ -1848,6 +1848,7 @@ export const en = {
   "tools.publish.omitted": "Never published: contact details, record ids.",
   "tools.publish.download": "Download website (.html)",
   "tools.publish.include.photos": "Photos",
+  "tools.publish.include.periodCountry": "Country of the time",
   "tools.publish.photosHint": "Photos are read from your media folder ({{folder}}), and the website then downloads as a ZIP: its files (index.html and what it loads) and its photos. A photo with a hidden person on it, a group photo too, is left out.",
   "tools.publish.photosNoFolder": "Choose your media folder to add the photos.",
   "tools.publish.photosCount": "Photos: {{count}} · left out for a hidden person on them: {{withheld}}",

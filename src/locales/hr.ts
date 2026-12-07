@@ -1945,6 +1945,7 @@ export const hr = {
   "tools.publish.omitted": "Na stranici nikad nema kontaktnih podataka ni ID-ova zapisa.",
   "tools.publish.download": "Preuzmi web-stranicu (.html)",
   "tools.publish.include.photos": "Fotografije",
+  "tools.publish.include.periodCountry": "Tadašnja država",
   "tools.publish.photosHint": "Fotografije se čitaju iz vaše mape s medijima ({{folder}}), a web-stranica se tada preuzima kao ZIP: njezine datoteke (index.html i ono što učitava) i fotografije. Fotografija na kojoj je skrivena osoba ne objavljuje se, čak ni ako je skupna.",
   "tools.publish.photosNoFolder": "Za fotografije odaberite mapu s medijima.",
   "tools.publish.photosCount": "Fotografije: {{count}} · izostavljene zbog skrivene osobe na njima: {{withheld}}",

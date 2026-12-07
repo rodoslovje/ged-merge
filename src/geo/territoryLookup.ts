@@ -1,8 +1,9 @@
-import type { GeoCoord } from "../gedcom/types";
+import { dateToSortKey } from "../gedcom/date";
+import type { GedEvent, GeoCoord } from "../gedcom/types";
 import { getTerritories, putTerritories, type StoredTerritories } from "../persist/geoDb";
-import { GEO_FETCH_TIMEOUT_MS, timeoutSignal } from "./net";
-import { ohmTileUrl } from "./ohmBorders";
-import { territoriesInTile, territoryTile, type Territory } from "./periodTerritory";
+import type { TileCoords } from "./ohmBorders";
+import { fetchOhmTile } from "./ohmTileCache";
+import { dateKeySpan, territoriesInTile, territoryAt, territoryTile, type Territory } from "./periodTerritory";
 
 // The territories a coordinate has lain in, fetched once and kept.
 //
@@ -38,6 +39,34 @@ const inFlight = new Map<string, Promise<void>>();
  *  render. Undefined until {@link loadTerritories} has resolved it. */
 export function knownTerritories(coord: GeoCoord): Territory[] | undefined {
   return memory.get(territoryKey(coord));
+}
+
+/**
+ * A lookup of the territories of the time for a whole set of events, resolved
+ * up front — for an export, which writes its answers out and cannot wait for a
+ * redraw. The returned function answers at once, smallest territory first (the
+ * land, then the country); events without a coordinate or a year, and ones
+ * OpenHistoricalMap has nothing for, get an empty list.
+ */
+export async function periodLookup(
+  events: Iterable<GedEvent>,
+  langs: readonly string[],
+): Promise<(e: GedEvent) => Territory[]> {
+  const placed = (e: GedEvent) => (e.date?.year != null ? e.place?.coord : undefined);
+  const coords: GeoCoord[] = [];
+  for (const e of events) {
+    const coord = placed(e);
+    if (coord) coords.push(coord);
+  }
+  await loadTerritories(coords, langs);
+  return (e) => {
+    const coord = placed(e);
+    const history = coord && knownTerritories(coord);
+    if (!history) return [];
+    const [from, to] = dateKeySpan(dateToSortKey(e.date));
+    const period = territoryAt(history, from, to);
+    return [period.region, period.country].filter((t): t is Territory => !!t);
+  };
 }
 
 // ── Ask-and-it-arrives, for renders ─────────────────────────────────────────
@@ -143,12 +172,12 @@ async function resolve(wanted: Map<string, GeoCoord>, langs: readonly string[]):
   }
 
   // The rest by tile: one request answers every coordinate inside it.
-  const byTile = new Map<string, { url: string; keys: string[]; points: { u: number; v: number }[] }>();
+  const byTile = new Map<string, { tile: TileCoords; keys: string[]; points: { u: number; v: number }[] }>();
   for (const [key, coord] of wanted) {
     const { tile, u, v } = territoryTile(coord);
-    const url = ohmTileUrl(tile);
-    let group = byTile.get(url);
-    if (!group) byTile.set(url, (group = { url, keys: [], points: [] }));
+    const id = `${tile.z}/${tile.x}/${tile.y}`;
+    let group = byTile.get(id);
+    if (!group) byTile.set(id, (group = { tile, keys: [], points: [] }));
     group.keys.push(key);
     group.points.push({ u, v });
   }
@@ -157,9 +186,9 @@ async function resolve(wanted: Map<string, GeoCoord>, langs: readonly string[]):
   // service.
   for (const group of byTile.values()) {
     try {
-      const res = await fetch(group.url, { signal: timeoutSignal(GEO_FETCH_TIMEOUT_MS) });
-      if (!res.ok) throw new Error(`OHM tile: ${res.status}`);
-      const found = territoriesInTile(await res.arrayBuffer(), group.points, langs);
+      // Through the stored tiles too (see ohmTileCache): a place geocoded
+      // tomorrow in a tile read today asks for nothing.
+      const found = territoriesInTile(await fetchOhmTile(group.tile), group.points, langs);
       group.keys.forEach((key, i) => {
         memory.set(key, found[i]);
         fresh.push({ key, territories: found[i], ts: now });
