@@ -46,8 +46,7 @@ import {
 } from "./markerStyle";
 import { YearRangeSlider } from "./YearRangeSlider";
 import { bordersLayer, borderColors } from "./bordersLayer";
-import { usePeriodTerritories } from "./usePeriodTerritories";
-import { territoryName } from "../../geo/periodTerritory";
+import { usePeriodCountry } from "../usePeriodCountry";
 import { OHM_CREDIT } from "../../geo/ohmBorders";
 import { createBaseLayer } from "./baseLayer";
 import { basemapCredit } from "./basemapPresets";
@@ -817,18 +816,9 @@ export default function MapChart({ mainDs, rootId, startId, backLabel, onBack, o
     if (!panel) return [];
     return [...panel.points].sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999)).slice(0, PANEL_MAX_ROWS);
   }, [panel]);
-  const periodOf = usePeriodTerritories(panelRows, appSettings.allowMapTiles);
-  /** "Duchy of Carniola, Austria-Hungary" for one row, or "" when unknown —
-   *  smallest first and comma-separated, the way a place value is written, so
-   *  it reads as the ending the place would have had at the time. */
-  const periodLabel = (p: MapPoint): string => {
-    const period = periodOf(p);
-    if (!period) return "";
-    return [period.region, period.country]
-      .map((territory) => (territory ? territoryName(territory, i18n.language) : ""))
-      .filter(Boolean)
-      .join(", ");
-  };
+  const periodCountry = usePeriodCountry();
+  /** "Duchy of Carniola, Austria-Hungary" for one row, or "" when unknown. */
+  const periodLabel = (p: MapPoint): string => periodCountry(p.coord, p.dateKey);
 
   const root = mainDs.individuals.get(rootId);
   const selectedIndi = selectedPath ? mainDs.individuals.get(selectedPath) : undefined;

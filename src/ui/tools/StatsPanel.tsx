@@ -14,6 +14,7 @@ import {
   lifespanStats,
   nameKindsStats,
   namesStats,
+  rankText,
   startOverview,
   type Bucket,
   type Overview,
@@ -38,7 +39,8 @@ import { ChartIcon } from "../icons/ChartIcon";
 import { DownloadIcon } from "../icons/DownloadIcon";
 import { downloadText, savedName } from "../download";
 import { csvStyleFor, percentOf, toCsv } from "../../stats/csv";
-import { lifespanOf } from "../../gedcom/lifespan";
+import { BIRTH_TAGS, DEATH_TAGS, lifespanOf } from "../../gedcom/lifespan";
+import { usePeriodCountry } from "../usePeriodCountry";
 import { nameTypeLabel } from "../../match/relatives";
 import { useHomeCountry } from "../DatasetDerivations";
 import { PersonLink } from "../PersonLink";
@@ -230,6 +232,25 @@ export function StatsPanel({
   const relatedIds = useMemo(() => (related ? COUPLE_KINSHIP.flatMap((k) => related.byKind[k]) : []), [related]);
   const births = useMemo(() => (scoped && page === "births" ? birthStats(scoped) : undefined), [scoped, page]);
   const deaths = useMemo(() => (scoped && page === "deaths" ? deathStats(scoped) : undefined), [scoped, page]);
+  // Births and deaths by the state the place stood in at the time — the same
+  // event the place lists read (the first of the tags that names a place),
+  // asked where and when. Empty while the territories are being looked up and
+  // with the display setting off, and the card is then left out.
+  const periodCountry = usePeriodCountry();
+  const periodBuckets = (tags: readonly string[]): Bucket[] =>
+    rankText(
+      scoped!.people,
+      (p) => {
+        const indi = dataset.individuals.get(p.id);
+        const ev = indi && tags.map((tag) => indi.events.find((e) => e.tag === tag && e.place?.raw.trim())).find(Boolean);
+        return [ev ? periodCountry(ev.place?.coord, ev.date, "country") : ""];
+      },
+      (p) => p.id,
+    );
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- seenVersion: the dataset is mutated in place
+  const birthPeriods = useMemo(() => (scoped && page === "births" ? periodBuckets(BIRTH_TAGS) : []), [scoped, page, periodCountry, dataset, seenVersion]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- seenVersion: the dataset is mutated in place
+  const deathPeriods = useMemo(() => (scoped && page === "deaths" ? periodBuckets(DEATH_TAGS) : []), [scoped, page, periodCountry, dataset, seenVersion]);
   const jobs = useMemo(() => (scoped && page === "occupations" ? occupationStats(scoped) : undefined), [scoped, page]);
   const moves = useMemo(() => (scoped && page === "migration" ? migrationStats(scoped) : undefined), [scoped, page]);
   const [flowLevel, setFlowLevel] = useState<FlowLevel>("place");
@@ -1134,6 +1155,7 @@ export function StatsPanel({
             </section>
             {card("birthDecade", t("stats.birthsOverTime"), null, stackedPeriods("birthDecade", t("stats.birthsOverTime"), births.perPeriod, [t("stats.men"), t("stats.women")], bySex, { tones: ["male", "female"] }), true)}
             {card("birthPlaces", t("stats.birthPlaces"), null, ranked("birthPlaces", t("stats.birthPlaces"), births.places, 15, undefined, true))}
+            {birthPeriods.length > 0 && card("birthPeriods", t("stats.birthPeriods"), null,ranked("birthPeriods", t("stats.birthPeriods"), birthPeriods, 15))}
             {card("birthMonth", t("stats.birthsByMonth"), null, buckets("birthMonth", t("stats.birthsByMonth"), births.byMonth, { label: monthLabel }))}
             {card("baptism", t("stats.baptism"), t("stats.nPeople", { count: total(births.baptism) }), buckets("baptism", t("stats.baptism"), births.baptism, { label: (b) => t(`stats.baptism.${b.key}`) }))}
           </>
@@ -1143,6 +1165,7 @@ export function StatsPanel({
           <>
             {card("deathDecade", t("stats.deathsOverTime"), null, stackedPeriods("deathDecade", t("stats.deathsOverTime"), deaths.perPeriod, [t("stats.men"), t("stats.women")], bySex, { tones: ["male", "female"] }), true)}
             {card("deathPlaces", t("stats.deathPlaces"), null, ranked("deathPlaces", t("stats.deathPlaces"), deaths.places, 15, undefined, true))}
+            {deathPeriods.length > 0 && card("deathPeriods", t("stats.deathPeriods"), null,ranked("deathPeriods", t("stats.deathPeriods"), deathPeriods, 15))}
             {card("causes", t("stats.causes"), null, ranked("causes", t("stats.causes"), deaths.causes, 15))}
             {card("causeAge", t("stats.causeAge"), null, (
               <BarList

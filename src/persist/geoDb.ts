@@ -477,11 +477,21 @@ export interface StoredTerritories {
   ts: number;
 }
 
+/** Past this many keys a read takes the whole store instead of one get each. */
+const MANY_KEYS = 200;
+
 /** The cached territories of the given coordinates — only the ones stored. */
 export async function getTerritories(keys: readonly string[]): Promise<StoredTerritories[]> {
   if (!keys.length) return [];
   const found = await withGeoDb(async (db) => {
     const store = db.transaction(TERRITORIES_STORE).objectStore(TERRITORIES_STORE);
+    // A whole file's places (Statistics) are read in one sweep of the store
+    // rather than as tens of thousands of single reads.
+    if (keys.length > MANY_KEYS) {
+      const wanted = new Set(keys);
+      const all = await requestDone(store.getAll() as IDBRequest<StoredTerritories[]>);
+      return all.filter((row) => wanted.has(row.key));
+    }
     const rows = await Promise.all(keys.map((key) => requestDone(store.get(key) as IDBRequest<StoredTerritories | undefined>)));
     return rows.filter((row): row is StoredTerritories => !!row);
   });

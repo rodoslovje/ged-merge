@@ -13,6 +13,7 @@ import {
   romanIndex,
   sourceLabel,
   tocRows,
+  withPeriod,
   type FactLine,
   type PersonRef,
   type ReportData,
@@ -164,7 +165,7 @@ function sourceText(t: Translate, src: SourceLine): string {
 export function factText(t: Translate, f: FactLine, opts: ReportTextOptions = {}): string {
   const age = factAgeSuffix(opts.privacyLiving ? withPublicAges(f) : f);
   const datePart = f.date && age ? `${f.date} ${age}` : f.date;
-  const when = [datePart, f.value, f.place, f.agency].filter(Boolean).join(", ");
+  const when = [datePart, f.value, withPeriod(f.place, f.period), f.agency].filter(Boolean).join(", ");
   const cause = (f.type ? ` (${f.type})` : "") + (f.cause ? ` ${t("narrative.cause", { cause: f.cause })}` : "");
   const lead = when ? `${f.glyph} ${when}` : f.glyph; // an undated ⚭ line leads with the partner alone
   return `${lead}${cause}${spouseText(t, f, opts)}`;

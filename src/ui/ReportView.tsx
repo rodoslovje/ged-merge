@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Dataset, Sex } from "../gedcom/types";
+import type { Dataset, GedEvent, Sex } from "../gedcom/types";
 import type { TreeMode } from "../chart/personTree";
 import type { ChartDirection } from "../chart/treeLayout";
 import { Segmented, type SegmentedItem } from "./Segmented";
@@ -45,6 +45,7 @@ import { useChartSettings } from "./ChartSettingsContext";
 import { useLivingNameOf } from "./useLivingName";
 import { useStableHandler } from "./edit/useStableHandler";
 import { useNameOf, useSettingsSlice } from "./SettingsContext";
+import { usePeriodCountry } from "./usePeriodCountry";
 import { ChartRootTitle } from "./ChartRootTitle";
 import { lifespanAge, lifespanTooltipOf } from "../gedcom/age";
 import { useChartShortcuts } from "../keyboard/useChartShortcuts";
@@ -121,6 +122,9 @@ export function ReportView({ mainDs, rootId: currentRootId, startId, backLabel, 
 
   // Both directions build (they also feed the toggle's count badges); the
   // toggle picks which one the page shows.
+  // The land and country of each event's own time. The lookup's identity
+  // changes when an answer lands, which rebuilds the report with it.
+  const periodCountry = usePeriodCountry(settings.reportPeriodCountry);
   const factOpts = useMemo(
     () => ({
       occupation: settings.showOccupation,
@@ -129,8 +133,11 @@ export function ReportView({ mainDs, rootId: currentRootId, startId, backLabel, 
       notes: settings.showNotes,
       sources: settings.showSources,
       age: settings.showAge,
+      ...(settings.reportPeriodCountry
+        ? { periodOf: (e: GedEvent) => periodCountry(e.place?.coord, e.date) || undefined }
+        : null),
     }),
-    [settings.showOccupation, settings.showEducation, settings.showResidence, settings.showNotes, settings.showSources, settings.showAge],
+    [settings.showOccupation, settings.showEducation, settings.showResidence, settings.showNotes, settings.showSources, settings.showAge, settings.reportPeriodCountry, periodCountry],
   );
   const ancestors = useMemo(
     () => buildAhnentafel(mainDs, currentRootId, nameOf, undefined, factOpts),

@@ -471,6 +471,21 @@ describe("notes and sources in the narrative", () => {
     expect(factText(tSl, r.facts.find((f) => f.tag === "BIRT")!)).toBe("* 5 MAY 1848 (nezakonski otrok)");
   });
 
+  it("names the land and country of the event's time after its place, when asked to", () => {
+    const placed = SOURCED.replace("1 BIRT\n", "1 BIRT\n2 PLAC Kranj\n");
+    const periodOf = (e: { tag: string }) => (e.tag === "BIRT" ? "Vojvodina Kranjska, Avstrijsko cesarstvo" : undefined);
+    const d = buildDescendants(dataset(placed), "@I1@", nameOf, NOW, { periodOf })!;
+    const r = rootEntry(d);
+    const e = narrativeEntry(tSl, narrativeLangFor("sl"), r, planEntry(r, childGroups(d).get(r.num)));
+    expect(e.paragraph).toContain("v kraju Kranj (Vojvodina Kranjska, Avstrijsko cesarstvo)");
+    expect(factText(tSl, r.facts.find((f) => f.tag === "BIRT")!)).toBe(
+      "* 5 MAY 1848, Kranj (Vojvodina Kranjska, Avstrijsko cesarstvo)",
+    );
+    // Not asked for, the line is what it always was.
+    const plain = rootEntry(buildDescendants(dataset(placed), "@I1@", nameOf, NOW)!);
+    expect(factText(tSl, plain.facts.find((f) => f.tag === "BIRT")!)).toBe("* 5 MAY 1848, Kranj");
+  });
+
   it("gives a repeat citation its first number", () => {
     const twice = SOURCED.replace("2 SOUR @S2@\n3 PAGE 114\n", "2 SOUR @S1@\n3 PAGE 23\n");
     const d = buildDescendants(dataset(twice), "@I1@", nameOf, NOW, { sources: true })!;

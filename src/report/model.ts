@@ -34,6 +34,10 @@ export interface FactLine {
   /** The event's sort date (SDATE), which orders the line when it has a year. */
   sortDate?: GedDate;
   place?: string;
+  /** The land and country the place belonged to when the event happened
+   *  ("Duchy of Carniola, Austria-Hungary"), set in parentheses after the
+   *  place. Present only when the report was asked for it and it is known. */
+  period?: string;
   /** The recorded street address alone (ADDR), for renderers that phrase it
    *  differently from the place ("at Dunajska 5" vs "in Kranj"). */
   addr?: string;
@@ -134,6 +138,10 @@ export interface ReportFactOptions {
   notes?: boolean;
   /** Person sources after the person notes, event sources under their fact line. */
   sources?: boolean;
+  /** Names the land and country an event's place belonged to at the time, for
+   *  {@link FactLine.period}. Injected, like `nameOf`: the report stays pure
+   *  and the caller owns where the answer comes from. */
+  periodOf?: (e: GedEvent) => string | undefined;
 }
 
 /** One numbered person in a report. */
@@ -351,19 +359,19 @@ export function extraFacts(indi: Individual, opts: ReportFactOptions): FactLine[
   if (opts.occupation) {
     for (const e of indi.events) {
       if (e.tag !== "OCCU" || (!e.value && !dated(e))) continue;
-      out.push(withAge(withNote({ tag: "OCCU", glyph: EVENT_GLYPHS.OCCU, value: e.value, date: e.date && dateText(e.date), parsed: e.date, place: factPlace(e), ...factWhere(e) }, e, opts), indi, e.date, undefined, opts, e.age));
+      out.push(withAge(withNote({ tag: "OCCU", glyph: EVENT_GLYPHS.OCCU, value: e.value, date: e.date && dateText(e.date), parsed: e.date, place: factPlace(e), ...factWhere(e, opts) }, e, opts), indi, e.date, undefined, opts, e.age));
     }
   }
   if (opts.education) {
     for (const e of indi.events) {
       if (e.tag !== "EDUC" || (!e.value && !dated(e))) continue;
-      out.push(withAge(withNote({ tag: "EDUC", glyph: EVENT_GLYPHS.EDUC, value: e.value, date: e.date && dateText(e.date), parsed: e.date, place: factPlace(e), ...factWhere(e) }, e, opts), indi, e.date, undefined, opts, e.age));
+      out.push(withAge(withNote({ tag: "EDUC", glyph: EVENT_GLYPHS.EDUC, value: e.value, date: e.date && dateText(e.date), parsed: e.date, place: factPlace(e), ...factWhere(e, opts) }, e, opts), indi, e.date, undefined, opts, e.age));
     }
   }
   if (opts.residence) {
     for (const e of indi.events) {
       if (e.tag !== "RESI" || !dated(e)) continue;
-      out.push(withAge(withNote({ tag: "RESI", glyph: EVENT_GLYPHS.RESI, date: e.date && dateText(e.date), parsed: e.date, place: factPlace(e), ...factWhere(e) }, e, opts), indi, e.date, undefined, opts, e.age));
+      out.push(withAge(withNote({ tag: "RESI", glyph: EVENT_GLYPHS.RESI, date: e.date && dateText(e.date), parsed: e.date, place: factPlace(e), ...factWhere(e, opts) }, e, opts), indi, e.date, undefined, opts, e.age));
     }
   }
   return out;
@@ -375,7 +383,7 @@ export function factFor(indi: Individual, tags: string[], opts: ReportFactOption
   for (const tag of tags) {
     const e = indi.events.find((ev) => ev.tag === tag);
     if (e && dated(e)) {
-      const fact = withNote({ tag, glyph: EVENT_GLYPHS[tag], date: e.date && dateText(e.date), parsed: e.date, place: factPlace(e), ...factWhere(e), type: e.type?.trim() || undefined }, e, opts);
+      const fact = withNote({ tag, glyph: EVENT_GLYPHS[tag], date: e.date && dateText(e.date), parsed: e.date, place: factPlace(e), ...factWhere(e, opts), type: e.type?.trim() || undefined }, e, opts);
       return withAge(fact, indi, e.date, ds, opts, e.age);
     }
   }
@@ -408,7 +416,7 @@ export function marriageFact(
     date: marr?.date && dateText(marr.date),
     parsed: marr?.date,
     place: marr ? factPlace(marr) : undefined,
-    ...(marr ? factWhere(marr) : null),
+    ...(marr ? factWhere(marr, opts) : null),
     spouse,
     spouseLiving,
     fam: fam.id,
@@ -425,7 +433,7 @@ export function marriageFact(
       date: end.date && dateText(end.date),
       parsed: end.date,
       place: factPlace(end),
-      ...factWhere(end),
+      ...factWhere(end, opts),
     };
   }
   if (ds) {
@@ -575,15 +583,26 @@ export function factPlace(e: GedEvent): string | undefined {
 /** The location split for the narrative renderer: the address on its own
  *  (unless it merely repeats the place) plus the place hierarchy parts. The
  *  list renderer keeps using the verbatim `place` string. */
-function factWhere(e: GedEvent): Pick<FactLine, "addr" | "placeParts" | "agency" | "cause" | "sortDate"> {
+function factWhere(
+  e: GedEvent,
+  opts: ReportFactOptions,
+): Pick<FactLine, "addr" | "placeParts" | "agency" | "cause" | "sortDate" | "period"> {
   const addr = e.address?.raw;
   return {
+    period: (e.place && opts.periodOf?.(e)) || undefined,
     addr: addr && addr !== e.place?.raw ? addr : undefined,
     placeParts: e.place?.parts,
     agency: e.agency,
     cause: e.cause,
     sortDate: e.sortDate,
   };
+}
+
+/** A place followed by the land and country it belonged to at the time:
+ *  `Ljubljana (Vojvodina Kranjska, Avstro-Ogrska)`. Shared by the list and the
+ *  narrative so the two word it alike. */
+export function withPeriod(place: string | undefined, period: string | undefined): string | undefined {
+  return place && period ? `${place} (${period})` : place;
 }
 
 export function dated(e: GedEvent): boolean {

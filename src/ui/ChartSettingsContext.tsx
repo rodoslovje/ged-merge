@@ -153,6 +153,10 @@ export interface ChartSettings {
   showOccupation: boolean;
   /** Report: add 🎓 education fact lines. */
   showEducation: boolean;
+  /** Report: after a fact's place, name the land and country it belonged to
+   *  at the time. Off by default — a report is handed to other people, and the
+   *  names are only as good as OpenHistoricalMap's coverage. */
+  reportPeriodCountry: boolean;
   /** Report: show person notes under the name and event notes under the fact. */
   showNotes: boolean;
   /** Report: show source citations under the person and their fact lines. */
@@ -207,6 +211,7 @@ const DEFAULTS: ChartSettings = {
   showResidence: false,
   showOccupation: false,
   showEducation: false,
+  reportPeriodCountry: false,
   showNotes: false,
   showSources: false,
   reportNarrative: false,
@@ -317,6 +322,7 @@ function load(defaults: { showAge: boolean; showMarriedName: boolean }): ChartSe
       ),
       showOccupation: bool(parsed.showOccupation, DEFAULTS.showOccupation),
       showEducation: bool(parsed.showEducation, DEFAULTS.showEducation),
+      reportPeriodCountry: bool(parsed.reportPeriodCountry, DEFAULTS.reportPeriodCountry),
       showNotes: bool(parsed.showNotes, DEFAULTS.showNotes),
       showSources: bool(parsed.showSources, DEFAULTS.showSources),
       kinLayout:

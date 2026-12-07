@@ -15,7 +15,7 @@ import type { Translate } from "../locales/i18n";
 import { isBinarySex } from "../gedcom/sex";
 import { SEPARATION_TAGS } from "../gedcom/eventTags";
 import type { Sex } from "../gedcom/types";
-import type { FactLine, ReportEntry, SourceLine } from "./model";
+import { withPeriod, type FactLine, type ReportEntry, type SourceLine } from "./model";
 import type { Statement } from "./narrative";
 import type { NarrativeLang } from "./lang/types";
 import { narrativeEn } from "./lang/en";
@@ -212,7 +212,7 @@ function tailOf(t: Translate, f: FactLine | undefined, lang: NarrativeLang, sex:
   // commas re-spaced) framed by the language; the verbatim string is only a
   // fallback for facts built without the structured fields.
   const loc = f.placeParts ? cleanParts(f.placeParts) : f.addr ? undefined : f.place;
-  const place = f.addr || loc ? lang.placePhrase(f.addr, loc) : "";
+  const place = f.addr || loc ? (withPeriod(lang.placePhrase(f.addr, loc), f.period) ?? "") : "";
   // The event's AGNC (parish, school, office) and CAUS (cause of death), in
   // localized nominative-safe frames.
   const agency = f.agency ? t("narrative.agency", { agency: f.agency }) : "";

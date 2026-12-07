@@ -40,10 +40,66 @@ export function knownTerritories(coord: GeoCoord): Territory[] | undefined {
   return memory.get(territoryKey(coord));
 }
 
-/** Forget this session's answers (tests). */
-export function resetTerritoryMemory(): void {
-  memory.clear();
-  inFlight.clear();
+// ── Ask-and-it-arrives, for renders ─────────────────────────────────────────
+//
+// A view that shows the country of an event's time does not know in advance
+// which coordinates it will meet — a report finds them as it builds, the
+// statistics as they count. So a render simply asks: what is known is answered
+// at once, what is not is queued, the queue is resolved in one batch behind the
+// paint, and the subscribers are told to draw again.
+
+/** After a lookup that could not reach the service, its coordinates are left
+ *  alone this long — otherwise every redraw would ask again, and a redraw is
+ *  exactly what a finished (failed) lookup causes. */
+const RETRY_AFTER_MS = 60_000;
+
+const queue = new Map<string, GeoCoord>();
+const failedAt = new Map<string, number>();
+const listeners = new Set<() => void>();
+let version = 0;
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** How many batches have landed — the snapshot a view re-renders on. */
+export function territoryVersion(): number {
+  return version;
+}
+
+/** Be told when a queued batch has landed. Returns the unsubscribe. */
+export function subscribeTerritories(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/**
+ * A coordinate's territories if this session knows them; otherwise undefined,
+ * with the coordinate queued so that they are known soon (see above). `langs`
+ * are the interface languages whose names are kept.
+ */
+export function requestTerritories(coord: GeoCoord, langs: readonly string[]): Territory[] | undefined {
+  const key = territoryKey(coord);
+  const known = memory.get(key);
+  if (known) return known;
+  const failed = failedAt.get(key);
+  if (queue.has(key) || inFlight.has(key) || (failed !== undefined && Date.now() - failed < RETRY_AFTER_MS)) {
+    return undefined;
+  }
+  queue.set(key, coord);
+  flushTimer ??= setTimeout(() => {
+    flushTimer = undefined;
+    const batch = [...queue.values()];
+    queue.clear();
+    void loadTerritories(batch, langs).then(() => {
+      const now = Date.now();
+      for (const c of batch) {
+        const k = territoryKey(c);
+        if (memory.has(k)) failedAt.delete(k);
+        else failedAt.set(k, now);
+      }
+      version++;
+      for (const listener of listeners) listener();
+    });
+  }, 0);
+  return undefined;
 }
 
 /**

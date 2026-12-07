@@ -42,6 +42,40 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("requestTerritories", () => {
+  const landed = () => new Promise<void>((resolve) => {
+    const off = lookup.subscribeTerritories(() => {
+      off();
+      resolve();
+    });
+  });
+
+  it("answers nothing at first, queues the coordinate, and tells its subscribers when it lands", async () => {
+    const done = landed();
+    expect(lookup.requestTerritories(A, ["sl"])).toBeUndefined();
+    // Asked again before it lands: still one request.
+    expect(lookup.requestTerritories(A, ["sl"])).toBeUndefined();
+    expect(lookup.requestTerritories(B, ["sl"])).toBeUndefined();
+    const before = lookup.territoryVersion();
+    await done;
+    expect(lookup.territoryVersion()).toBe(before + 1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(lookup.requestTerritories(A, ["sl"])).toBeDefined();
+    expect(lookup.requestTerritories(B, ["sl"])).toBeDefined();
+  });
+
+  it("does not ask again on the redraw a failed lookup causes", async () => {
+    fetchMock.mockRejectedValue(new Error("offline"));
+    const done = landed();
+    lookup.requestTerritories(A, ["sl"]);
+    await done;
+    // The redraw asks again — and must not start another request.
+    expect(lookup.requestTerritories(A, ["sl"])).toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("loadTerritories", () => {
   it("asks for one tile for every coordinate inside it", async () => {
     expect(lookup.knownTerritories(A)).toBeUndefined();
@@ -93,6 +127,15 @@ describe("loadTerritories", () => {
     await lookup.loadTerritories([A], ["sl"]);
     expect(lookup.knownTerritories(A)).not.toEqual(old);
     expect((await geoDb.getTerritories([key]))[0].ts).toBeGreaterThan(0);
+  });
+
+  it("reads a whole file's places in one sweep of the store", async () => {
+    const many = Array.from({ length: 300 }, (_, i) => ({ lat: 46 + i / 1000, lon: 14.5 }));
+    await lookup.loadTerritories(many, ["sl"]);
+    await freshModules();
+    await lookup.loadTerritories(many, ["sl"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(many.every((c) => lookup.knownTerritories(c))).toBe(true);
   });
 
   it("is forgotten with the rest of the file's place data", async () => {

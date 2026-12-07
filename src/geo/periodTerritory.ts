@@ -72,44 +72,62 @@ export function territoriesInTile(
   const layer = new VectorTile(new PbfReader(new Uint8Array(buf))).layers.boundaries;
   const found: Map<number, Territory>[] = points.map(() => new Map());
   if (!layer) return found.map(() => []);
-  const px = points.map((p) => p.u * layer.extent);
-  const py = points.map((p) => p.v * layer.extent);
+  // The points in order of height, so that an edge can find the few points
+  // whose horizontal line it crosses by bisection instead of being tried
+  // against every point. A whole file's places in one tile is thousands of
+  // points against hundreds of thousands of edges; this way each point costs
+  // only the edges that actually pass its height.
+  const order = points.map((_, k) => k).sort((a, b) => points[a].v - points[b].v);
+  const xs = order.map((k) => points[k].u * layer.extent);
+  const ys = order.map((k) => points[k].v * layer.extent);
+  const n = order.length;
+  /** The first sorted point at or above `y`. */
+  const firstAt = (y: number): number => {
+    let lo = 0;
+    let hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (ys[mid] < y) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  // Even-odd crossing parity per point for the feature in hand, and which
+  // points it touched, so the next feature starts clean without a full reset.
+  const odd = new Uint8Array(n);
+  const touched: number[] = [];
   for (let i = 0; i < layer.length; i++) {
     const f = layer.feature(i);
     const level = f.properties.admin_level;
     const id = f.properties.osm_id;
     if (typeof level !== "number" || typeof id !== "number" || level > TERRITORY_MAX_LEVEL) continue;
-    const rings = f.loadGeometry();
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const ring of rings) {
-      for (const p of ring) {
-        if (p.x < minX) minX = p.x;
-        if (p.x > maxX) maxX = p.x;
-        if (p.y < minY) minY = p.y;
-        if (p.y > maxY) maxY = p.y;
-      }
-    }
-    let territory: Territory | undefined;
-    for (let k = 0; k < points.length; k++) {
-      const x = px[k];
-      const y = py[k];
-      if (x < minX || x > maxX || y < minY || y > maxY || found[k].has(id)) continue;
-      // Even-odd over all the feature's rings, so a hole is outside.
-      let inside = false;
-      for (const ring of rings) {
-        for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) {
-          const pa = ring[a];
-          const pb = ring[b];
-          if (pa.y > y !== pb.y > y && x < ((pb.x - pa.x) * (y - pa.y)) / (pb.y - pa.y) + pa.x) inside = !inside;
+    // Over all the feature's rings, so a hole is outside.
+    for (const ring of f.loadGeometry()) {
+      for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) {
+        const pa = ring[a];
+        const pb = ring[b];
+        if (pa.y === pb.y) continue;
+        // Half-open in height, so a vertex is one crossing and not two.
+        const low = Math.min(pa.y, pb.y);
+        const high = Math.max(pa.y, pb.y);
+        for (let s = firstAt(low); s < n && ys[s] < high; s++) {
+          if (xs[s] < ((pb.x - pa.x) * (ys[s] - pa.y)) / (pb.y - pa.y) + pa.x) {
+            if (!odd[s]) touched.push(s);
+            odd[s] ^= 1;
+          }
         }
       }
-      if (!inside) continue;
-      territory ??= territoryOf(id, level, f.properties, langs);
-      if (territory) found[k].set(id, territory);
     }
+    if (!touched.length) continue;
+    let territory: Territory | undefined;
+    for (const s of touched) {
+      // A point crossed twice is back outside; it stays listed but is skipped.
+      if (!odd[s]) continue;
+      odd[s] = 0;
+      territory ??= territoryOf(id, level, f.properties, langs);
+      if (territory) found[order[s]].set(id, territory);
+    }
+    touched.length = 0;
   }
   return found.map((m) => [...m.values()]);
 }
