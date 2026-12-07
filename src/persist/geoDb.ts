@@ -30,17 +30,24 @@
 //    reference data like the countries above, and kept on the same terms.
 //    The index store also holds the former-street-names table, as one record
 //    of its own (see FORMER_STREETS_KEY).
+//  - "territories": the historical territories a coordinate lies in — one
+//    record per coordinate, holding every era at once, so the country an event
+//    stood in is answered without asking OpenHistoricalMap again (see
+//    ../geo/territoryLookup.ts). Keyed by the file's own coordinates, so it is
+//    cleared with the decisions.
 
 import type { DivisionNames, GazEntry } from "../geo/gazetteer";
 import type { AddressBucket, AddressIndex } from "../geo/addressRegister";
 import type { FormerStreetTable } from "../geo/formerStreets";
+import type { Territory } from "../geo/periodTerritory";
 
 const DB_NAME = "gedmerge-geo";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const COUNTRIES_STORE = "countries";
 const DECISIONS_STORE = "decisions";
 const ADDR_INDEX_STORE = "addrIndex";
 const ADDR_BUCKETS_STORE = "addrBuckets";
+const TERRITORIES_STORE = "territories";
 
 export interface StoredCountry {
   /** ISO-3166 alpha-2 code, e.g. "SI". */
@@ -114,6 +121,7 @@ function openGeoDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(DECISIONS_STORE)) db.createObjectStore(DECISIONS_STORE, { keyPath: "key" });
       if (!db.objectStoreNames.contains(ADDR_INDEX_STORE)) db.createObjectStore(ADDR_INDEX_STORE, { keyPath: "country" });
       if (!db.objectStoreNames.contains(ADDR_BUCKETS_STORE)) db.createObjectStore(ADDR_BUCKETS_STORE, { keyPath: "key" });
+      if (!db.objectStoreNames.contains(TERRITORIES_STORE)) db.createObjectStore(TERRITORIES_STORE, { keyPath: "key" });
     };
     req.onsuccess = () => {
       // A connection that arrives after the blocked rejection below belongs to
@@ -455,4 +463,43 @@ export async function setDismissed(
  *  expensive — the Geocode tool deletes them individually. */
 export async function clearDecisions(): Promise<void> {
   await withGeoDb((db) => requestDone(db.transaction(DECISIONS_STORE, "readwrite").objectStore(DECISIONS_STORE).clear()));
+  // The territory cache is keyed by the file's coordinates — the user's data
+  // on the same grounds.
+  await withGeoDb((db) => requestDone(db.transaction(TERRITORIES_STORE, "readwrite").objectStore(TERRITORIES_STORE).clear()));
+}
+
+/** The historical territories one coordinate lies in, as cached. */
+export interface StoredTerritories {
+  /** The coordinate, as `territoryKey` spells it. */
+  key: string;
+  territories: Territory[];
+  /** When they were read from OpenHistoricalMap, which keeps being corrected. */
+  ts: number;
+}
+
+/** The cached territories of the given coordinates — only the ones stored. */
+export async function getTerritories(keys: readonly string[]): Promise<StoredTerritories[]> {
+  if (!keys.length) return [];
+  const found = await withGeoDb(async (db) => {
+    const store = db.transaction(TERRITORIES_STORE).objectStore(TERRITORIES_STORE);
+    const rows = await Promise.all(keys.map((key) => requestDone(store.get(key) as IDBRequest<StoredTerritories | undefined>)));
+    return rows.filter((row): row is StoredTerritories => !!row);
+  });
+  return found ?? [];
+}
+
+/** Remember the territories of some coordinates. Best-effort: a store that
+ *  refuses only means the next session asks OpenHistoricalMap again. */
+export async function putTerritories(rows: readonly StoredTerritories[]): Promise<void> {
+  if (!rows.length) return;
+  await withGeoDb(
+    (db) =>
+      new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(TERRITORIES_STORE, "readwrite");
+        for (const row of rows) tx.objectStore(TERRITORIES_STORE).put(row);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      }),
+  );
 }

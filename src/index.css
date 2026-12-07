@@ -9768,6 +9768,14 @@ button.research-target-name:focus-visible { color: var(--accent); text-decoratio
   gap: 6px;
   color: var(--muted);
 }
+/* The country of the event's own time, under the place it qualifies and
+   indented past the kind dot so it reads as part of that line. */
+.map-panel-period {
+  display: block;
+  padding-left: 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
 /* One row per person, so a marriage's partners each carry their own path button. */
 .map-panel-people {
   display: flex;

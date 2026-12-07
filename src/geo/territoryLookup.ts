@@ -1,0 +1,120 @@
+import type { GeoCoord } from "../gedcom/types";
+import { getTerritories, putTerritories, type StoredTerritories } from "../persist/geoDb";
+import { GEO_FETCH_TIMEOUT_MS, timeoutSignal } from "./net";
+import { ohmTileUrl } from "./ohmBorders";
+import { territoriesInTile, territoryTile, type Territory } from "./periodTerritory";
+
+// The territories a coordinate has lain in, fetched once and kept.
+//
+// OpenHistoricalMap lets a browser keep a tile for sixty seconds, so its own
+// cache is no help: every look at a place would be another megabyte. What is
+// kept here instead is the *answer* — for each coordinate, the short list of
+// territories that ever contained it, with their years. That list answers any
+// date, costs a few hundred bytes, and is read from three places in turn:
+//
+//  1. this session's memory,
+//  2. the browser's IndexedDB (see ../persist/geoDb.ts), across sessions,
+//  3. OpenHistoricalMap — one tile for every coordinate that falls in it.
+//
+// So a file's places are asked about once, a tile at a time, and from then on
+// the country of an event is known offline.
+
+/** A stored answer older than this is asked again when the network allows:
+ *  OHM is a living map and its gaps keep being filled. An old answer still
+ *  beats none, so it stays in use until the fresh one arrives. */
+const MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** One coordinate's cache key. Four decimals is about ten metres — two events
+ *  at one house share an answer, and no border is drawn finer than that. */
+export function territoryKey(coord: GeoCoord): string {
+  return `${coord.lat.toFixed(4)},${coord.lon.toFixed(4)}`;
+}
+
+const memory = new Map<string, Territory[]>();
+/** Keys a lookup is already on its way for, so two callers share one. */
+const inFlight = new Map<string, Promise<void>>();
+
+/** What this session already knows about a coordinate — synchronously, for a
+ *  render. Undefined until {@link loadTerritories} has resolved it. */
+export function knownTerritories(coord: GeoCoord): Territory[] | undefined {
+  return memory.get(territoryKey(coord));
+}
+
+/** Forget this session's answers (tests). */
+export function resetTerritoryMemory(): void {
+  memory.clear();
+  inFlight.clear();
+}
+
+/**
+ * Resolve the territories of the given coordinates into memory, from the
+ * browser's store where it has them and from OpenHistoricalMap where it does
+ * not. `langs` are the interface languages whose names are kept.
+ *
+ * Never rejects: a coordinate that could not be resolved (offline, the service
+ * down) simply stays unknown, and is tried again the next time it is asked for.
+ */
+export async function loadTerritories(coords: readonly GeoCoord[], langs: readonly string[]): Promise<void> {
+  const wanted = new Map<string, GeoCoord>();
+  const waits: Promise<void>[] = [];
+  for (const coord of coords) {
+    const key = territoryKey(coord);
+    if (memory.has(key) || wanted.has(key)) continue;
+    const flight = inFlight.get(key);
+    if (flight) waits.push(flight);
+    else wanted.set(key, coord);
+  }
+  if (wanted.size) {
+    const run = resolve(wanted, langs).finally(() => {
+      for (const key of wanted.keys()) inFlight.delete(key);
+    });
+    for (const key of wanted.keys()) inFlight.set(key, run);
+    waits.push(run);
+  }
+  await Promise.all(waits);
+}
+
+async function resolve(wanted: Map<string, GeoCoord>, langs: readonly string[]): Promise<void> {
+  const now = Date.now();
+  const stale = new Map<string, Territory[]>();
+  for (const row of await getTerritories([...wanted.keys()])) {
+    if (now - row.ts <= MAX_AGE_MS) {
+      memory.set(row.key, row.territories);
+      wanted.delete(row.key);
+    } else {
+      stale.set(row.key, row.territories);
+    }
+  }
+
+  // The rest by tile: one request answers every coordinate inside it.
+  const byTile = new Map<string, { url: string; keys: string[]; points: { u: number; v: number }[] }>();
+  for (const [key, coord] of wanted) {
+    const { tile, u, v } = territoryTile(coord);
+    const url = ohmTileUrl(tile);
+    let group = byTile.get(url);
+    if (!group) byTile.set(url, (group = { url, keys: [], points: [] }));
+    group.keys.push(key);
+    group.points.push({ u, v });
+  }
+  const fresh: StoredTerritories[] = [];
+  // One tile at a time: they are a megabyte each, and OHM is a volunteer
+  // service.
+  for (const group of byTile.values()) {
+    try {
+      const res = await fetch(group.url, { signal: timeoutSignal(GEO_FETCH_TIMEOUT_MS) });
+      if (!res.ok) throw new Error(`OHM tile: ${res.status}`);
+      const found = territoriesInTile(await res.arrayBuffer(), group.points, langs);
+      group.keys.forEach((key, i) => {
+        memory.set(key, found[i]);
+        fresh.push({ key, territories: found[i], ts: now });
+      });
+    } catch {
+      // Unreachable: fall back on an answer past its age where there is one.
+      for (const key of group.keys) {
+        const old = stale.get(key);
+        if (old) memory.set(key, old);
+      }
+    }
+  }
+  await putTerritories(fresh);
+}

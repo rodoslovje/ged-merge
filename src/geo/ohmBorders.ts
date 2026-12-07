@@ -167,7 +167,7 @@ function str(value: number | string | boolean | undefined): string | undefined {
  *  they can read beats a faithful one they cannot. Where the two are the same
  *  language, as for the Monarchy's German crownlands, the fallback never
  *  fires. */
-function pickName(props: Record<string, number | string | boolean>, lang?: string): string | undefined {
+export function pickName(props: Record<string, number | string | boolean>, lang?: string): string | undefined {
   const local = lang ? str(props[`name_${lang}`]) : undefined;
   return local ?? str(props.name_en) ?? str(props.name);
 }

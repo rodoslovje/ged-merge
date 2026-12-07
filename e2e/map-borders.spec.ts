@@ -88,3 +88,58 @@ test("the borders chip draws OHM's territories for the year the filter ends at",
   await expect(page.locator("canvas.leaflet-tile")).toHaveCount(0);
   await expect(chip).not.toContainText("1880");
 });
+
+// The country of the event's own time, in the marker's event list. The lookup
+// reads a zoom-6 tile, and the only fixture is the zoom-10 one over Ljubljana —
+// so the place sits where, inside *its* zoom-6 tile, Ljubljana sits inside the
+// fixture: three tenths in from the top-left corner. The stub then answers with
+// Carniola's history whichever tile is asked for.
+const PERIOD = path.join(tmpdir(), "period-country.ged");
+const SPOT = ["3 MAP", "4 LATI N47.8", "4 LONG E12.9375"];
+writeFileSync(
+  PERIOD,
+  [
+    "0 HEAD", "1 GEDC", "2 VERS 5.5.1", "1 CHAR UTF-8",
+    "0 @I1@ INDI", "1 NAME Ana /Kovac/", "1 SEX F",
+    "1 BIRT", "2 DATE 12 JAN 1900", "2 PLAC Somewhere", ...SPOT,
+    "1 DEAT", "2 DATE 1995", "2 PLAC Somewhere", ...SPOT,
+    "0 TRLR", "",
+  ].join("\n"),
+  "utf-8",
+);
+
+test("an event in the marker's list names the country of its own time, asked for once", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("gedmerge.settings", JSON.stringify({ allowMapTiles: true }));
+  });
+  await page.route("**/basemaps.cartocdn.com/**", (route) => route.abort());
+  let tileRequests = 0;
+  await page.route("**/vtiles.openhistoricalmap.org/**", (route) => {
+    tileRequests++;
+    return route.fulfill({ contentType: "application/x-protobuf", body: TILE });
+  });
+
+  const openPanel = async () => {
+    await page.locator("input.file-input").first().setInputFiles(PERIOD);
+    await page.locator(".edit-person").first().waitFor({ timeout: 15000 });
+    await page.locator(".charts-open-btn").first().click();
+    await page.keyboard.press(MAP_KEY);
+    await page.locator(".map-count").first().waitFor({ timeout: 20000 });
+    await page.locator(".map-cluster").first().click();
+  };
+
+  await page.goto("/");
+  await openPanel();
+  const periods = page.locator(".map-panel-period");
+  await expect(periods).toHaveCount(2);
+  await expect(periods.nth(0)).toHaveText("Austria-Hungary · Duchy of Carniola");
+  await expect(periods.nth(1)).toHaveText("Slovenia");
+  // Two events at one coordinate are one question, and one tile.
+  expect(tileRequests).toBe(1);
+
+  // A new session answers from the browser's own store.
+  await page.reload();
+  await openPanel();
+  await expect(periods).toHaveCount(2);
+  expect(tileRequests).toBe(1);
+});
