@@ -1,4 +1,4 @@
-import type { PubEvent, PublishedTree } from "./model";
+import type { PubEvent, PubTerritory, PublishedTree } from "./model";
 
 /**
  * The family website's data as it is written into the page: each distinct
@@ -21,10 +21,17 @@ export interface PackedPlace {
   lon?: number;
 }
 
-type PackedEvent = Omit<PubEvent, "place" | "address" | "lat" | "lon"> & { pl?: number };
+type PackedEvent = Omit<PubEvent, "place" | "address" | "lat" | "lon" | "period"> & {
+  pl?: number;
+  /** The event's territories of the time, as numbers into `territories`. */
+  pt?: number[];
+};
 
 export interface PackedTree extends Omit<PublishedTree, "people" | "families"> {
   places?: PackedPlace[];
+  /** Every territory named on the site, once: a tree's events lie in the same
+   *  dozen lands and countries thousands of times over. */
+  territories?: PubTerritory[];
   people: (Omit<PublishedTree["people"][number], "events"> & { events?: PackedEvent[] })[];
   families: (Omit<PublishedTree["families"][number], "events" | "husband" | "wife" | "children"> & {
     events?: PackedEvent[];
@@ -41,9 +48,23 @@ const hasPlace = (e: PubEvent) => e.place !== undefined || e.address !== undefin
 export function packTree(tree: PublishedTree): PackedTree {
   const places: PackedPlace[] = [];
   const index = new Map<string, number>();
+  const territories: PubTerritory[] = [];
+  const territoryAt = new Map<string, number>();
+  const packPeriod = (period: PubTerritory[]): number[] =>
+    period.map((names) => {
+      const key = JSON.stringify(names);
+      let at = territoryAt.get(key);
+      if (at === undefined) {
+        at = territories.length;
+        territories.push(names);
+        territoryAt.set(key, at);
+      }
+      return at;
+    });
   const packEvent = (e: PubEvent): PackedEvent => {
     if (!hasPlace(e)) return e;
-    const { place, address, lat, lon, ...rest } = e;
+    const { place, address, lat, lon, period, ...event } = e;
+    const rest: PackedEvent = period ? { ...event, pt: packPeriod(period) } : event;
     const key = JSON.stringify([place, address, lat, lon]);
     let at = index.get(key);
     if (at === undefined) {
@@ -68,16 +89,23 @@ export function packTree(tree: PublishedTree): PackedTree {
     if (f.children) out.children = f.children.map(ref);
     return out;
   });
-  return places.length ? { ...tree, places, people, families } : { ...tree, people, families };
+  return {
+    ...tree,
+    ...(places.length ? { places } : null),
+    ...(territories.length ? { territories } : null),
+    people,
+    families,
+  };
 }
 
 /** The tree as the viewer reads it: every event with its own place fields. */
 export function unpackTree(packed: PackedTree): PublishedTree {
-  const { places, ...rest } = packed;
+  const { places, territories, ...rest } = packed;
   const unpackEvent = (e: PackedEvent): PubEvent => {
     if (e.pl === undefined || !places) return e;
-    const { pl, ...event } = e;
-    return { ...event, ...places[pl] };
+    const { pl, pt, ...event } = e;
+    const period = pt && territories ? pt.map((at) => territories[at]).filter(Boolean) : undefined;
+    return { ...event, ...places[pl], ...(period?.length ? { period } : null) };
   };
   const id = (r: number | string) => (typeof r === "number" ? rest.people[r].id : r);
   return {

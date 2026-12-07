@@ -168,8 +168,21 @@ export interface SiteIncludes {
   /** Photos: the website is then a ZIP, the page and its photos (see
    *  `photos.ts` for which photos may go in). */
   photos: boolean;
+  /** After an event's place, the land and country it belonged to at the time
+   *  (see {@link PubEvent.period}). Optional: options stored before it existed
+   *  read as off. */
+  periodCountry?: boolean;
 }
-export const SITE_INCLUDES: (keyof SiteIncludes)[] = ["photos", "sources", "addresses", "notes"];
+export const SITE_INCLUDES: (keyof SiteIncludes)[] = ["photos", "sources", "addresses", "notes", "periodCountry"];
+
+/** A territory's names as OpenHistoricalMap writes them (`name`, `name_en`,
+ *  `name_<lang>`), so the site names it in the visitor's language. */
+export type PubTerritory = Record<string, string>;
+
+/** Names the territories an event's place lay in at its date, smallest first
+ *  (the land, then the country). Injected by the exporter, which is what reads
+ *  OpenHistoricalMap; the model stays pure. */
+export type PeriodOf = (e: GedEvent) => PubTerritory[] | undefined;
 
 /** A source citation as the site shows it: the source, the cited page, a link. */
 export interface PubSource {
@@ -189,6 +202,10 @@ export interface PubEvent {
   place?: string;
   lat?: number;
   lon?: number;
+  /** The land and the country the place belonged to when the event happened,
+   *  smallest first — written into the page at export, so the site asks
+   *  nobody. Absent unless the author included it and it is known. */
+  period?: PubTerritory[];
   /** Cause of death. */
   cause?: string;
   /** The street address, with addresses published. */
@@ -302,6 +319,7 @@ function publishable(e: GedEvent): boolean {
 interface Ctx {
   include: SiteIncludes;
   settlements: Map<string, GeoCoord>;
+  periodOf?: PeriodOf;
 }
 
 /** A coordinate rounded to two decimals, about a kilometre: where a house's
@@ -407,6 +425,10 @@ function pubEvent(e: GedEvent, ctx: Ctx): PubEvent {
     out.lat = coord.lat;
     out.lon = coord.lon;
   }
+  // Only beside a place that is itself published. A land and a country say
+  // nothing finer than the settlement does, so a withheld house loses nothing.
+  const period = out.place && ctx.include.periodCountry ? ctx.periodOf?.(e) : undefined;
+  if (period?.length) out.period = period;
   if (e.cause?.trim()) out.cause = e.cause.trim();
   if (ctx.include.notes) {
     Object.assign(out, pubNotes(e.noteRefs));
@@ -484,8 +506,9 @@ export function buildPublishedTree(
   opts: PublishOptions,
   startId: string | undefined,
   now: Date = new Date(),
+  periodOf?: PeriodOf,
 ): PublishResult {
-  return runSteps(buildPublishedTreeSteps(ds, opts, startId, now));
+  return runSteps(buildPublishedTreeSteps(ds, opts, startId, now, undefined, periodOf));
 }
 
 /** {@link buildPublishedTree} as a stepped pass (see `steps.ts`): it yields
@@ -497,6 +520,7 @@ export function* buildPublishedTreeSteps(
   startId: string | undefined,
   now: Date = new Date(),
   progress?: (done: number, total: number) => void,
+  periodOf?: PeriodOf,
 ): Steps<PublishResult> {
   // People are walked twice — who is living, then what is published — and
   // families once; the living check is the slow half, so it counts too.
@@ -509,7 +533,7 @@ export function* buildPublishedTreeSteps(
     return true;
   };
   const inScope = scopeIds(ds, opts, startId);
-  const ctx: Ctx = { include: opts.include, settlements: opts.include.addresses ? new Map() : settlementCoords(ds) };
+  const ctx: Ctx = { include: opts.include, settlements: opts.include.addresses ? new Map() : settlementCoords(ds), periodOf };
   // The dead of the last `recentDeathYears` count as living too (Slovenia's
   // ZVOP-2 asks for 20 years), as the Privacy tool counts them.
   const privacy = { ...defaultPrivacyOptions(), alsoRecentlyDeceasedYears: opts.recentDeathYears };

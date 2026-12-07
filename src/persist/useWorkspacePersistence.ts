@@ -24,6 +24,7 @@ function clearRestoreMark(): void {
   try { localStorage.removeItem(RESTORE_MARK); } catch { /* as above */ }
 }
 import { clearDecisions } from "./geoDb";
+import { clearOhmTiles } from "../geo/ohmTileCache";
 import { hashFile, hasPermApi } from "./fingerprint";
 import { SerializedMain } from "./serializedMain";
 import type { ChangeJournal } from "../state/mainSync";
@@ -344,7 +345,9 @@ export function useWorkspacePersistence(opts: WorkspacePersistenceOptions) {
   // preferences, which the Privacy page says are only cleared with site data.
   async function handleClearCache() {
     if (!(await opts.confirmDialog(t("settings.data.clearConfirm"), t("confirm.continue")))) return;
-    await Promise.all([clearWorkspace(), clearDecisions()]);
+    // …and the border tiles kept from OpenHistoricalMap, which say which
+    // regions were looked at.
+    await Promise.all([clearWorkspace(), clearDecisions(), clearOhmTiles()]);
     // The Family website's remembered choices are part of the workspace too.
     clearStoredPublish();
     opts.clearMediaFolder();

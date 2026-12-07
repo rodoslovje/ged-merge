@@ -7,7 +7,6 @@ import {
   borderWeight,
   decodeBorderTile,
   gridCoords,
-  ohmTileUrl,
   ringLength,
   scanSpans,
   sourceCoords,
@@ -16,6 +15,7 @@ import {
   type DecodedTile,
   type TileCoords,
 } from "../../geo/ohmBorders";
+import { fetchOhmTile } from "../../geo/ohmTileCache";
 import { SANS } from "../exportSvg";
 
 // The period-borders layer: OpenHistoricalMap's administrative territories for
@@ -187,11 +187,9 @@ const BordersLayer = L.GridLayer.extend({
     const flight = self._pending.get(key);
     if (flight) return flight;
     const lang = (this.options as BordersLayerOptions).lang;
-    const request = fetch(ohmTileUrl(source))
-      .then((res) => {
-        if (!res.ok) throw new Error(`OHM tile ${key}: ${res.status}`);
-        return res.arrayBuffer();
-      })
+    // Through the browser's own store of tiles (see ohmTileCache): a region
+    // drawn before costs no request, and still draws offline.
+    const request = fetchOhmTile(source)
       .then((buf) => {
         const tile = decodeBorderTile(buf, lang);
         if (self._decoded.size >= DECODE_CACHE_MAX) {

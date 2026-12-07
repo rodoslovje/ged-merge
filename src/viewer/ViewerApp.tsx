@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Dataset, Family, Individual } from "../gedcom/types";
+import { pickName } from "../geo/territoryName";
 import { DEFAULT_SITE_DISPLAY, type PubFamily, type PubPerson, type PubSource, type PublishedTree, type PubEvent } from "../publish/model";
 import { NoteText } from "../ui/NoteText";
 import { pubId, xrefOf } from "../publish/hydrate";
@@ -743,7 +744,14 @@ function EventRows({ events, family, ages }: {
                   <MapIcon size={13} /> {where}
                 </button>
               ) : where}
-              {e.cause && <span className="site-event-cause"> ({e.cause})</span>}
+              {/* The land and country of the event's own time, written into
+                  the page at export: named in the visitor's language. */}
+              {e.period && (
+                <span className="site-event-period" title={t("map.periodCountry.tooltip")}>
+                  {" "}({e.period.map((names) => pickName(names, i18n.language)).filter(Boolean).join(", ")})
+                </span>
+              )}
+              {e.cause &&<span className="site-event-cause"> ({e.cause})</span>}
               {/* The ages at the event, each with its full age as tooltip. */}
               {ageBadges(ages?.(e))}
               {mapped === i && coord && (

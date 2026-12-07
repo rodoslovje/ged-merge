@@ -26,6 +26,7 @@ import { completesAddress, type PlaceProposal } from "../../geo/placeProposal";
 import { placeCollator } from "../../gedcom/place";
 import { DATE_DISPLAY_WORDS } from "../dateDisplayFormat";
 import { useSettingsSlice } from "../SettingsContext";
+import { usePeriodCountry } from "../usePeriodCountry";
 import { DateInput } from "./DateInput";
 import { joinDateTime, splitDateTime } from "../../gedcom/dateTime";
 import { dateEntryVersion } from "./DateEntryContext";
@@ -308,6 +309,10 @@ export function EventFieldsRow({
   // The coordinate this event actually carries (PLAC.MAP). Read from the model,
   // not the edited text, so it reflects what is in the file.
   const coord = ev?.place?.coord;
+  // Edit only (`lookup` is null elsewhere): beside a merge's two candidate
+  // values it would be one more thing to read past.
+  const periodCountry = usePeriodCountry();
+  const period = lookup ? periodCountry(coord, ev?.date) : "";
   // Whether the file uses coordinates at all: between them the two maps cover
   // every PLAC that carries a MAP (one for events with an address, one for those
   // without), so both empty means the file has none anywhere. A file that does
@@ -1195,6 +1200,14 @@ export function EventFieldsRow({
             onPick={(c) => commitAll({ coord: c })}
             onClear={() => commitAll({ coord: null })}
           />
+          )}
+          {/* The land and country the place belonged to when the event
+           *  happened — what the register that recorded it called them. Read
+           *  from the file's own date and coordinate, not the text being typed. */}
+          {period && (
+            <span className="edit-event-period" title={t("map.periodCountry.tooltip")}>
+              {period}
+            </span>
           )}
         </span>
         {extraField("addr", t("event.colAddr"), show.addr, addrField, addrForced, t("event.addr", { event: label }), {

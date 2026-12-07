@@ -152,6 +152,10 @@ export interface AppSettings extends NameDisplayOptions {
    *  (opt-in: tile requests reveal the viewed region). Until enabled the map
    *  draws on the bundled offline world outline. */
   allowMapTiles: boolean;
+  /** Name, beside an event's place, the land and country that place belonged
+   *  to when the event happened (from OpenHistoricalMap — so it only takes
+   *  effect while {@link allowMapTiles} is on). */
+  showPeriodCountry: boolean;
   /** Show the small per-person places map under the Edit view's events. */
   showEditMap: boolean;
   /** The Edit view's "Wider family" panel: whether it is open, and how far
@@ -234,6 +238,7 @@ const DEFAULTS: AppSettings = {
   searchSites: DEFAULT_SEARCH_SITES,
   indexExact: false,
   allowMapTiles: false,
+  showPeriodCountry: true,
   showEditMap: true,
   widerFamily: { open: true, controls: false, ancestors: 2, descendants: 1, others: 1, partners: false },
   mapBasemap: "",
@@ -504,6 +509,7 @@ function load(): AppSettings {
       searchSites: sanitizeSearchSites(parsed.searchSites),
       indexExact: bool(parsed.indexExact, DEFAULTS.indexExact),
       allowMapTiles: bool(parsed.allowMapTiles, DEFAULTS.allowMapTiles),
+      showPeriodCountry: bool(parsed.showPeriodCountry, DEFAULTS.showPeriodCountry),
       // Legacy home of this preference (before it moved into Settings).
       showEditMap: bool(parsed.showEditMap, localStorage.getItem("gedmerge-edit-map-hidden") !== "true"),
       widerFamily: sanitizeWiderFamily(parsed.widerFamily),

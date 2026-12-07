@@ -958,6 +958,19 @@ export function SettingsModal({ isOpen, onClose, themeMode, onThemeMode, onClear
                   ]}
                 />
               </label>
+              {/* Under the same opt-in as the tiles: the territories are read
+                  from OpenHistoricalMap's tiles. */}
+              <label className="settings-row settings-row-toggle">
+                <input
+                  type="checkbox"
+                  checked={settings.showPeriodCountry}
+                  onChange={(e) => set({ showPeriodCountry: e.target.checked })}
+                />
+                <span className="settings-row-text">
+                  <span className="settings-row-label">{t("settings.map.periodCountry")}</span>
+                  <span className="settings-hint">{t("settings.map.periodCountry.hint")}</span>
+                </span>
+              </label>
               {settings.mapBasemap === CUSTOM_BASEMAP && (
                 <label className="settings-row settings-format-row" title={t("settings.map.tileUrl.hint")}>
                   <span className="settings-row-text">

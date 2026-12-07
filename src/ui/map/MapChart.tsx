@@ -46,6 +46,7 @@ import {
 } from "./markerStyle";
 import { YearRangeSlider } from "./YearRangeSlider";
 import { bordersLayer, borderColors } from "./bordersLayer";
+import { usePeriodCountry } from "../usePeriodCountry";
 import { OHM_CREDIT } from "../../geo/ohmBorders";
 import { createBaseLayer } from "./baseLayer";
 import { basemapCredit } from "./basemapPresets";
@@ -815,6 +816,9 @@ export default function MapChart({ mainDs, rootId, startId, backLabel, onBack, o
     if (!panel) return [];
     return [...panel.points].sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999)).slice(0, PANEL_MAX_ROWS);
   }, [panel]);
+  const periodCountry = usePeriodCountry();
+  /** "Duchy of Carniola, Austria-Hungary" for one row, or "" when unknown. */
+  const periodLabel = (p: MapPoint): string => periodCountry(p.coord, p.dateKey);
 
   const root = mainDs.individuals.get(rootId);
   const selectedIndi = selectedPath ? mainDs.individuals.get(selectedPath) : undefined;
@@ -1258,6 +1262,15 @@ export default function MapChart({ mainDs, rootId, startId, backLabel, onBack, o
                         suggestions, as everywhere else the two appear together. */}
                     {p.address && <span className="place-suggestion-addr"> · {p.address}</span>}
                   </span>
+                  {/* The state the place stood in when the event happened —
+                      what the register that recorded it would have called the
+                      country. Absent while it is being looked up, and where
+                      OpenHistoricalMap has no territory for that time. */}
+                  {periodLabel(p) && (
+                    <span className="map-panel-period" title={t("map.periodCountry.tooltip")}>
+                      {periodLabel(p)}
+                    </span>
+                  )}
                   <span className="map-panel-people">
                     {p.personIds.map((id) => {
                       const kin = showKin ? kinship?.label(id) : undefined;

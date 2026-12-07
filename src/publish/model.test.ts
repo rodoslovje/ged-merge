@@ -346,6 +346,24 @@ describe("sources, notes and addresses", () => {
   const site = (addresses: boolean) =>
     buildPublishedTree(houses, opts({ living: "all", include: { sources: false, notes: false, addresses, photos: false } }), undefined, NOW).tree;
 
+  it("name the land and country of the event's time only when included, and only beside a published place", () => {
+    const names = [{ name: "Krain" }, { name: "Österreich-Ungarn" }];
+    const withPeriod = (periodCountry: boolean) =>
+      buildPublishedTree(
+        houses,
+        opts({ living: "all", include: { sources: false, notes: false, addresses: false, photos: false, periodCountry } }),
+        undefined,
+        NOW,
+        () => names,
+      ).tree;
+    const events = (tree: ReturnType<typeof withPeriod>) => tree.people.flatMap((p) => p.events ?? []);
+    const on = events(withPeriod(true));
+    expect(on.some((e) => e.period)).toBe(true);
+    expect(on.every((e) => (e.period ? e.place !== undefined : true))).toBe(true);
+    expect(on.filter((e) => e.place).every((e) => e.period === names)).toBe(true);
+    expect(events(withPeriod(false)).some((e) => e.period)).toBe(false);
+  });
+
   it("show a house at its settlement when addresses stay out", () => {
     const tree = site(false);
     const franc = byName(tree, "Franc")!.events!;
