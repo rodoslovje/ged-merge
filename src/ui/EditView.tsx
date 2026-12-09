@@ -1088,6 +1088,14 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
     const target = eventMediaTarget(node);
     return !!target && allowsChild(writeVersion, [target.raw.tag, node.tag], "OBJE");
   });
+  /** Take a photo off one event. A ref may stand for several links to the
+   *  same photo (the person's own and the event's): only the event's goes. */
+  const removeEventMedia = useStableHandler((node: GedNode, ref: MediaRef) => {
+    const target = eventMediaTarget(node);
+    if (!target) return;
+    const here = [ref, ...(ref.alsoAt ?? [])].find((a) => mediaRefOnEvent({ ...ref, ...a, alsoAt: undefined }, target.at));
+    if (here) handleDeleteMedia(target.owner, { eventTag: here.eventTag, eventIndex: here.eventIndex, objeIndex: here.objeIndex });
+  });
   // One object for good: a fresh one on every render would re-render every
   // event row that reads it.
   const eventMediaApi = useMemo<EventMediaApi>(
@@ -1096,10 +1104,11 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
       addTo: addEventMedia,
       openOn: openEventMedia,
       refsOn: eventMediaRefs,
+      removeFrom: removeEventMedia,
       addToFamily: addFamilyMedia,
       familyStrip: familyMediaStrip,
     }),
-    [canAddEventMedia, addEventMedia, openEventMedia, eventMediaRefs, addFamilyMedia, familyMediaStrip],
+    [canAddEventMedia, addEventMedia, openEventMedia, eventMediaRefs, removeEventMedia, addFamilyMedia, familyMediaStrip],
   );
 
   /** Remove the owner's media at `addr`. Mirrors `commitRemoveSource`:

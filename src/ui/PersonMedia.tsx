@@ -264,8 +264,8 @@ export function EventMediaThumbs({ node, count, stamp }: { node: GedNode; count:
   return (
     <span className="edit-event-media-tray">
       {items.map(({ url, ref }) => (
+        <span key={`${ref.eventTag ?? ""}.${ref.eventIndex ?? 0}.${ref.objeIndex}`} className="person-media-item">
         <button
-          key={`${ref.eventTag ?? ""}.${ref.eventIndex ?? 0}.${ref.objeIndex}`}
           type="button"
           className="tools-media-thumb-btn edit-event-media"
           {...tipProps(ref.title || t("event.mediaOpen"))}
@@ -279,6 +279,15 @@ export function EventMediaThumbs({ node, count, stamp }: { node: GedNode; count:
             <img src={url} className="tools-media-thumb" alt="" />
           )}
         </button>
+        <button
+          type="button"
+          className="person-card-detach person-media-delete"
+          title={t("media.delete")}
+          onClick={() => api.removeFrom(node, ref)}
+        >
+          &minus;
+        </button>
+        </span>
       ))}
     </span>
   );

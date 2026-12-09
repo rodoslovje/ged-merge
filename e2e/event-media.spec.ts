@@ -106,6 +106,16 @@ test("a photo added from an event's detail menu is saved on that event", async (
   await page.keyboard.press("Escape");
   await expect(page.locator(".edit-families .person-media-btn")).toHaveCount(1);
 
+  // A photo leaves its event by the − on its thumbnail.
+  await addToBurial();
+  await pick(page, "wedding.png");
+  await page.keyboard.press("Escape");
+  await expect(burial.locator(".edit-event-media")).toHaveCount(2);
+  await burial.locator(".edit-event-media").last().hover();
+  await burial.locator(".person-media-delete").last().click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(burial.locator(".edit-event-media")).toHaveCount(1);
+
   const saveBtn = page.locator(".app-head-actions .export-btn");
   await expect(saveBtn).toBeEnabled();
   await saveBtn.click();
