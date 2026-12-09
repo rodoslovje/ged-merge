@@ -1359,11 +1359,6 @@ export function EventFieldsRow({
               </a>
             </span>
           ))}
-          {/* The event's own photos and scans, a small thumbnail each; they
-              open just these in the viewer. */}
-          {mediaFiles > 0 && eventNode && eventMedia && (
-            <EventMediaThumbs node={eventNode} count={mediaFiles} stamp={ev} />
-          )}
           {/* Always the generic 🔗, never the site glyph — beside a ⛪ source
               citation a second ⛪ read as another citation, when this is only
               a media link. */}
@@ -1408,6 +1403,11 @@ export function EventFieldsRow({
               🔗
             </a>
           ))}
+          {/* The event's own photos and scans, a small thumbnail each; they
+              open just these in the viewer. Last, after every source and link. */}
+          {mediaFiles > 0 && eventNode && eventMedia && (
+            <EventMediaThumbs node={eventNode} count={mediaFiles} stamp={ev} />
+          )}
         </span>
         {/* The people this event names — godparents, witnesses, the officiant.
             They belong to the event, not to the person, so they are edited
