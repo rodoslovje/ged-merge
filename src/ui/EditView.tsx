@@ -2145,65 +2145,43 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
           }}
           onDrop={handleMediaDrop}
         >
-          <div className="edit-person-header">
-            <NameEditor
-              key={`name-${person.id}-${undoVersion}`}
-              person={person}
-              t={t}
-              lifespan={lifespan}
-              commit={commit}
-              focusOnMount={focusNextField.current === "name"}
-              onMounted={() => { focusNextField.current = null; }}
-              onEnterPastName={() => setBirtFocusNonce((n) => n + 1)}
-              mergeHighlight={mergeHighlight}
-              hasMatch={!!matchCompareId}
-              matchStatus={matchStatus}
-              onToggleMatchStatus={toggleMatchStatus}
-              kinship={
-                <StartPersonChip
-                  t={t}
-                  personId={person.id}
-                  startId={startId}
-                  startName={startPersonName}
-                  kinship={kinship}
-                  kinshipLineage={kinshipLineage}
-                  kinshipTooltip={kinshipTooltip}
-                  individuals={dataset.individuals}
-                  onChange={changeStart}
-                  onGoToStart={() => startId && navigate(startId)}
-                />
-              }
-              modified={changedPersonIds.has(person.id)}
-              controls={
-                <>
-                  {/* One switch for every long note on screen — the person's,
-                      the families', the events' and their associates'. */}
-                  <button
-                    type="button"
-                    className="edit-notes-fold-toggle"
-                    aria-pressed={notesFold.collapsed}
-                    aria-label={t(notesFold.collapsed ? "edit.notesExpandAll" : "edit.notesCollapseAll")}
-                    title={t(notesFold.collapsed ? "edit.notesExpandAllTooltip" : "edit.notesCollapseAllTooltip")}
-                    onClick={() => setNotesCollapsed(!notesFold.collapsed)}
-                  >
-                    <FoldNotesIcon size={16} folded={notesFold.collapsed} />
-                  </button>
-                  <button
-                    type="button"
-                    className="edit-delete-btn"
-                    title={t("edit.deletePersonTooltip")}
-                    onClick={handleDeletePerson}
-                  >
-                    <TrashIcon />
-                  </button>
-                </>
-              }
-            />
-          </div>
-          {/* The names, sex and ids on the left, the person's own photos to
-              their right — the photos take the room those short rows leave,
-              not a row of their own. */}
-          <div className="edit-person-facts">
+          {/* Under the card's top edge: the name, then the names, sex and ids
+              below it, on the left; the person's own photos to their right,
+              from the top — they take the room those short rows leave, not a
+              row of their own; and at the far end the card's controls with
+              the person's tasks under them. */}
+          <div className="edit-person-top">
+            <div className="edit-person-header">
+              <NameEditor
+                key={`name-${person.id}-${undoVersion}`}
+                person={person}
+                t={t}
+                lifespan={lifespan}
+                commit={commit}
+                focusOnMount={focusNextField.current === "name"}
+                onMounted={() => { focusNextField.current = null; }}
+                onEnterPastName={() => setBirtFocusNonce((n) => n + 1)}
+                mergeHighlight={mergeHighlight}
+                hasMatch={!!matchCompareId}
+                matchStatus={matchStatus}
+                onToggleMatchStatus={toggleMatchStatus}
+                kinship={
+                  <StartPersonChip
+                    t={t}
+                    personId={person.id}
+                    startId={startId}
+                    startName={startPersonName}
+                    kinship={kinship}
+                    kinshipLineage={kinshipLineage}
+                    kinshipTooltip={kinshipTooltip}
+                    individuals={dataset.individuals}
+                    onChange={changeStart}
+                    onGoToStart={() => startId && navigate(startId)}
+                  />
+                }
+                modified={changedPersonIds.has(person.id)}
+              />
+            </div>
             <div className="edit-person-facts-fields">
               <OtherNamesEditor
                 key={`names-${person.id}-${undoVersion}`}
@@ -2214,15 +2192,6 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
                 onAddLink={() => setSourceDialogTarget({ kind: "individual" })}
                 showAddNote={!notesAdded && !(person.noteRefs ?? []).some((r) => r.text.trim()) && !mergePreview.notes}
                 onAddNote={() => setNotesAdded(true)}
-                trailingControl={
-                  <ResearchSection
-                    filed={research.filed}
-                    t={t}
-                    onOpen={research.open}
-                    onToggleDone={research.toggleDone}
-                    onAdd={research.add}
-                  />
-                }
                 showAddMedia={!collectMediaRefs(person.raw, dataset.records).some((r) => mediaRefOnEvent(r, {}))}
                 onAddMedia={() => handleAddMedia({ kind: "individual" })}
                 addNameNonce={addNameNonce}
@@ -2300,6 +2269,37 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
                 onReorder: (from, to) => commit((indi) => reorderMedia(indi.raw, from, to)),
               }}
             />
+            <div className="edit-person-side">
+              <div className="edit-name-controls">
+                {/* One switch for every long note on screen — the person's,
+                    the families', the events' and their associates'. */}
+                <button
+                  type="button"
+                  className="edit-notes-fold-toggle"
+                  aria-pressed={notesFold.collapsed}
+                  aria-label={t(notesFold.collapsed ? "edit.notesExpandAll" : "edit.notesCollapseAll")}
+                  title={t(notesFold.collapsed ? "edit.notesExpandAllTooltip" : "edit.notesCollapseAllTooltip")}
+                  onClick={() => setNotesCollapsed(!notesFold.collapsed)}
+                >
+                  <FoldNotesIcon size={16} folded={notesFold.collapsed} />
+                </button>
+                <button
+                  type="button"
+                  className="edit-delete-btn"
+                  title={t("edit.deletePersonTooltip")}
+                  onClick={handleDeletePerson}
+                >
+                  <TrashIcon />
+                </button>
+              </div>
+              <ResearchSection
+                filed={research.filed}
+                t={t}
+                onOpen={research.open}
+                onToggleDone={research.toggleDone}
+                onAdd={research.add}
+              />
+            </div>
           </div>
           {((person.links ?? []).length > 0 || (person.sources ?? []).length > 0 || (mergeIncomingLinks.get("links")?.length ?? 0) > 0 || (mergeIncomingSources.get("links")?.length ?? 0) > 0) && (
             <div className="edit-record-section">
