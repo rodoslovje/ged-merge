@@ -824,6 +824,24 @@ export const FamilySection = memo(function FamilySection({
                   setPrivateFlag(f.raw, !f.private, formatOverrides.privacy ?? detectPrivacyStyle(dataset.records), writeVersionOf(formatOverrides)))}
             />
           )}
+          {/* The family's own photos, in the partner's row — beside the family
+              they belong to, and no taller than the card. Those of its events
+              stand on the event's row. A family rebuilt by an edit is a new
+              object, which is what re-reads them. */}
+          {fam && familyStrip && (
+            <PersonMedia
+              key={`fphotos-${fam.id}-${nodeId(fam)}-${undoVersion}`}
+              raw={fam.raw}
+              records={dataset.records}
+              refCtx={familyStrip.refCtx}
+              ownOnly
+              editable={{
+                onAdd: () => familyMedia?.addToFamily(fam),
+                onDelete: familyStrip.onDelete,
+                onReorder: familyStrip.onReorder,
+              }}
+            />
+          )}
           {/* The family's tasks at the row's far end, as the person's are. */}
           {fam && <FamilyResearch node={fam.raw} t={t} />}
         </div>
@@ -917,23 +935,6 @@ export const FamilySection = memo(function FamilySection({
           )}
         </div>
       </div>
-      {/* The family's own photos; those of its events open from the mark on
-          the event's row. A family rebuilt
-          by an edit is a new object, which is what re-reads them. */}
-      {fam && familyStrip && (
-        <PersonMedia
-          key={`fphotos-${fam.id}-${nodeId(fam)}-${undoVersion}`}
-          raw={fam.raw}
-          records={dataset.records}
-          refCtx={familyStrip.refCtx}
-          ownOnly
-          editable={{
-            onAdd: () => familyMedia?.addToFamily(fam),
-            onDelete: familyStrip.onDelete,
-            onReorder: familyStrip.onReorder,
-          }}
-        />
-      )}
       {fam && <FamilyAssociates fam={fam} addNonce={famAssocNonce} t={t} />}
       {fam && ((fam.links ?? []).length > 0 || (fam.sources ?? []).length > 0 || (famLinksMerge.links?.length ?? 0) > 0 || (famLinksMerge.sources?.length ?? 0) > 0) && (
         <div className="edit-record-section">

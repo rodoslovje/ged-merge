@@ -34,6 +34,7 @@ export function NameEditor({
   kinship,
   modified,
   controls,
+  media,
 }: {
   person: Individual;
   t: Translate;
@@ -57,6 +58,8 @@ export function NameEditor({
   modified?: boolean;
   /** Delete control, placed at the far right of the decision row (or the name row if no match). */
   controls?: ReactNode;
+  /** The person's own photos, right of the name (below it on a narrow screen). */
+  media?: ReactNode;
 }) {
   const settings = useSettingsSlice(SETTINGS_KEYS);
   const primary = primaryName(person);
@@ -149,6 +152,7 @@ export function NameEditor({
           {t("edit.tree.modified").charAt(0)}
         </span>
       )}
+      {media}
       {hasMatch ? (
         <div className="decision-bar edit-name-decisions">
           {MATCH_STATUSES.map((s) => (

@@ -2174,6 +2174,24 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
                 />
               }
               modified={changedPersonIds.has(person.id)}
+              media={
+                <PersonMedia
+                  // person.raw is mutated in place, so remount whenever this person
+                  // was rebuilt (fresh `Individual` identity → fresh nodeId) or a
+                  // shared OBJE record changed via another owner's edit (mediaGen),
+                  // to re-read the OBJE children (resolved files are blob-cached).
+                  key={`photos-${person.id}-${nodeId(person)}-${mediaGenRef.current}-${undoVersion}`}
+                  raw={person.raw}
+                  records={dataset.records}
+                  refCtx={mediaRefCtx}
+                  ownOnly
+                  editable={{
+                    onAdd: () => handleAddMedia({ kind: "individual" }),
+                    onDelete: (addr) => handleDeleteMedia({ kind: "individual" }, addr),
+                    onReorder: (from, to) => commit((indi) => reorderMedia(indi.raw, from, to)),
+                  }}
+                />
+              }
               controls={
                 <>
                   {/* One switch for every long note on screen — the person's,
@@ -2200,22 +2218,6 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
               }
             />
           </div>
-          <PersonMedia
-            // person.raw is mutated in place, so remount whenever this person
-            // was rebuilt (fresh `Individual` identity → fresh nodeId) or a
-            // shared OBJE record changed via another owner's edit (mediaGen),
-            // to re-read the OBJE children (resolved files are blob-cached).
-            key={`photos-${person.id}-${nodeId(person)}-${mediaGenRef.current}-${undoVersion}`}
-            raw={person.raw}
-            records={dataset.records}
-            refCtx={mediaRefCtx}
-            ownOnly
-            editable={{
-              onAdd: () => handleAddMedia({ kind: "individual" }),
-              onDelete: (addr) => handleDeleteMedia({ kind: "individual" }, addr),
-              onReorder: (from, to) => commit((indi) => reorderMedia(indi.raw, from, to)),
-            }}
-          />
           <OtherNamesEditor
             key={`names-${person.id}-${undoVersion}`}
             person={person}

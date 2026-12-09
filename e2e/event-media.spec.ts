@@ -99,7 +99,7 @@ test("a photo added from an event's detail menu is saved on that event", async (
   await expect(marriage.locator(".edit-event-media")).toBeVisible();
 
   // … and so does the family itself, from its one "+ Add" menu; only that one shows
-  // in the family's own strip.
+  // in the family's own strip, beside the partner.
   await page.locator(".edit-families .edit-name-chip-add", { hasText: /^\+ Add$/ }).click();
   await page.getByRole("option", { name: "Media", exact: true }).click();
   await pick(page, "obituary.png");

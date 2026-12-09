@@ -2945,6 +2945,8 @@ button:focus-visible {
    no room. */
 .edit-family-notes { flex: 0 1 auto; min-width: 0; }
 .edit-family-notes:empty { display: none; }
+/* The family's photos in the partner's row: the row's own gap spaces them. */
+.edit-family-card-row .person-media { margin: 0; }
 /* A family with nobody named yet: adding starts from its "+ Add" menu. */
 .edit-assoc--menu-added:empty { display: none; }
 /* Separate multiple spouse families with a divider above each subsequent one. */
@@ -4246,6 +4248,12 @@ button:focus-visible {
   align-items: center;
   gap: 8px;
   flex: none;
+}
+/* The person's photos right of the name; where they don't fit they wrap under
+   it, and on a narrow screen they always stand there. */
+.edit-name-row .person-media { margin: 0; }
+@media (max-width: 720px) {
+  .edit-name-row .person-media { flex-basis: 100%; }
 }
 /* Drop the Confirm/Reject/Defer buttons onto their own line beneath the name
    inputs, left-aligned (rather than wrapping centered into the name row). */
