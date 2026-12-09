@@ -2174,24 +2174,6 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
                 />
               }
               modified={changedPersonIds.has(person.id)}
-              media={
-                <PersonMedia
-                  // person.raw is mutated in place, so remount whenever this person
-                  // was rebuilt (fresh `Individual` identity → fresh nodeId) or a
-                  // shared OBJE record changed via another owner's edit (mediaGen),
-                  // to re-read the OBJE children (resolved files are blob-cached).
-                  key={`photos-${person.id}-${nodeId(person)}-${mediaGenRef.current}-${undoVersion}`}
-                  raw={person.raw}
-                  records={dataset.records}
-                  refCtx={mediaRefCtx}
-                  ownOnly
-                  editable={{
-                    onAdd: () => handleAddMedia({ kind: "individual" }),
-                    onDelete: (addr) => handleDeleteMedia({ kind: "individual" }, addr),
-                    onReorder: (from, to) => commit((indi) => reorderMedia(indi.raw, from, to)),
-                  }}
-                />
-              }
               controls={
                 <>
                   {/* One switch for every long note on screen — the person's,
@@ -2218,84 +2200,107 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
               }
             />
           </div>
-          <OtherNamesEditor
-            key={`names-${person.id}-${undoVersion}`}
-            person={person}
-            t={t}
-            commit={commit}
-            showAddLink={!(person.links ?? []).length && !(person.sources ?? []).length && !mergeIncomingLinks.get("links")?.length && !mergeIncomingSources.get("links")?.length}
-            onAddLink={() => setSourceDialogTarget({ kind: "individual" })}
-            showAddNote={!notesAdded && !(person.noteRefs ?? []).some((r) => r.text.trim()) && !mergePreview.notes}
-            onAddNote={() => setNotesAdded(true)}
-            trailingControl={
-              <ResearchSection
-                filed={research.filed}
+          {/* The names, sex and ids on the left, the person's own photos to
+              their right — the photos take the room those short rows leave,
+              not a row of their own. */}
+          <div className="edit-person-facts">
+            <div className="edit-person-facts-fields">
+              <OtherNamesEditor
+                key={`names-${person.id}-${undoVersion}`}
+                person={person}
                 t={t}
-                onOpen={research.open}
-                onToggleDone={research.toggleDone}
-                onAdd={research.add}
+                commit={commit}
+                showAddLink={!(person.links ?? []).length && !(person.sources ?? []).length && !mergeIncomingLinks.get("links")?.length && !mergeIncomingSources.get("links")?.length}
+                onAddLink={() => setSourceDialogTarget({ kind: "individual" })}
+                showAddNote={!notesAdded && !(person.noteRefs ?? []).some((r) => r.text.trim()) && !mergePreview.notes}
+                onAddNote={() => setNotesAdded(true)}
+                trailingControl={
+                  <ResearchSection
+                    filed={research.filed}
+                    t={t}
+                    onOpen={research.open}
+                    onToggleDone={research.toggleDone}
+                    onAdd={research.add}
+                  />
+                }
+                showAddMedia={!collectMediaRefs(person.raw, dataset.records).some((r) => mediaRefOnEvent(r, {}))}
+                onAddMedia={() => handleAddMedia({ kind: "individual" })}
+                addNameNonce={addNameNonce}
+                showAddFsId={!fsIdAdded && !(person.fsids ?? []).length && !mergePreview.fsids}
+                onAddFsId={() => setFsIdAdded(true)}
+                marriedNameTag={marriedNameTag}
+                version={dataset.version}
+                mergeNames={mergeAdditionalNames}
+                onTakeMergeNames={(then) => takePersonField("additionalNames", then)}
+                mergeNickname={mergePreview.nickname ? { value: mergePreview.nickname, ...mergeActions("nickname") } : undefined}
+                leadingControl={
+                  <>
+                    <SexToggle
+                      key={`sex-${person.id}`}
+                      person={person}
+                      t={t}
+                      commit={commit}
+                      version={dataset.version}
+                      merge={mergePreview.sex}
+                      onDecide={() => skipMergeField("sex")}
+                    />
+                    <PrivateToggle
+                      hint={altShiftLabel("L")}
+                      on={!!person.private}
+                      merge={mergePreview.private}
+                      t={t}
+                      target={t("edit.privateTarget.individual")}
+                      onToggle={() => mergePreview.private
+                        ? skipMergeField("private")
+                        : commit((indi) => setPrivateFlag(indi.raw, !indi.private, privacyStyle, writeVersion))}
+                    />
+                  </>
+                }
               />
-            }
-            showAddMedia={!collectMediaRefs(person.raw, dataset.records).some((r) => mediaRefOnEvent(r, {}))}
-            onAddMedia={() => handleAddMedia({ kind: "individual" })}
-            addNameNonce={addNameNonce}
-            showAddFsId={!fsIdAdded && !(person.fsids ?? []).length && !mergePreview.fsids}
-            onAddFsId={() => setFsIdAdded(true)}
-            marriedNameTag={marriedNameTag}
-            version={dataset.version}
-            mergeNames={mergeAdditionalNames}
-            onTakeMergeNames={(then) => takePersonField("additionalNames", then)}
-            mergeNickname={mergePreview.nickname ? { value: mergePreview.nickname, ...mergeActions("nickname") } : undefined}
-            leadingControl={
-              <>
-                <SexToggle
-                  key={`sex-${person.id}`}
+              {((person.fsids ?? []).length > 0 || fsIdAdded || mergePreview.fsids) && (
+                <FsIdEditor
+                  key={`fsid-${person.id}-${undoVersion}`}
                   person={person}
+                  preferredTag={fsIdTag}
+                  addOnMount={fsIdAdded && !(person.fsids ?? []).length}
                   t={t}
                   commit={commit}
-                  version={dataset.version}
-                  merge={mergePreview.sex}
-                  onDecide={() => skipMergeField("sex")}
+                  onEmptied={() => setFsIdAdded(false)}
+                  merge={mergePreview.fsids && { ...mergePreview.fsids, ...mergeActions("fsid") }}
                 />
-                <PrivateToggle
-                  hint={altShiftLabel("L")}
-                  on={!!person.private}
-                  merge={mergePreview.private}
-                  t={t}
-                  target={t("edit.privateTarget.individual")}
-                  onToggle={() => mergePreview.private
-                    ? skipMergeField("private")
-                    : commit((indi) => setPrivateFlag(indi.raw, !indi.private, privacyStyle, writeVersion))}
-                />
-              </>
-            }
-          />
-          {((person.fsids ?? []).length > 0 || fsIdAdded || mergePreview.fsids) && (
-            <FsIdEditor
-              key={`fsid-${person.id}-${undoVersion}`}
-              person={person}
-              preferredTag={fsIdTag}
-              addOnMount={fsIdAdded && !(person.fsids ?? []).length}
-              t={t}
-              commit={commit}
-              onEmptied={() => setFsIdAdded(false)}
-              merge={mergePreview.fsids && { ...mergePreview.fsids, ...mergeActions("fsid") }}
+              )}
+              <ExternalIdChips
+                exids={person.exids ?? []}
+                t={t}
+                commit={commit}
+                merge={mergePreview.exids && { exids: mergePreview.exids, ...mergeActions("exid") }}
+              />
+              <TranslationChips
+                items={(person.names[0]?.translations ?? []).map((tr) => ({ text: tr.full, lang: tr.lang }))}
+                t={t}
+                merge={mergePreview.translations && {
+                  items: mergePreview.translations.map((tr) => ({ text: tr.full, lang: tr.lang })),
+                  ...mergeActions("nameTranslations"),
+                }}
+              />
+            </div>
+            <PersonMedia
+              // person.raw is mutated in place, so remount whenever this person
+              // was rebuilt (fresh `Individual` identity → fresh nodeId) or a
+              // shared OBJE record changed via another owner's edit (mediaGen),
+              // to re-read the OBJE children (resolved files are blob-cached).
+              key={`photos-${person.id}-${nodeId(person)}-${mediaGenRef.current}-${undoVersion}`}
+              raw={person.raw}
+              records={dataset.records}
+              refCtx={mediaRefCtx}
+              ownOnly
+              editable={{
+                onAdd: () => handleAddMedia({ kind: "individual" }),
+                onDelete: (addr) => handleDeleteMedia({ kind: "individual" }, addr),
+                onReorder: (from, to) => commit((indi) => reorderMedia(indi.raw, from, to)),
+              }}
             />
-          )}
-          <ExternalIdChips
-            exids={person.exids ?? []}
-            t={t}
-            commit={commit}
-            merge={mergePreview.exids && { exids: mergePreview.exids, ...mergeActions("exid") }}
-          />
-          <TranslationChips
-            items={(person.names[0]?.translations ?? []).map((tr) => ({ text: tr.full, lang: tr.lang }))}
-            t={t}
-            merge={mergePreview.translations && {
-              items: mergePreview.translations.map((tr) => ({ text: tr.full, lang: tr.lang })),
-              ...mergeActions("nameTranslations"),
-            }}
-          />
+          </div>
           {((person.links ?? []).length > 0 || (person.sources ?? []).length > 0 || (mergeIncomingLinks.get("links")?.length ?? 0) > 0 || (mergeIncomingSources.get("links")?.length ?? 0) > 0) && (
             <div className="edit-record-section">
               <LinksEditor
