@@ -80,10 +80,10 @@ test("a photo added from an event's detail menu is saved on that event", async (
   await expect(page.locator(".media-lightbox-context")).toContainText("Burial");
   await page.keyboard.press("Escape");
 
-  // The burial's row now carries a mark, which opens its photos again; the
+  // The burial's row now carries the photo's thumbnail, which opens it again; the
   // strip under the name is for the person's own photos, so it stays away.
   const mark = burial.locator(".edit-event-media");
-  await expect(mark).toBeVisible();
+  await expect(mark.locator("img")).toBeVisible();
   await expect(page.locator(".edit-person .person-media-btn")).toHaveCount(0);
   await mark.click();
   await expect(page.locator(".media-lightbox-context")).toContainText("Burial");

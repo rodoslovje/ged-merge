@@ -18,6 +18,7 @@ import { isTallNoteList, NOTE_CHIP_CH, NotesEditor } from "./NotesEditor";
 import { useAssoc } from "./AssocContext";
 import { useResearch } from "./ResearchContext";
 import { useEventMedia } from "./EventMediaContext";
+import { EventMediaThumbs } from "../PersonMedia";
 import { ResearchRefs } from "./ResearchSection";
 import { EventAssociates } from "./EventAssociates";
 import { SuggestInput } from "./SuggestInput";
@@ -1358,17 +1359,10 @@ export function EventFieldsRow({
               </a>
             </span>
           ))}
-          {/* The event's own photos and scans: one mark for them all, which
-              opens just these in the viewer. */}
+          {/* The event's own photos and scans, a small thumbnail each; they
+              open just these in the viewer. */}
           {mediaFiles > 0 && eventNode && eventMedia && (
-            <button
-              type="button"
-              className="link-icon edit-link-icon edit-event-media"
-              {...tipProps(t("event.mediaOpen"))}
-              onClick={() => eventMedia.openOn(eventNode)}
-            >
-              🖼{mediaFiles > 1 ? <span className="edit-event-media-count">{mediaFiles}</span> : null}
-            </button>
+            <EventMediaThumbs node={eventNode} count={mediaFiles} stamp={ev} />
           )}
           {/* Always the generic 🔗, never the site glyph — beside a ⛪ source
               citation a second ⛪ read as another citation, when this is only

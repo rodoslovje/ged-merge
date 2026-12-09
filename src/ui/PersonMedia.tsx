@@ -8,6 +8,8 @@ import { collectMediaRefs, isPrimaryMedia, mediaRefOnEvent, type MediaAddress, t
 import { mediaKindOf } from "./mediaPath";
 import { cropFit } from "./cropFit";
 import { eventDisplayLabel } from "../gedcom/eventTags";
+import { useEventMedia } from "./edit/EventMediaContext";
+import { tipProps } from "./IconTip";
 
 /** Edit-mode controls for a record's media tray. When supplied, the tray always
  *  renders (even with no photos), each thumb gains a delete affordance and can
@@ -212,6 +214,73 @@ export function PersonMedia({ raw, records, refCtx, editable, ownOnly }: Props) 
         </button>
       )}
     </div>
+  );
+}
+
+/** An event's own photos on its row in Edit: a small thumbnail each, which
+ *  opens the viewer on that photo among the event's. Until the media folder is
+ *  connected — or when none of the files is in it — one 🖼 mark with their
+ *  count stands for them all, and asks for the folder. `stamp` is the built
+ *  event: a new one means its lines were edited, so the links are read again. */
+export function EventMediaThumbs({ node, count, stamp }: { node: GedNode; count: number; stamp: unknown }) {
+  const api = useEventMedia();
+  const { folderName, resolveFile } = useMediaFolder();
+  const { t } = useTranslation();
+  const [items, setItems] = useState<{ url: string; ref: MediaRef }[]>([]);
+
+  useEffect(() => {
+    if (!api || !folderName) {
+      setItems([]);
+      return;
+    }
+    const refs = api.refsOn(node);
+    let cancelled = false;
+    Promise.all(refs.map((r) => resolveFile(r.file))).then((urls) => {
+      if (cancelled) return;
+      setItems(
+        refs
+          .map((ref, i) => ({ url: urls[i], ref }))
+          .filter((x): x is { url: string; ref: MediaRef } => x.url !== null),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, folderName, resolveFile, node, stamp]);
+
+  if (!api) return null;
+  if (items.length === 0) {
+    return (
+      <button
+        type="button"
+        className="link-icon edit-link-icon edit-event-media"
+        {...tipProps(t("event.mediaOpen"))}
+        onClick={() => api.openOn(node)}
+      >
+        🖼{count > 1 ? <span className="edit-event-media-count">{count}</span> : null}
+      </button>
+    );
+  }
+  return (
+    <span className="edit-event-media-tray">
+      {items.map(({ url, ref }) => (
+        <button
+          key={`${ref.eventTag ?? ""}.${ref.eventIndex ?? 0}.${ref.objeIndex}`}
+          type="button"
+          className="tools-media-thumb-btn edit-event-media"
+          {...tipProps(ref.title || t("event.mediaOpen"))}
+          onClick={() => api.openOn(node, ref)}
+        >
+          {mediaKindOf(ref.file) === "pdf" ? (
+            <span className="tools-media-thumb tools-media-doc" aria-hidden="true">📄</span>
+          ) : ref.crop ? (
+            <CroppedImg url={url} crop={ref.crop} size={28} className="tools-media-thumb" />
+          ) : (
+            <img src={url} className="tools-media-thumb" alt="" />
+          )}
+        </button>
+      ))}
+    </span>
   );
 }
 

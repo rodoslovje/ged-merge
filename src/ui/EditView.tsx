@@ -1057,7 +1057,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
   });
   /** Show an event's photos alone. With no media folder there is nothing to
    *  show them from, so that is asked for first. */
-  const openEventMedia = useStableHandler((node: GedNode) => {
+  const openEventMedia = useStableHandler((node: GedNode, start?: MediaAddress) => {
     const target = eventMediaTarget(node);
     if (!target) return;
     if (!folderName) {
@@ -1069,7 +1069,11 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
       });
       return;
     }
-    openPerson(target.raw, dataset.records, 0, mediaCtxFor(target.owner), false, target.at);
+    openPerson(target.raw, dataset.records, start ?? 0, mediaCtxFor(target.owner), false, target.at);
+  });
+  const eventMediaRefs = useStableHandler((node: GedNode) => {
+    const target = eventMediaTarget(node);
+    return target ? collectMediaRefs(target.raw, dataset.records).filter((r) => mediaRefOnEvent(r, target.at)) : [];
   });
   const addFamilyMedia = useStableHandler((fam: Family) => handleAddMedia({ kind: "family", fam }));
   const familyMediaStrip = useStableHandler((fam: Family) => {
@@ -1091,10 +1095,11 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
       canAddTo: canAddEventMedia,
       addTo: addEventMedia,
       openOn: openEventMedia,
+      refsOn: eventMediaRefs,
       addToFamily: addFamilyMedia,
       familyStrip: familyMediaStrip,
     }),
-    [canAddEventMedia, addEventMedia, openEventMedia, addFamilyMedia, familyMediaStrip],
+    [canAddEventMedia, addEventMedia, openEventMedia, eventMediaRefs, addFamilyMedia, familyMediaStrip],
   );
 
   /** Remove the owner's media at `addr`. Mirrors `commitRemoveSource`:
