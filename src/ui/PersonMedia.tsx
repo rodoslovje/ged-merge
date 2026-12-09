@@ -4,7 +4,7 @@ import { cropOf, isPointer, looksLikeUrl, objeNodesFor, type CropRegion } from "
 import { useMediaFolder } from "./MediaFolderContext";
 import { useTranslation } from "react-i18next";
 import { useMediaViewer, type MediaItem, type MediaRefContext } from "./MediaViewer";
-import { collectMediaRefs, isPrimaryMedia, type MediaAddress, type MediaRef } from "../gedcom/media";
+import { collectMediaRefs, isPrimaryMedia, mediaRefOnEvent, type MediaAddress, type MediaRef } from "../gedcom/media";
 import { mediaKindOf } from "./mediaPath";
 import { cropFit } from "./cropFit";
 import { eventDisplayLabel } from "../gedcom/eventTags";
@@ -30,6 +30,9 @@ interface Props {
   refCtx?: MediaRefContext;
   /** When set, the tray is editable (add / delete / reorder); see {@link MediaEditControls}. */
   editable?: MediaEditControls;
+  /** Show only the media linked on the record itself. Media of its events is
+   *  left to the mark on each event's row (Edit), which opens it. */
+  ownOnly?: boolean;
 }
 
 /** The first local *image* from a person's OBJE links (with the link's crop
@@ -104,7 +107,7 @@ export function CroppedImg({
  *  trailing "+" to add another photo. Renders nothing when the person has no
  *  photos; the empty-state "add photo" affordance is a chip in EditView's
  *  actions row instead. */
-export function PersonMedia({ raw, records, refCtx, editable }: Props) {
+export function PersonMedia({ raw, records, refCtx, editable, ownOnly }: Props) {
   const { folderName, resolveFile } = useMediaFolder();
   const { openPerson } = useMediaViewer();
   const { t } = useTranslation();
@@ -113,7 +116,10 @@ export function PersonMedia({ raw, records, refCtx, editable }: Props) {
   const [items, setItems] = useState<{ url: string; ref: MediaRef }[]>([]);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
 
-  const refs = useMemo(() => collectMediaRefs(raw, records), [raw, records]);
+  const refs = useMemo(() => {
+    const all = collectMediaRefs(raw, records);
+    return ownOnly ? all.filter((r) => mediaRefOnEvent(r, {})) : all;
+  }, [raw, records, ownOnly]);
 
   useEffect(() => {
     if (!folderName || refs.length === 0) {
@@ -167,7 +173,7 @@ export function PersonMedia({ raw, records, refCtx, editable }: Props) {
             type="button"
             className="person-media-btn"
             title={eventLabel ? `${t("media.enlarge")} · ${eventLabel}` : t("media.enlarge")}
-            onClick={() => openPerson(raw, records, i, refCtx)}
+            onClick={() => openPerson(raw, records, ownOnly ? ref : i, refCtx, false, ownOnly ? {} : undefined)}
           >
             {mediaKindOf(ref.file) === "pdf" ? (
               <span className="person-media-thumb person-media-doc" aria-hidden="true">📄</span>

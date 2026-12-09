@@ -917,7 +917,8 @@ export const FamilySection = memo(function FamilySection({
           )}
         </div>
       </div>
-      {/* The family's own photos, and those of its events. A family rebuilt
+      {/* The family's own photos; those of its events open from the mark on
+          the event's row. A family rebuilt
           by an edit is a new object, which is what re-reads them. */}
       {fam && familyStrip && (
         <PersonMedia
@@ -925,6 +926,7 @@ export const FamilySection = memo(function FamilySection({
           raw={fam.raw}
           records={dataset.records}
           refCtx={familyStrip.refCtx}
+          ownOnly
           editable={{
             onAdd: () => familyMedia?.addToFamily(fam),
             onDelete: familyStrip.onDelete,

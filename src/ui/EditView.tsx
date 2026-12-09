@@ -137,7 +137,7 @@ import { MediaLinkDialog } from "./MediaLinkDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PersonMedia } from "./PersonMedia";
 import { useMediaViewer, type MediaEditFields, type MediaRefContext } from "./MediaViewer";
-import { collectMediaRefs, mediaNodeAt, type MediaAddress, type MediaRef } from "../gedcom/media";
+import { collectMediaRefs, mediaNodeAt, mediaRefOnEvent, type MediaAddress, type MediaRef } from "../gedcom/media";
 import { SINGLE_EVENT_TAGS } from "../gedcom/eventTags";
 import { leftTarget, useDropHighlight } from "./useDropHighlight";
 import { TrashIcon } from "./icons/TrashIcon";
@@ -2195,6 +2195,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
             raw={person.raw}
             records={dataset.records}
             refCtx={mediaRefCtx}
+            ownOnly
             editable={{
               onAdd: () => handleAddMedia({ kind: "individual" }),
               onDelete: (addr) => handleDeleteMedia({ kind: "individual" }, addr),
@@ -2219,7 +2220,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
                 onAdd={research.add}
               />
             }
-            showAddMedia={collectMediaRefs(person.raw, dataset.records).length === 0}
+            showAddMedia={!collectMediaRefs(person.raw, dataset.records).some((r) => mediaRefOnEvent(r, {}))}
             onAddMedia={() => handleAddMedia({ kind: "individual" })}
             addNameNonce={addNameNonce}
             showAddFsId={!fsIdAdded && !(person.fsids ?? []).length && !mergePreview.fsids}
