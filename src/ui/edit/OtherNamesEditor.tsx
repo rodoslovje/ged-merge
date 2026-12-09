@@ -22,7 +22,6 @@ export function OtherNamesEditor({
   onAddLink,
   showAddNote,
   onAddNote,
-  trailingControl,
   showAddMedia,
   onAddMedia,
   showAddFsId,
@@ -44,9 +43,6 @@ export function OtherNamesEditor({
   onAddNote: () => void;
   /** True when no research note is filed under the person yet (the section
    * hosts adding once there is one). */
-  /** What stands at the row's far end, apart from the chips that add the
-   *  person's data — their tasks. */
-  trailingControl?: ReactNode;
   /** True when the person has no media yet, so an empty-state "+ Add media"
    * chip belongs in this row (the tray hosts adding once photos exist). */
   showAddMedia: boolean;
@@ -250,7 +246,6 @@ export function OtherNamesEditor({
           </button>
         )}
         {!hasNamesContent && addNameBtn}
-        {trailingControl}
       </div>
     </div>
   );

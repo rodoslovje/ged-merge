@@ -2945,6 +2945,8 @@ button:focus-visible {
    no room. */
 .edit-family-notes { flex: 0 1 auto; min-width: 0; }
 .edit-family-notes:empty { display: none; }
+/* The family's photos in the partner's row: the row's own gap spaces them. */
+.edit-family-card-row .person-media { margin: 0; }
 /* A family with nobody named yet: adding starts from its "+ Add" menu. */
 .edit-assoc--menu-added:empty { display: none; }
 /* Separate multiple spouse families with a divider above each subsequent one. */
@@ -4247,6 +4249,35 @@ button:focus-visible {
   gap: 8px;
   flex: none;
 }
+/* The top of the person's card as a grid: the name and, under it, the names,
+   sex and ids on the left; the person's photos to their right, from the top
+   edge down, in the room those short rows leave; the card's controls and the
+   person's tasks at the far end. The second row takes what the photos need
+   beyond the name, so the name's row stays its own height. On a narrow
+   screen the photos stand under the name, above the rows. */
+.edit-person-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "head media side" "fields media side";
+  column-gap: 12px;
+}
+.edit-person-top > .edit-person-header { grid-area: head; }
+.edit-person-facts-fields { grid-area: fields; min-width: 0; }
+.edit-person-top > .person-media { grid-area: media; max-width: 40vw; justify-content: flex-end; align-content: flex-start; }
+.edit-person-side { grid-area: side; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 18rem; }
+/* The tasks moved here from the chip row under the name: they keep its size,
+   and "+ Task" stays in sight as it did there. */
+.edit-person-side .research-section { font-size: 0.85rem; color: var(--muted); }
+.edit-person-side .edit-name-chip-add { opacity: 1; }
+@media (max-width: 720px) {
+  .edit-person-top {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto;
+    grid-template-areas: "head head" "media media" "fields side";
+  }
+  .edit-person-top > .person-media { max-width: none; justify-content: flex-start; }
+}
 /* Drop the Confirm/Reject/Defer buttons onto their own line beneath the name
    inputs, left-aligned (rather than wrapping centered into the name row). */
 .edit-name-decisions {
@@ -5383,6 +5414,9 @@ a.source-ref.source-ref--fallback { opacity: 0.6; }
 .icon-tip-actions .btn-secondary { text-decoration: none; padding: 8px 14px; }
 /* Edit mode: a legacy link row collapsed to its icon (click to edit). */
 .edit-link-icon { cursor: pointer; }
+/* An event's photos on its row: small thumbnails side by side. */
+.edit-event-media-tray { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; vertical-align: middle; }
+.edit-event-media-tray .tools-media-doc { display: inline-flex; }
 /* How many photos an event carries, beside the mark that opens them. */
 .edit-event-media-count { margin-left: 2px; font-size: 0.75em; color: var(--muted); }
 /* A relative's name rendered as a jump-to-person link. */

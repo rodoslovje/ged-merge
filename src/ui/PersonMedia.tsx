@@ -4,10 +4,12 @@ import { cropOf, isPointer, looksLikeUrl, objeNodesFor, type CropRegion } from "
 import { useMediaFolder } from "./MediaFolderContext";
 import { useTranslation } from "react-i18next";
 import { useMediaViewer, type MediaItem, type MediaRefContext } from "./MediaViewer";
-import { collectMediaRefs, isPrimaryMedia, type MediaAddress, type MediaRef } from "../gedcom/media";
+import { collectMediaRefs, isPrimaryMedia, mediaRefOnEvent, type MediaAddress, type MediaRef } from "../gedcom/media";
 import { mediaKindOf } from "./mediaPath";
 import { cropFit } from "./cropFit";
 import { eventDisplayLabel } from "../gedcom/eventTags";
+import { useEventMedia } from "./edit/EventMediaContext";
+import { tipProps } from "./IconTip";
 
 /** Edit-mode controls for a record's media tray. When supplied, the tray always
  *  renders (even with no photos), each thumb gains a delete affordance and can
@@ -30,6 +32,9 @@ interface Props {
   refCtx?: MediaRefContext;
   /** When set, the tray is editable (add / delete / reorder); see {@link MediaEditControls}. */
   editable?: MediaEditControls;
+  /** Show only the media linked on the record itself. Media of its events is
+   *  left to the mark on each event's row (Edit), which opens it. */
+  ownOnly?: boolean;
 }
 
 /** The first local *image* from a person's OBJE links (with the link's crop
@@ -104,7 +109,7 @@ export function CroppedImg({
  *  trailing "+" to add another photo. Renders nothing when the person has no
  *  photos; the empty-state "add photo" affordance is a chip in EditView's
  *  actions row instead. */
-export function PersonMedia({ raw, records, refCtx, editable }: Props) {
+export function PersonMedia({ raw, records, refCtx, editable, ownOnly }: Props) {
   const { folderName, resolveFile } = useMediaFolder();
   const { openPerson } = useMediaViewer();
   const { t } = useTranslation();
@@ -113,7 +118,10 @@ export function PersonMedia({ raw, records, refCtx, editable }: Props) {
   const [items, setItems] = useState<{ url: string; ref: MediaRef }[]>([]);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
 
-  const refs = useMemo(() => collectMediaRefs(raw, records), [raw, records]);
+  const refs = useMemo(() => {
+    const all = collectMediaRefs(raw, records);
+    return ownOnly ? all.filter((r) => mediaRefOnEvent(r, {})) : all;
+  }, [raw, records, ownOnly]);
 
   useEffect(() => {
     if (!folderName || refs.length === 0) {
@@ -166,8 +174,8 @@ export function PersonMedia({ raw, records, refCtx, editable }: Props) {
           <button
             type="button"
             className="person-media-btn"
-            title={eventLabel ? `${t("media.enlarge")} · ${eventLabel}` : t("media.enlarge")}
-            onClick={() => openPerson(raw, records, i, refCtx)}
+            title={eventLabel ? `${ref.title || t("media.enlarge")} · ${eventLabel}` : ref.title || t("media.enlarge")}
+            onClick={() => openPerson(raw, records, ownOnly ? ref : i, refCtx, false, ownOnly ? {} : undefined)}
           >
             {mediaKindOf(ref.file) === "pdf" ? (
               <span className="person-media-thumb person-media-doc" aria-hidden="true">📄</span>
@@ -206,6 +214,82 @@ export function PersonMedia({ raw, records, refCtx, editable }: Props) {
         </button>
       )}
     </div>
+  );
+}
+
+/** An event's own photos on its row in Edit: a small thumbnail each, which
+ *  opens the viewer on that photo among the event's. Until the media folder is
+ *  connected — or when none of the files is in it — one 🖼 mark with their
+ *  count stands for them all, and asks for the folder. `stamp` is the built
+ *  event: a new one means its lines were edited, so the links are read again. */
+export function EventMediaThumbs({ node, count, stamp }: { node: GedNode; count: number; stamp: unknown }) {
+  const api = useEventMedia();
+  const { folderName, resolveFile } = useMediaFolder();
+  const { t } = useTranslation();
+  const [items, setItems] = useState<{ url: string; ref: MediaRef }[]>([]);
+
+  useEffect(() => {
+    if (!api || !folderName) {
+      setItems([]);
+      return;
+    }
+    const refs = api.refsOn(node);
+    let cancelled = false;
+    Promise.all(refs.map((r) => resolveFile(r.file))).then((urls) => {
+      if (cancelled) return;
+      setItems(
+        refs
+          .map((ref, i) => ({ url: urls[i], ref }))
+          .filter((x): x is { url: string; ref: MediaRef } => x.url !== null),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, folderName, resolveFile, node, stamp]);
+
+  if (!api) return null;
+  if (items.length === 0) {
+    return (
+      <button
+        type="button"
+        className="link-icon edit-link-icon edit-event-media"
+        {...tipProps(t("event.mediaOpen"))}
+        onClick={() => api.openOn(node)}
+      >
+        🖼{count > 1 ? <span className="edit-event-media-count">{count}</span> : null}
+      </button>
+    );
+  }
+  return (
+    <span className="edit-event-media-tray">
+      {items.map(({ url, ref }) => (
+        <span key={`${ref.eventTag ?? ""}.${ref.eventIndex ?? 0}.${ref.objeIndex}`} className="person-media-item">
+        <button
+          type="button"
+          className="tools-media-thumb-btn edit-event-media"
+          {...tipProps(ref.title || t("event.mediaOpen"))}
+          onClick={() => api.openOn(node, ref)}
+        >
+          {mediaKindOf(ref.file) === "pdf" ? (
+            <span className="tools-media-thumb tools-media-doc" aria-hidden="true">📄</span>
+          ) : ref.crop ? (
+            <CroppedImg url={url} crop={ref.crop} size={28} className="tools-media-thumb" />
+          ) : (
+            <img src={url} className="tools-media-thumb" alt="" />
+          )}
+        </button>
+        <button
+          type="button"
+          className="person-card-detach person-media-delete"
+          title={t("media.delete")}
+          onClick={() => api.removeFrom(node, ref)}
+        >
+          &minus;
+        </button>
+        </span>
+      ))}
+    </span>
   );
 }
 

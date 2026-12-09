@@ -13,8 +13,14 @@ export interface EventMediaApi {
   canAddTo: (node: GedNode) => boolean;
   /** Open the media picker to add photos to `node`. */
   addTo: (node: GedNode) => void;
-  /** Show the photos of `node` (an event) in the viewer. */
-  openOn: (node: GedNode) => void;
+  /** Show the photos of `node` (an event) in the viewer, opened on the one
+   *  at `start` when given. */
+  openOn: (node: GedNode, start?: MediaAddress) => void;
+  /** The local media files linked on `node` (an event), in viewer order. */
+  refsOn: (node: GedNode) => MediaRef[];
+  /** Take the photo `ref` (one of `refsOn(node)`) off the event `node`, after
+   *  asking. A link to the same photo on the record itself stays. */
+  removeFrom: (node: GedNode, ref: MediaRef) => void;
   /** Open the media picker to add photos to a family itself. */
   addToFamily: (fam: Family) => void;
   /** What a family's own strip of photos needs: the viewer's edit context,

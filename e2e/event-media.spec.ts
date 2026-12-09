@@ -79,11 +79,12 @@ test("a photo added from an event's detail menu is saved on that event", async (
   // The photo opens for its details, named as the burial's.
   await expect(page.locator(".media-lightbox-context")).toContainText("Burial");
   await page.keyboard.press("Escape");
-  await expect(page.locator(".edit-person .person-media-btn")).toHaveCount(1);
 
-  // The burial's row now carries a mark, which opens its photos again.
+  // The burial's row now carries the photo's thumbnail, which opens it again; the
+  // strip under the name is for the person's own photos, so it stays away.
   const mark = burial.locator(".edit-event-media");
-  await expect(mark).toBeVisible();
+  await expect(mark.locator("img")).toBeVisible();
+  await expect(page.locator(".edit-person .person-media-btn")).toHaveCount(0);
   await mark.click();
   await expect(page.locator(".media-lightbox-context")).toContainText("Burial");
   await page.keyboard.press("Escape");
@@ -97,13 +98,23 @@ test("a photo added from an event's detail menu is saved on that event", async (
   await page.keyboard.press("Escape");
   await expect(marriage.locator(".edit-event-media")).toBeVisible();
 
-  // … and so does the family itself, from its one "+ Add" menu; both show in
-  // the family's own strip.
+  // … and so does the family itself, from its one "+ Add" menu; only that one shows
+  // in the family's own strip, beside the partner.
   await page.locator(".edit-families .edit-name-chip-add", { hasText: /^\+ Add$/ }).click();
   await page.getByRole("option", { name: "Media", exact: true }).click();
   await pick(page, "obituary.png");
   await page.keyboard.press("Escape");
-  await expect(page.locator(".edit-families .person-media-btn")).toHaveCount(2);
+  await expect(page.locator(".edit-families .person-media-btn")).toHaveCount(1);
+
+  // A photo leaves its event by the − on its thumbnail.
+  await addToBurial();
+  await pick(page, "wedding.png");
+  await page.keyboard.press("Escape");
+  await expect(burial.locator(".edit-event-media")).toHaveCount(2);
+  await burial.locator(".edit-event-media").last().hover();
+  await burial.locator(".person-media-delete").last().click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(burial.locator(".edit-event-media")).toHaveCount(1);
 
   const saveBtn = page.locator(".app-head-actions .export-btn");
   await expect(saveBtn).toBeEnabled();

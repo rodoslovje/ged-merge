@@ -137,7 +137,7 @@ import { MediaLinkDialog } from "./MediaLinkDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PersonMedia } from "./PersonMedia";
 import { useMediaViewer, type MediaEditFields, type MediaRefContext } from "./MediaViewer";
-import { collectMediaRefs, mediaNodeAt, type MediaAddress, type MediaRef } from "../gedcom/media";
+import { collectMediaRefs, mediaNodeAt, mediaRefOnEvent, type MediaAddress, type MediaRef } from "../gedcom/media";
 import { SINGLE_EVENT_TAGS } from "../gedcom/eventTags";
 import { leftTarget, useDropHighlight } from "./useDropHighlight";
 import { TrashIcon } from "./icons/TrashIcon";
@@ -1057,7 +1057,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
   });
   /** Show an event's photos alone. With no media folder there is nothing to
    *  show them from, so that is asked for first. */
-  const openEventMedia = useStableHandler((node: GedNode) => {
+  const openEventMedia = useStableHandler((node: GedNode, start?: MediaAddress) => {
     const target = eventMediaTarget(node);
     if (!target) return;
     if (!folderName) {
@@ -1069,7 +1069,11 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
       });
       return;
     }
-    openPerson(target.raw, dataset.records, 0, mediaCtxFor(target.owner), false, target.at);
+    openPerson(target.raw, dataset.records, start ?? 0, mediaCtxFor(target.owner), false, target.at);
+  });
+  const eventMediaRefs = useStableHandler((node: GedNode) => {
+    const target = eventMediaTarget(node);
+    return target ? collectMediaRefs(target.raw, dataset.records).filter((r) => mediaRefOnEvent(r, target.at)) : [];
   });
   const addFamilyMedia = useStableHandler((fam: Family) => handleAddMedia({ kind: "family", fam }));
   const familyMediaStrip = useStableHandler((fam: Family) => {
@@ -1084,6 +1088,14 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
     const target = eventMediaTarget(node);
     return !!target && allowsChild(writeVersion, [target.raw.tag, node.tag], "OBJE");
   });
+  /** Take a photo off one event. A ref may stand for several links to the
+   *  same photo (the person's own and the event's): only the event's goes. */
+  const removeEventMedia = useStableHandler((node: GedNode, ref: MediaRef) => {
+    const target = eventMediaTarget(node);
+    if (!target) return;
+    const here = [ref, ...(ref.alsoAt ?? [])].find((a) => mediaRefOnEvent({ ...ref, ...a, alsoAt: undefined }, target.at));
+    if (here) handleDeleteMedia(target.owner, { eventTag: here.eventTag, eventIndex: here.eventIndex, objeIndex: here.objeIndex });
+  });
   // One object for good: a fresh one on every render would re-render every
   // event row that reads it.
   const eventMediaApi = useMemo<EventMediaApi>(
@@ -1091,10 +1103,12 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
       canAddTo: canAddEventMedia,
       addTo: addEventMedia,
       openOn: openEventMedia,
+      refsOn: eventMediaRefs,
+      removeFrom: removeEventMedia,
       addToFamily: addFamilyMedia,
       familyStrip: familyMediaStrip,
     }),
-    [canAddEventMedia, addEventMedia, openEventMedia, addFamilyMedia, familyMediaStrip],
+    [canAddEventMedia, addEventMedia, openEventMedia, eventMediaRefs, removeEventMedia, addFamilyMedia, familyMediaStrip],
   );
 
   /** Remove the owner's media at `addr`. Mirrors `commitRemoveSource`:
@@ -2131,86 +2145,153 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
           }}
           onDrop={handleMediaDrop}
         >
-          <div className="edit-person-header">
-            <NameEditor
-              key={`name-${person.id}-${undoVersion}`}
-              person={person}
-              t={t}
-              lifespan={lifespan}
-              commit={commit}
-              focusOnMount={focusNextField.current === "name"}
-              onMounted={() => { focusNextField.current = null; }}
-              onEnterPastName={() => setBirtFocusNonce((n) => n + 1)}
-              mergeHighlight={mergeHighlight}
-              hasMatch={!!matchCompareId}
-              matchStatus={matchStatus}
-              onToggleMatchStatus={toggleMatchStatus}
-              kinship={
-                <StartPersonChip
+          {/* Under the card's top edge: the name, then the names, sex and ids
+              below it, on the left; the person's own photos to their right,
+              from the top — they take the room those short rows leave, not a
+              row of their own; and at the far end the card's controls with
+              the person's tasks under them. */}
+          <div className="edit-person-top">
+            <div className="edit-person-header">
+              <NameEditor
+                key={`name-${person.id}-${undoVersion}`}
+                person={person}
+                t={t}
+                lifespan={lifespan}
+                commit={commit}
+                focusOnMount={focusNextField.current === "name"}
+                onMounted={() => { focusNextField.current = null; }}
+                onEnterPastName={() => setBirtFocusNonce((n) => n + 1)}
+                mergeHighlight={mergeHighlight}
+                hasMatch={!!matchCompareId}
+                matchStatus={matchStatus}
+                onToggleMatchStatus={toggleMatchStatus}
+                kinship={
+                  <StartPersonChip
+                    t={t}
+                    personId={person.id}
+                    startId={startId}
+                    startName={startPersonName}
+                    kinship={kinship}
+                    kinshipLineage={kinshipLineage}
+                    kinshipTooltip={kinshipTooltip}
+                    individuals={dataset.individuals}
+                    onChange={changeStart}
+                    onGoToStart={() => startId && navigate(startId)}
+                  />
+                }
+                modified={changedPersonIds.has(person.id)}
+              />
+            </div>
+            <div className="edit-person-facts-fields">
+              <OtherNamesEditor
+                key={`names-${person.id}-${undoVersion}`}
+                person={person}
+                t={t}
+                commit={commit}
+                showAddLink={!(person.links ?? []).length && !(person.sources ?? []).length && !mergeIncomingLinks.get("links")?.length && !mergeIncomingSources.get("links")?.length}
+                onAddLink={() => setSourceDialogTarget({ kind: "individual" })}
+                showAddNote={!notesAdded && !(person.noteRefs ?? []).some((r) => r.text.trim()) && !mergePreview.notes}
+                onAddNote={() => setNotesAdded(true)}
+                showAddMedia={!collectMediaRefs(person.raw, dataset.records).some((r) => mediaRefOnEvent(r, {}))}
+                onAddMedia={() => handleAddMedia({ kind: "individual" })}
+                addNameNonce={addNameNonce}
+                showAddFsId={!fsIdAdded && !(person.fsids ?? []).length && !mergePreview.fsids}
+                onAddFsId={() => setFsIdAdded(true)}
+                marriedNameTag={marriedNameTag}
+                version={dataset.version}
+                mergeNames={mergeAdditionalNames}
+                onTakeMergeNames={(then) => takePersonField("additionalNames", then)}
+                mergeNickname={mergePreview.nickname ? { value: mergePreview.nickname, ...mergeActions("nickname") } : undefined}
+                leadingControl={
+                  <>
+                    <SexToggle
+                      key={`sex-${person.id}`}
+                      person={person}
+                      t={t}
+                      commit={commit}
+                      version={dataset.version}
+                      merge={mergePreview.sex}
+                      onDecide={() => skipMergeField("sex")}
+                    />
+                    <PrivateToggle
+                      hint={altShiftLabel("L")}
+                      on={!!person.private}
+                      merge={mergePreview.private}
+                      t={t}
+                      target={t("edit.privateTarget.individual")}
+                      onToggle={() => mergePreview.private
+                        ? skipMergeField("private")
+                        : commit((indi) => setPrivateFlag(indi.raw, !indi.private, privacyStyle, writeVersion))}
+                    />
+                  </>
+                }
+              />
+              {((person.fsids ?? []).length > 0 || fsIdAdded || mergePreview.fsids) && (
+                <FsIdEditor
+                  key={`fsid-${person.id}-${undoVersion}`}
+                  person={person}
+                  preferredTag={fsIdTag}
+                  addOnMount={fsIdAdded && !(person.fsids ?? []).length}
                   t={t}
-                  personId={person.id}
-                  startId={startId}
-                  startName={startPersonName}
-                  kinship={kinship}
-                  kinshipLineage={kinshipLineage}
-                  kinshipTooltip={kinshipTooltip}
-                  individuals={dataset.individuals}
-                  onChange={changeStart}
-                  onGoToStart={() => startId && navigate(startId)}
+                  commit={commit}
+                  onEmptied={() => setFsIdAdded(false)}
+                  merge={mergePreview.fsids && { ...mergePreview.fsids, ...mergeActions("fsid") }}
                 />
-              }
-              modified={changedPersonIds.has(person.id)}
-              controls={
-                <>
-                  {/* One switch for every long note on screen — the person's,
-                      the families', the events' and their associates'. */}
-                  <button
-                    type="button"
-                    className="edit-notes-fold-toggle"
-                    aria-pressed={notesFold.collapsed}
-                    aria-label={t(notesFold.collapsed ? "edit.notesExpandAll" : "edit.notesCollapseAll")}
-                    title={t(notesFold.collapsed ? "edit.notesExpandAllTooltip" : "edit.notesCollapseAllTooltip")}
-                    onClick={() => setNotesCollapsed(!notesFold.collapsed)}
-                  >
-                    <FoldNotesIcon size={16} folded={notesFold.collapsed} />
-                  </button>
-                  <button
-                    type="button"
-                    className="edit-delete-btn"
-                    title={t("edit.deletePersonTooltip")}
-                    onClick={handleDeletePerson}
-                  >
-                    <TrashIcon />
-                  </button>
-                </>
-              }
+              )}
+              <ExternalIdChips
+                exids={person.exids ?? []}
+                t={t}
+                commit={commit}
+                merge={mergePreview.exids && { exids: mergePreview.exids, ...mergeActions("exid") }}
+              />
+              <TranslationChips
+                items={(person.names[0]?.translations ?? []).map((tr) => ({ text: tr.full, lang: tr.lang }))}
+                t={t}
+                merge={mergePreview.translations && {
+                  items: mergePreview.translations.map((tr) => ({ text: tr.full, lang: tr.lang })),
+                  ...mergeActions("nameTranslations"),
+                }}
+              />
+            </div>
+            <PersonMedia
+              // person.raw is mutated in place, so remount whenever this person
+              // was rebuilt (fresh `Individual` identity → fresh nodeId) or a
+              // shared OBJE record changed via another owner's edit (mediaGen),
+              // to re-read the OBJE children (resolved files are blob-cached).
+              key={`photos-${person.id}-${nodeId(person)}-${mediaGenRef.current}-${undoVersion}`}
+              raw={person.raw}
+              records={dataset.records}
+              refCtx={mediaRefCtx}
+              ownOnly
+              editable={{
+                onAdd: () => handleAddMedia({ kind: "individual" }),
+                onDelete: (addr) => handleDeleteMedia({ kind: "individual" }, addr),
+                onReorder: (from, to) => commit((indi) => reorderMedia(indi.raw, from, to)),
+              }}
             />
-          </div>
-          <PersonMedia
-            // person.raw is mutated in place, so remount whenever this person
-            // was rebuilt (fresh `Individual` identity → fresh nodeId) or a
-            // shared OBJE record changed via another owner's edit (mediaGen),
-            // to re-read the OBJE children (resolved files are blob-cached).
-            key={`photos-${person.id}-${nodeId(person)}-${mediaGenRef.current}-${undoVersion}`}
-            raw={person.raw}
-            records={dataset.records}
-            refCtx={mediaRefCtx}
-            editable={{
-              onAdd: () => handleAddMedia({ kind: "individual" }),
-              onDelete: (addr) => handleDeleteMedia({ kind: "individual" }, addr),
-              onReorder: (from, to) => commit((indi) => reorderMedia(indi.raw, from, to)),
-            }}
-          />
-          <OtherNamesEditor
-            key={`names-${person.id}-${undoVersion}`}
-            person={person}
-            t={t}
-            commit={commit}
-            showAddLink={!(person.links ?? []).length && !(person.sources ?? []).length && !mergeIncomingLinks.get("links")?.length && !mergeIncomingSources.get("links")?.length}
-            onAddLink={() => setSourceDialogTarget({ kind: "individual" })}
-            showAddNote={!notesAdded && !(person.noteRefs ?? []).some((r) => r.text.trim()) && !mergePreview.notes}
-            onAddNote={() => setNotesAdded(true)}
-            trailingControl={
+            <div className="edit-person-side">
+              <div className="edit-name-controls">
+                {/* One switch for every long note on screen — the person's,
+                    the families', the events' and their associates'. */}
+                <button
+                  type="button"
+                  className="edit-notes-fold-toggle"
+                  aria-pressed={notesFold.collapsed}
+                  aria-label={t(notesFold.collapsed ? "edit.notesExpandAll" : "edit.notesCollapseAll")}
+                  title={t(notesFold.collapsed ? "edit.notesExpandAllTooltip" : "edit.notesCollapseAllTooltip")}
+                  onClick={() => setNotesCollapsed(!notesFold.collapsed)}
+                >
+                  <FoldNotesIcon size={16} folded={notesFold.collapsed} />
+                </button>
+                <button
+                  type="button"
+                  className="edit-delete-btn"
+                  title={t("edit.deletePersonTooltip")}
+                  onClick={handleDeletePerson}
+                >
+                  <TrashIcon />
+                </button>
+              </div>
               <ResearchSection
                 filed={research.filed}
                 t={t}
@@ -2218,67 +2299,8 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
                 onToggleDone={research.toggleDone}
                 onAdd={research.add}
               />
-            }
-            showAddMedia={collectMediaRefs(person.raw, dataset.records).length === 0}
-            onAddMedia={() => handleAddMedia({ kind: "individual" })}
-            addNameNonce={addNameNonce}
-            showAddFsId={!fsIdAdded && !(person.fsids ?? []).length && !mergePreview.fsids}
-            onAddFsId={() => setFsIdAdded(true)}
-            marriedNameTag={marriedNameTag}
-            version={dataset.version}
-            mergeNames={mergeAdditionalNames}
-            onTakeMergeNames={(then) => takePersonField("additionalNames", then)}
-            mergeNickname={mergePreview.nickname ? { value: mergePreview.nickname, ...mergeActions("nickname") } : undefined}
-            leadingControl={
-              <>
-                <SexToggle
-                  key={`sex-${person.id}`}
-                  person={person}
-                  t={t}
-                  commit={commit}
-                  version={dataset.version}
-                  merge={mergePreview.sex}
-                  onDecide={() => skipMergeField("sex")}
-                />
-                <PrivateToggle
-                  hint={altShiftLabel("L")}
-                  on={!!person.private}
-                  merge={mergePreview.private}
-                  t={t}
-                  target={t("edit.privateTarget.individual")}
-                  onToggle={() => mergePreview.private
-                    ? skipMergeField("private")
-                    : commit((indi) => setPrivateFlag(indi.raw, !indi.private, privacyStyle, writeVersion))}
-                />
-              </>
-            }
-          />
-          {((person.fsids ?? []).length > 0 || fsIdAdded || mergePreview.fsids) && (
-            <FsIdEditor
-              key={`fsid-${person.id}-${undoVersion}`}
-              person={person}
-              preferredTag={fsIdTag}
-              addOnMount={fsIdAdded && !(person.fsids ?? []).length}
-              t={t}
-              commit={commit}
-              onEmptied={() => setFsIdAdded(false)}
-              merge={mergePreview.fsids && { ...mergePreview.fsids, ...mergeActions("fsid") }}
-            />
-          )}
-          <ExternalIdChips
-            exids={person.exids ?? []}
-            t={t}
-            commit={commit}
-            merge={mergePreview.exids && { exids: mergePreview.exids, ...mergeActions("exid") }}
-          />
-          <TranslationChips
-            items={(person.names[0]?.translations ?? []).map((tr) => ({ text: tr.full, lang: tr.lang }))}
-            t={t}
-            merge={mergePreview.translations && {
-              items: mergePreview.translations.map((tr) => ({ text: tr.full, lang: tr.lang })),
-              ...mergeActions("nameTranslations"),
-            }}
-          />
+            </div>
+          </div>
           {((person.links ?? []).length > 0 || (person.sources ?? []).length > 0 || (mergeIncomingLinks.get("links")?.length ?? 0) > 0 || (mergeIncomingSources.get("links")?.length ?? 0) > 0) && (
             <div className="edit-record-section">
               <LinksEditor
