@@ -147,6 +147,13 @@ test("the family website downloads as one page that works from disk", async ({ p
   // The living daughter: initials only, no details.
   await page.locator(".site-person-list .person-ref", { hasText: "P." }).click();
   await expect(page.locator(".site-person-kinship")).toHaveText("Daughter");
+  // Switching the language translates the kinship labels too.
+  await page.locator(".site-lang").click();
+  await expect(page.locator(".site-person-kinship")).toHaveText("Hči");
+  await page.locator(".site-lang").click();
+  await expect(page.locator(".site-person-kinship")).toHaveText("Kći");
+  await page.locator(".site-lang").click();
+  await expect(page.locator(".site-person-kinship")).toHaveText("Daughter");
   await expect(page.locator(".site-note")).toBeVisible();
   await expect(page.locator(".site-events")).toHaveCount(0);
 
