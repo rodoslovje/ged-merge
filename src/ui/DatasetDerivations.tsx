@@ -94,12 +94,13 @@ export function DatasetDerivationsProvider({
 }) {
   const { t } = useTranslation();
   const suggestionIndex = useRef(new FieldSuggestionIndex()).current;
-  // Kinship additionally varies by start person; cached per (version, startId).
-  const kinshipCache = useRef<{ version: number; startId: string; resolver: KinshipResolver } | null>(null);
   const value = useMemo<DatasetDerivations | null>(() => {
     if (!dataset) return null;
     const placeValues = lazy(() => collectPlaceValues(dataset));
     const addressScan = lazy(() => startAddressScan(dataset));
+    // Kinship additionally varies by start person; scoped to this memo so a new
+    // dataset, edit version or language (t) starts with a fresh resolver.
+    let kinshipCache: { startId: string; resolver: KinshipResolver } | null = null;
     return {
       dataset,
       version,
@@ -116,10 +117,9 @@ export function DatasetDerivationsProvider({
       associationIndex: lazy(() => buildAssociationIndex(dataset)),
       kinship: (startId) => {
         if (!startId) return undefined;
-        const hit = kinshipCache.current;
-        if (hit && hit.version === version && hit.startId === startId) return hit.resolver;
+        if (kinshipCache && kinshipCache.startId === startId) return kinshipCache.resolver;
         const resolver = createKinshipResolver(dataset, startId, t);
-        kinshipCache.current = { version, startId, resolver };
+        kinshipCache = { startId, resolver };
         return resolver;
       },
     };
