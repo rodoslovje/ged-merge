@@ -78,6 +78,23 @@ export function lastMarriedSurname(married: string | undefined): string | undefi
     .at(-1);
 }
 
+/**
+ * The surname shown first for a person under `mode`: the last married surname
+ * in `"married-birth"` / `"married"` modes when one is present, otherwise the
+ * birth/primary surname.
+ */
+export function leadingSurname(
+  birth: string | undefined,
+  married: string | undefined,
+  mode: MarriedSurnameMode,
+): string | undefined {
+  if (mode === "married-birth" || mode === "married") {
+    const last = lastMarriedSurname(married);
+    if (last) return last;
+  }
+  return birth?.trim() || undefined;
+}
+
 /** Historical display: the reconstructed full name, with sensible fallbacks. */
 function displayBase(n: PersonName): string {
   return n.full?.trim() || [n.given, n.surname].filter(Boolean).join(" ") || UNNAMED;

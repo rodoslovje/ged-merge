@@ -4,6 +4,7 @@ import {
   DEFAULT_NAME_DISPLAY,
   formatPersonName,
   lastMarriedSurname,
+  leadingSurname,
   parseMarriedSurnameMode,
   reducedName,
   type NameDisplayOptions,
@@ -122,6 +123,16 @@ describe("parseMarriedSurnameMode & lastMarriedSurname", () => {
     expect(lastMarriedSurname("Kovač, Vidmar")).toBe("Vidmar");
     expect(lastMarriedSurname("Kovač, ")).toBe("Kovač");
     expect(lastMarriedSurname(undefined)).toBeUndefined();
+  });
+
+  it("picks the leading surname according to the married-surname mode", () => {
+    expect(leadingSurname("Novak", "Kovač, Vidmar", "off")).toBe("Novak");
+    expect(leadingSurname("Novak", "Kovač, Vidmar", "after")).toBe("Novak");
+    expect(leadingSurname("Novak", "Kovač, Vidmar", "married-birth")).toBe("Vidmar");
+    expect(leadingSurname("Novak", "Kovač, Vidmar", "married")).toBe("Vidmar");
+    expect(leadingSurname("Novak", undefined, "married")).toBe("Novak");
+    expect(leadingSurname(undefined, "Kovač", "married-birth")).toBe("Kovač");
+    expect(leadingSurname(undefined, "Kovač", "after")).toBeUndefined();
   });
 });
 
