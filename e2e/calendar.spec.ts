@@ -298,4 +298,19 @@ test("charts on the calendar crop tightly to their drawn bounds", async ({ page 
       expect(Math.abs(m.vb[3] - (m.b.h + 8))).toBeLessThanOrEqual(2);
     }).toPass();
   }
+
+  // On a landscape cover with a fan, the title sits to the left of the fan so
+  // the chart gets the full height of the page.
+  await page.locator(".cal-step-label .select-menu").click();
+  await page.locator('.dd-menu .dd-item[data-value="0"]').click();
+  await page.locator(".cal-field", { hasText: "Format" }).locator(".select-menu").click();
+  await page.locator('.dd-menu .dd-item[data-value="wallMiddle"]').click();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.locator(".cal-preview .cal-cover.cal-cover-side")).toHaveCount(1);
+  const boxes = await page.locator(".cal-preview .cal-cover-side").evaluate((el) => {
+    const head = el.querySelector(".cal-cover-head")!.getBoundingClientRect();
+    const pic = el.querySelector(".cal-picture")!.getBoundingClientRect();
+    return { headRight: head.right, picLeft: pic.left };
+  });
+  expect(boxes.headRight).toBeLessThanOrEqual(boxes.picLeft + 1);
 });

@@ -41,7 +41,7 @@ import { clearSavedCalendars, readCalendarProgress, readSavedCalendar, writeCale
 import { useSettingsSlice } from "../SettingsContext";
 import { CALENDAR_CSS, calendarPrintCss } from "./calendarCss";
 import { CALENDAR_SCHEMES, PALETTES, type CalendarScheme } from "./schemes";
-import { CALENDAR_FORMATS, CoverPage, MonthPages, printGeometry, type CalendarFormat, type PagePhoto } from "./CalendarPage";
+import { CALENDAR_FORMATS, CoverPage, formatOrientation, MonthPages, printGeometry, type CalendarFormat, type PagePhoto } from "./CalendarPage";
 import { CalendarPrintPanel } from "./CalendarPrintPanel";
 import { measurePhotos } from "./photoQuality";
 import type { PaperSize } from "../../chart/sheets";
@@ -796,7 +796,17 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   };
 
   const coverPage = (
-    <CoverPage format={format} scheme={scheme} year={opts.year} title={title} name={root ? nameOf(root) : ""} picture={renderPicture(cover)} site={site} dedication={dedication} />
+    <CoverPage
+      format={format}
+      scheme={scheme}
+      year={opts.year}
+      title={title}
+      name={root ? nameOf(root) : ""}
+      picture={renderPicture(cover)}
+      site={site}
+      dedication={dedication}
+      sideTitle={formatOrientation(format) === "landscape" && cover.kind.startsWith("fan")}
+    />
   );
   // Who is who: everyone the calendar celebrates who has a portrait, in the
   // order of the year, one picture each.

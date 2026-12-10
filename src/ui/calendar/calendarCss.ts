@@ -160,6 +160,14 @@ export const CALENDAR_CSS = `
 .cal-cover-title ul, .cal-cover-title ol, .cal-dedication ul, .cal-dedication ol { margin: 0; padding: 0; list-style-position: inside; }
 .cal-cover-title a, .cal-dedication a { color: inherit; }
 .cal-cover .cal-picture { flex: 1 1 auto; width: 100%; }
+.cal-cover-side { align-items: stretch; text-align: left; }
+.cal-cover-row { flex: 1 1 auto; min-height: 0; display: flex; align-items: stretch; gap: 1.6em; }
+.cal-cover-head { flex: 0 0 30%; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.cal-cover-side .cal-cover-title { font-size: 2.6em; line-height: 1.15; margin: 0 0 0.15em; }
+.cal-cover-side .cal-cover-year { font-size: 1.8em; }
+.cal-cover-side .cal-cover-name { font-size: 1.35em; margin: 0.7em 0 0; }
+.cal-cover-side .cal-dedication { margin: 0.8em 0 0; max-width: none; }
+.cal-cover-side .cal-picture { flex: 1 1 0; width: auto; min-width: 0; height: 100%; }
 .cal-chart { width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .cal-chart svg { width: 100%; height: 100%; }
 /* A compact tree's names in the page's own ink (the app's follows its theme). */
