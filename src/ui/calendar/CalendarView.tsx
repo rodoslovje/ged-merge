@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Dataset, Individual } from "../../gedcom/types";
-import { reducedName } from "../../gedcom/nameDisplay";
+import { lastMarriedSurname, reducedName } from "../../gedcom/nameDisplay";
 import { ancestorGens, buildCalendar, byDay, relativesInScope, factKey, type CalendarOptions, type CalendarScope, type Fact, type MemorialMode } from "../../calendar/model";
 import { HOLIDAY_COUNTRIES, holidaysFor, type HolidayCountry } from "../../calendar/holidays";
 import { NAME_CALENDARS, type NameCalendar } from "../../calendar/nameDays";
@@ -12,7 +12,7 @@ import { renderBasemap } from "./basemap";
 import { RichNoteInput } from "../edit/RichNoteInput";
 import { LIVING_NAMES, nameAndKinship, factDate, factSentence, monthName, yearsAgo, type LivingNames, type PersonWords } from "../../calendar/text";
 import { createKinshipResolver } from "../../match/kinship";
-import { primaryName } from "../../match/relatives";
+import { marriedSurnamesOf, primaryName } from "../../match/relatives";
 import { isDeceased, isPresumedLiving, lifespanOf } from "../../gedcom/lifespan";
 import { ChartPage } from "../ChartPage";
 import { ChartRootTitle } from "../ChartRootTitle";
@@ -176,7 +176,7 @@ const yearChoices = (thisYear: number) => [thisYear, thisYear + 1, thisYear + 2]
 
 const NO_URLS: Map<string, string | null> = new Map();
 
-const PERSIST_KEYS = ["persistWorkspace"] as const;
+const CALENDAR_SETTINGS_KEYS = ["persistWorkspace", "marriedSurname"] as const;
 
 /** Everything the reader chooses in the wizard. */
 interface CalendarWork {
@@ -376,7 +376,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   const { t, i18n } = useTranslation();
   const nameOf = useNameOf();
   const thisYear = new Date().getFullYear();
-  const { persistWorkspace } = useSettingsSlice(PERSIST_KEYS);
+  const { persistWorkspace, marriedSurname } = useSettingsSlice(CALENDAR_SETTINGS_KEYS);
 
   // A calendar once begun — a setting changed, a page turned, a recipient
   // picked — keeps its recipient and its page whoever the charts are opened
@@ -477,13 +477,17 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       if (livingNames === "full") return nameOf(p);
       if (livingNames === "initial") {
         const given = n?.given?.trim();
-        const initial = n?.surname?.trim().charAt(0).toLocaleUpperCase();
+        const leadingSurname =
+          marriedSurname === "married-birth" || marriedSurname === "married"
+            ? lastMarriedSurname(marriedSurnamesOf(p, mainDs).join(", ")) ?? n?.surname
+            : n?.surname;
+        const initial = leadingSurname?.trim().charAt(0).toLocaleUpperCase();
         if (given) return nameOf({ full: initial ? `${given} ${initial}.` : given, given, surname: initial && `${initial}.` });
       }
       const reduced = reducedName(n, livingNames === "initials" ? "initials" : "given");
       return reduced ? nameOf(reduced) : undefined;
     },
-    [livingNames, nameOf],
+    [livingNames, nameOf, marriedSurname, mainDs],
   );
   const words: PersonWords = useMemo(() => ({
     name: (id) => {

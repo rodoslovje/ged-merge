@@ -4,7 +4,7 @@ import { computeKinship } from "../tools/batch";
 import { defaultPrivacyOptions, livingReason } from "../tools/privacy";
 import { isDeceased } from "../gedcom/lifespan";
 import { runSteps, type Steps } from "../gedcom/steps";
-import { reducedName, type LivingNameMode, type NameOrder } from "../gedcom/nameDisplay";
+import { reducedName, type LivingNameMode, type MarriedSurnameMode, type NameOrder } from "../gedcom/nameDisplay";
 import { marriedSurnamesOf } from "../match/relatives";
 import { unionMarriage } from "../gedcom/union";
 import { planSitePhotos, type PhotoUse, type PubPhoto, type PubPhotoLink } from "./photos";
@@ -55,7 +55,7 @@ export const START_PAGES: StartPage[] = ["home", "person", "charts", "stats"];
 export interface SiteDisplay {
   order: NameOrder;
   uppercaseSurname: boolean;
-  marriedSurname: boolean;
+  marriedSurname: MarriedSurnameMode;
   /** A date display choice (see `ui/dateDisplayFormat.ts`); "" is the file's text. */
   dateDisplay: string;
   showAge: boolean;
@@ -66,7 +66,7 @@ export interface SiteDisplay {
 export const DEFAULT_SITE_DISPLAY: SiteDisplay = {
   order: "given-surname",
   uppercaseSurname: false,
-  marriedSurname: false,
+  marriedSurname: "off",
   dateDisplay: "words",
   showAge: false,
   showKinship: true,

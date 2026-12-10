@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Dataset, Family, Individual } from "../gedcom/types";
+import { parseMarriedSurnameMode } from "../gedcom/nameDisplay";
 import { pickName } from "../geo/territoryName";
 import { DEFAULT_SITE_DISPLAY, type PubFamily, type PubPerson, type PubSource, type PublishedTree, type PubEvent } from "../publish/model";
 import { NoteText } from "../ui/NoteText";
@@ -168,14 +169,18 @@ export function ViewerApp({ tree, ds }: { tree: PublishedTree; ds: Dataset }) {
   // layers they chose, and may load its tiles.
   useEffect(() => {
     const map = tree.map ? { mapBasemap: tree.map.basemap, mapTileUrl: tree.map.tileUrl, mapOverlays: tree.map.overlays } : {};
-    const display = { ...DEFAULT_SITE_DISPLAY, ...tree.display };
+    const display = {
+      ...DEFAULT_SITE_DISPLAY,
+      ...tree.display,
+      marriedSurname: parseMarriedSurnameMode(tree.display?.marriedSurname, DEFAULT_SITE_DISPLAY.marriedSurname),
+    };
     setSettings({ ...display, ...map, allowMapTiles: true, showXref: false });
     // The charts' own switches for the same things start from the author's
     // choice too: they seed from the display only on their first render, before
     // this has run.
     setChartSettings({
       showAge: display.showAge,
-      showMarriedName: display.marriedSurname,
+      showMarriedName: display.marriedSurname !== "off",
       showKinship: display.showKinship,
       emphasizeDirect: display.emphasizeDirect,
     });

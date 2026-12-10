@@ -15,7 +15,9 @@ import { marriedSurnamesOf, primaryName } from "../match/relatives";
 import {
   DEFAULT_NAME_DISPLAY,
   formatPersonName,
+  parseMarriedSurnameMode,
   UNNAMED,
+  type MarriedSurnameMode,
   type NameDisplayOptions,
   type NameOrder,
 } from "../gedcom/nameDisplay";
@@ -493,7 +495,7 @@ function load(): AppSettings {
     return {
       order,
       uppercaseSurname: bool(parsed.uppercaseSurname, DEFAULTS.uppercaseSurname),
-      marriedSurname: bool(parsed.marriedSurname, DEFAULTS.marriedSurname),
+      marriedSurname: parseMarriedSurnameMode(parsed.marriedSurname, DEFAULTS.marriedSurname),
       showXref: bool(parsed.showXref, DEFAULTS.showXref),
       showKinship: bool(parsed.showKinship, DEFAULTS.showKinship),
       emphasizeDirect: bool(parsed.emphasizeDirect, DEFAULTS.emphasizeDirect),
@@ -639,7 +641,12 @@ export function useDateDisplayKey(): string {
   return useSettingsSlice(DATE_DISPLAY_KEYS).dateDisplay;
 }
 
-export function useNameOf(overrides?: Partial<NameDisplayOptions>) {
+export type NameDisplayOverrides = Omit<Partial<NameDisplayOptions>, "marriedSurname"> & {
+  /** `"on"` uses the global married-surname style, falling back to `"after"` when global is `"off"`. */
+  marriedSurname?: MarriedSurnameMode | "on";
+};
+
+export function useNameOf(overrides?: NameDisplayOverrides) {
   // Only the three name-display fields: this hook is called on every list row
   // in the app, and its identity change invalidates the callers' memos — so it
   // must not move when an unrelated preference does.
@@ -655,26 +662,42 @@ export function useNameOf(overrides?: Partial<NameDisplayOptions>) {
     (name: string) => (name === UNNAMED ? t("name.unnamed", { defaultValue: UNNAMED }) : name),
     [t],
   );
+  const bornPrefix = t("name.bornPrefix", { defaultValue: "née" });
   return useCallback(
     (subject: Individual | PersonName | undefined): string => {
       // Callers may pin individual display options (e.g. the reports drop the
       // married-surname parenthetical); pass a module-level constant so the
       // returned formatter keeps a stable identity.
-      const opts = overrides ? { ...settings, ...overrides } : settings;
+      const marriedMode: MarriedSurnameMode =
+        overrides?.marriedSurname === "on"
+          ? (settings.marriedSurname !== "off" ? settings.marriedSurname : "after")
+          : (overrides?.marriedSurname ?? settings.marriedSurname);
+      const opts: NameDisplayOptions = {
+        ...settings,
+        ...overrides,
+        marriedSurname: marriedMode,
+        bornPrefix: overrides?.bornPrefix ?? bornPrefix,
+      };
       // For an Individual, resolve the married surname(s) from the whole record
       // (inline `_MARNM` *or* separate `TYPE married` NAMEs) so both styles
-      // work. Multiple marriages show every married surname, comma-separated,
-      // in union order (maiden-surname repeats dropped).
+      // work. In `"after"` mode multiple marriages show every married surname,
+      // comma-separated, in union order (maiden-surname repeats dropped); in
+      // `"married-birth"` / `"married"` modes the last married surname leads.
       if (subject && "names" in subject) {
         const primary = primaryName(subject);
         const surname = primary?.surname?.trim().toLowerCase();
-        const married = opts.marriedSurname
-          ? marriedSurnamesOf(subject, ds).filter((m) => m.toLowerCase() !== surname).join(", ") || undefined
-          : undefined;
+        let married: string | undefined;
+        if (opts.marriedSurname !== "off") {
+          const all = marriedSurnamesOf(subject, ds);
+          married =
+            opts.marriedSurname === "after"
+              ? all.filter((m) => m.toLowerCase() !== surname).join(", ") || undefined
+              : all.join(", ") || undefined;
+        }
         return unnamed(formatPersonName(primary ? { ...primary, married } : undefined, opts));
       }
       return unnamed(formatPersonName(subject, opts));
     },
-    [settings, overrides, ds, unnamed],
+    [settings, overrides, ds, unnamed, bornPrefix],
   );
 }

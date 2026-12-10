@@ -24,7 +24,7 @@ import { previewImage } from "../../publish/previewImage";
 /** The time the viewer's content-named files carry in the ZIP: any fixed one. */
 const STABLE_TIME = new Date(Date.UTC(2026, 0, 1));
 import { clearStoredPublish, readStoredPublish, writeStoredPublish } from "../../publish/stored";
-import type { NameOrder } from "../../gedcom/nameDisplay";
+import { MARRIED_SURNAME_MODES, type MarriedSurnameMode, type NameOrder } from "../../gedcom/nameDisplay";
 import { baseStem, downloadBlob, downloadText } from "../download";
 import { useMediaFolder } from "../MediaFolderContext";
 import { zipFiles, type ZipFile } from "../../publish/zip";
@@ -47,8 +47,7 @@ const MAP_KEYS = ["mapBasemap", "mapTileUrl", "mapOverlays", "allowMapTiles"] as
 const DISPLAY_KEYS = ["order", "uppercaseSurname", "marriedSurname", "dateDisplay", "showAge", "showKinship", "emphasizeDirect"] as const;
 
 /** The on/off display settings, with their labels in Settings. */
-const DISPLAY_TOGGLES: [key: "uppercaseSurname" | "marriedSurname" | "showAge" | "showKinship" | "emphasizeDirect", label: string][] = [
-  ["marriedSurname", "settings.name.married"],
+const DISPLAY_TOGGLES: [key: "uppercaseSurname" | "showAge" | "showKinship" | "emphasizeDirect", label: string][] = [
   ["uppercaseSurname", "settings.name.uppercase"],
   ["showAge", "settings.display.age"],
   ["showKinship", "settings.display.kinship"],
@@ -501,6 +500,17 @@ export function PublishPanel({ dataset, fileName, startId, editVersion, active }
             </label>
           ))}
         </div>
+        <label className="tools-publish-field tools-publish-dates">
+          <span>{t("settings.name.married")}</span>
+          <SelectMenu
+            value={display.marriedSurname}
+            onChange={(v) => setDisplay({ marriedSurname: v as MarriedSurnameMode })}
+            options={MARRIED_SURNAME_MODES.map((m) => ({
+              value: m,
+              label: t(`settings.name.married.${m}`),
+            }))}
+          />
+        </label>
         <ul className="tools-norm-summary tools-publish-toggles">
           {DISPLAY_TOGGLES.map(([key, label]) => (
             <li key={key}>
