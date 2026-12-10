@@ -101,11 +101,42 @@ const FAN_DISPLAY_OFF = {
   showKinship: false, showPhoto: false, privacyLiving: true, showMarriageDate: false, showMarriagePlace: false,
 } as const;
 
-/** A tree's largest scale on the page: a 220-px box at most 12 em wide. */
-const TREE_EM_PER_PX = 12 / 220;
+/** Breathing room kept around a calendar chart's drawing, in SVG px — just
+ *  enough that outer strokes are not clipped at the edge. */
+const CHART_CROP_PAD = 4;
 
-/** A compact tree's largest scale: its 12-px names at most the page's own size. */
-const COMPACT_EM_PER_PX = 1 / 12;
+/** Tighten a calendar chart's viewBox to what it actually draws (a fan canvas
+ *  is a full circle's square even when half is empty, and every chart carries
+ *  canvas padding), so the diagram fills its slot on screen and in print. */
+function cropChartSvg(el: HTMLElement | null) {
+  const svg = el?.querySelector<SVGSVGElement>("svg");
+  if (!svg) return;
+  let b: DOMRect;
+  try {
+    b = svg.getBBox();
+  } catch {
+    return;
+  }
+  if (!(b.width > 0 && b.height > 0)) return;
+  const x = b.x - CHART_CROP_PAD;
+  const y = b.y - CHART_CROP_PAD;
+  const w = b.width + CHART_CROP_PAD * 2;
+  const h = b.height + CHART_CROP_PAD * 2;
+  svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+}
+
+function FittedChart({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { cropChartSvg(ref.current); });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => cropChartSvg(el));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return <div ref={ref} className="cal-chart">{children}</div>;
+}
 
 /** A tree laid out for a page: descendants top-down, ancestors left to right. */
 function laidTree(tree: TreeNode | undefined, ancestors: boolean, nodeH: number) {
@@ -640,9 +671,6 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   const treeBody = (t: ReturnType<typeof laidTree>, desc: boolean) => {
     const paint = t && painter(desc ? undefined : trees.ancestors, desc ? trees.descendants : undefined, t.flat.nodes.map((n) => ({ n })));
     return t ? (
-      // A small tree keeps its boxes at a reading size instead of blowing a
-      // lone box up across the whole picture.
-      <div className="cal-tree" style={{ maxWidth: `${t.width * TREE_EM_PER_PX}em`, maxHeight: `${t.height * TREE_EM_PER_PX}em` }}>
       <TreeSvg
         flat={t.flat}
         width={t.width}
@@ -657,7 +685,6 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
         nodeH={treeNodeH}
         nativeTooltip={false}
       />
-      </div>
     ) : undefined;
   };
   // The compact trees: the same people as a line of text each, no boxes —
@@ -674,18 +701,16 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   const compactBody = (c: CompactChart | undefined, desc: boolean) => {
     const paint = c && painter(desc ? undefined : trees.ancestors, desc ? trees.descendants : undefined, c.flat.nodes.map((n) => ({ n })));
     return c ? (
-      <div className="cal-tree" style={{ maxWidth: `${c.width * COMPACT_EM_PER_PX}em`, maxHeight: `${c.height * COMPACT_EM_PER_PX}em` }}>
-        <CompactTreeSvg
-          flat={c.flat}
-          width={c.width}
-          height={c.height}
-          lines={c.lines}
-          notes={c.notes}
-          selectedKey={null}
-          onSelect={() => {}}
-          colorOf={(n) => (paint || undefined)?.(n) ?? sexColorVar(n.sex)}
-        />
-      </div>
+      <CompactTreeSvg
+        flat={c.flat}
+        width={c.width}
+        height={c.height}
+        lines={c.lines}
+        notes={c.notes}
+        selectedKey={null}
+        onSelect={() => {}}
+        colorOf={(n) => (paint || undefined)?.(n) ?? sexColorVar(n.sex)}
+      />
     ) : undefined;
   };
   const charts = {
@@ -761,7 +786,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     if (pic.kind === "map") {
       return <MapPicture pins={mapPins} nameOf={words.name} names={mapNames} place={mapPlace} split={mapSplit} kin={mapKin} title={titled ? mapTitle.trim() || undefined : undefined} />;
     }
-    if (pic.kind !== "photos") return <div className="cal-chart">{charts[pic.kind]}</div>;
+    if (pic.kind !== "photos") return <FittedChart>{charts[pic.kind]}</FittedChart>;
     const photos = pic.items
       .map((it): PagePhoto | undefined => (it.kind === "file" ? { url: it.url } : personPhoto(it.id)))
       .filter((x): x is PagePhoto => !!x)

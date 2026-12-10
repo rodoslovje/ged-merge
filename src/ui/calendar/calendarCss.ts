@@ -160,9 +160,8 @@ export const CALENDAR_CSS = `
 .cal-cover-title ul, .cal-cover-title ol, .cal-dedication ul, .cal-dedication ol { margin: 0; padding: 0; list-style-position: inside; }
 .cal-cover-title a, .cal-dedication a { color: inherit; }
 .cal-cover .cal-picture { flex: 1 1 auto; width: 100%; }
-.cal-chart { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.cal-chart { width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .cal-chart svg { width: 100%; height: 100%; }
-.cal-tree { width: 100%; height: 100%; }
 /* A compact tree's names in the page's own ink (the app's follows its theme). */
 .cal-chart .compact-name { fill: var(--ink); }
 /* The map of where the family lives: a picture of the base map, and the
