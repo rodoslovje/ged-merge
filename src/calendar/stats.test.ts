@@ -37,4 +37,16 @@ describe("familyStats", () => {
     expect(centuries).toEqual(centuries.map((_, i) => centuries[0] + i * 100));
     expect(centuries[0]).toBe(1900);
   });
+
+  it("combines both partners' families without double-counting shared descendants", () => {
+    // Janez (@I2@) and Marija (@I3@): shared daughter Ana (@I1@) and
+    // granddaughter Eva (@I8@); Janez's parents Jože (@I4@) and Neža (@I5@).
+    const s = familyStats(ds, ["@I2@", "@I3@"], 2026);
+    expect(s.descendantsByGen).toEqual([1, 1]);
+    expect(s.descendants).toBe(2);
+    expect(s.ancestors).toBe(2);
+    expect(s.ancestorsByGen).toEqual([2]);
+    // Neither partner counts as their own blood relative.
+    expect(s.bloodRelatives).toBe(7);
+  });
 });

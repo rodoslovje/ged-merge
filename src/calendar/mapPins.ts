@@ -26,7 +26,7 @@ export interface MapPin {
  * the steps of kinship between them. A partner stands right after the relative
  * they are with. Among equals the order given is kept.
  */
-export function nearestFirst(ds: Dataset, rootId: string, ids: Iterable<string>): string[] {
+export function nearestFirst(ds: Dataset, rootId: string | readonly string[], ids: Iterable<string>): string[] {
   const blood = relativesInScope(ds, rootId, 3);
   const steps = (id: string): number => {
     const own = blood.get(id);

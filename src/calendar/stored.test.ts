@@ -47,4 +47,14 @@ describe("saved calendars", () => {
     expect(readCalendarProgress("Zajc.ged", true)).toEqual({ rootId: "@I3@", step: 0 });
     expect(readCalendarProgress("Kos.ged", true)).toBeUndefined();
   });
+
+  it("keeps couple calendars separately from single-person ones, independent of partner order", () => {
+    writeSavedCalendar("Novak.ged", "@I1@", { title: "Ana" });
+    writeSavedCalendar("Novak.ged", "@I1@", { title: "Ana & Boris" }, "@I2@");
+    expect(readSavedCalendar("Novak.ged", "@I1@")).toEqual({ title: "Ana" });
+    expect(readSavedCalendar("Novak.ged", "@I1@", "@I2@")).toEqual({ title: "Ana & Boris" });
+    expect(readSavedCalendar("Novak.ged", "@I2@", "@I1@")).toEqual({ title: "Ana & Boris" });
+    writeCalendarProgress("Novak.ged", { rootId: "@I1@", partnerId: "@I2@", step: 3 }, true);
+    expect(readCalendarProgress("Novak.ged", true)).toEqual({ rootId: "@I1@", partnerId: "@I2@", step: 3 });
+  });
 });

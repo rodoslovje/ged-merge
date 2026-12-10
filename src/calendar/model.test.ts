@@ -139,6 +139,39 @@ describe("partners", () => {
     expect(named(ended("DIV"))).not.toContain("@I11@");
     expect(named(ended("SEPA"))).not.toContain("@I11@");
   });
+
+  it("includes both partners' blood relatives, memorials and history in couple mode", () => {
+    const coupleGed = [
+      "0 HEAD",
+      "0 @I1@ INDI", "1 NAME Ana /Novak/", "1 BIRT", "2 DATE 10 MAR 1980", "1 FAMS @F1@", "1 FAMC @F2@",
+      "0 @I2@ INDI", "1 NAME Boris /Kovac/", "1 BIRT", "2 DATE 15 MAY 1975", "1 FAMS @F1@", "1 FAMC @F3@",
+      "0 @I3@ INDI", "1 NAME Eva /Kovac/", "1 BIRT", "2 DATE 20 JUN 2005", "1 FAMC @F1@",
+      "0 @I4@ INDI", "1 NAME Marija /Novak/", "1 BIRT", "2 DATE 1 JAN 1950", "1 FAMS @F2@",
+      "0 @I5@ INDI", "1 NAME Franc /Kovac/", "1 BIRT", "2 DATE 2 FEB 1948", "1 DEAT", "2 DATE 4 APR 1978", "1 FAMS @F3@",
+      "0 @I6@ INDI", "1 NAME Tine /Kovac/", "1 BIRT", "2 DATE 8 AUG 1977", "1 FAMC @F3@",
+      "0 @F1@ FAM", "1 HUSB @I2@", "1 WIFE @I1@", "1 CHIL @I3@", "1 MARR", "2 DATE 12 SEP 2000",
+      "0 @F2@ FAM", "1 WIFE @I4@", "1 CHIL @I1@",
+      "0 @F3@ FAM", "1 HUSB @I5@", "1 CHIL @I2@", "1 CHIL @I6@",
+      "0 TRLR",
+    ].join("\n");
+    const cds = dataset(coupleGed);
+    // Single recipient Ana does not see Boris's brother Tine or father Franc's memorial.
+    const single = buildCalendar(cds, "@I1@", { ...base, scope: 0, memorial: "lifetime" }, NOW);
+    const singleIds = single.months.flatMap((m) => m.entries).flatMap((e) => e.ids);
+    expect(singleIds).not.toContain("@I6@");
+    expect(singleIds).not.toContain("@I5@");
+
+    // Couple [Ana, Boris] sees both sides: Marija (Ana's mother), Tine (Boris's
+    // brother), Eva (shared child), their wedding anniversary, and Franc's
+    // memorial (died in 1978 — during Boris's lifetime, before Ana was born).
+    const couple = buildCalendar(cds, ["@I1@", "@I2@"], { ...base, scope: 0, memorial: "lifetime" }, NOW);
+    const coupleEntries = couple.months.flatMap((m) => m.entries);
+    expect(coupleEntries.some((e) => e.kind === "birthday" && e.ids[0] === "@I4@")).toBe(true);
+    expect(coupleEntries.some((e) => e.kind === "birthday" && e.ids[0] === "@I6@")).toBe(true);
+    expect(coupleEntries.some((e) => e.kind === "birthday" && e.ids[0] === "@I3@")).toBe(true);
+    expect(coupleEntries.some((e) => e.kind === "anniversary" && e.ids.includes("@I1@") && e.ids.includes("@I2@"))).toBe(true);
+    expect(coupleEntries.some((e) => e.kind === "memorial" && e.ids[0] === "@I5@")).toBe(true);
+  });
 });
 
 describe("isRoundAnniversary", () => {

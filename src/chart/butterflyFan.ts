@@ -75,7 +75,8 @@ export function buildButterflyChart(
 ): FanChart {
   const right = notchSweep(siblings?.younger.length ?? 0);
   const left = notchSweep(siblings?.older.length ?? 0);
-  const sweeps = butterflySplit(countTreePeople(ancestors), countTreePeople(descendants), right + left);
+  const ancCount = countTreePeople(ancestors) + (opts.partner ? countTreePeople(opts.partner) : 0);
+  const sweeps = butterflySplit(ancCount, countTreePeople(descendants), right + left);
   // The ancestors centred on the top; clockwise from them the right notch,
   // the descendants and the left notch. With notches of one width the
   // descendants centre on the bottom, else they lean to the narrower notch.

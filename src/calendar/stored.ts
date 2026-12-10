@@ -23,18 +23,19 @@ function readAll(key = KEY): Record<string, unknown> {
   }
 }
 
-const entryKey = (fileName: string, rootId: string) => `${targetFileKey(fileName)} ${rootId}`;
+const entryKey = (fileName: string, rootId: string, partnerId?: string) =>
+  partnerId ? `${targetFileKey(fileName)} ${[rootId, partnerId].sort().join("+")}` : `${targetFileKey(fileName)} ${rootId}`;
 
-/** The calendar kept for this file and recipient, as stored — the caller
- *  checks each field — or undefined. */
-export function readSavedCalendar(fileName: string, rootId: string): Record<string, unknown> | undefined {
-  const entry = readAll()[entryKey(fileName, rootId)];
+/** The calendar kept for this file and recipient (or couple), as stored — the
+ *  caller checks each field — or undefined. */
+export function readSavedCalendar(fileName: string, rootId: string, partnerId?: string): Record<string, unknown> | undefined {
+  const entry = readAll()[entryKey(fileName, rootId, partnerId)];
   return isRecord(entry) ? entry : undefined;
 }
 
-export function writeSavedCalendar(fileName: string, rootId: string, value: Record<string, unknown>): void {
+export function writeSavedCalendar(fileName: string, rootId: string, value: Record<string, unknown>, partnerId?: string): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(rememberTarget<unknown>(readAll(), entryKey(fileName, rootId), value)));
+    localStorage.setItem(KEY, JSON.stringify(rememberTarget<unknown>(readAll(), entryKey(fileName, rootId, partnerId), value)));
   } catch {
     // Storage full or blocked: the work lasts for this visit.
   }
@@ -55,6 +56,7 @@ export function clearSavedCalendars(): void {
  *  opened from — a look into Edit for a date must not lose the recipient. */
 export interface CalendarProgress {
   rootId: string;
+  partnerId?: string;
   step: number;
 }
 
@@ -68,7 +70,8 @@ export function readCalendarProgress(fileName: string, kept: boolean): CalendarP
   const entry = readAll(PROGRESS_KEY)[key];
   if (!isRecord(entry) || typeof entry.rootId !== "string") return undefined;
   const step = entry.step;
-  return { rootId: entry.rootId, step: typeof step === "number" && Number.isInteger(step) && step >= 0 ? step : 0 };
+  const partnerId = typeof entry.partnerId === "string" ? entry.partnerId : undefined;
+  return { rootId: entry.rootId, ...(partnerId ? { partnerId } : null), step: typeof step === "number" && Number.isInteger(step) && step >= 0 ? step : 0 };
 }
 
 export function writeCalendarProgress(fileName: string, value: CalendarProgress, kept: boolean): void {

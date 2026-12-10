@@ -83,19 +83,23 @@ interface Position {
   down: number;
 }
 
+const asRoots = (id: string | readonly string[]): readonly string[] => (typeof id === "string" ? [id] : id);
+
 /**
- * Blood relatives of `startId` within `scope`, each with its position: `up`
- * generations to the nearest common ancestor, `down` from there to them. One
- * walk down from each ancestor; a child who is themselves an ancestor is left
- * to their own (nearer) walk, so everyone keeps their nearest common ancestor.
+ * Blood relatives of `startId` (one person, or a couple) within `scope`, each
+ * with its position: `up` generations to the nearest common ancestor, `down`
+ * from there to them. One walk down from each ancestor; a child who is
+ * themselves an ancestor is left to their own (nearer) walk, so everyone keeps
+ * their nearest common ancestor.
  */
-export function relativesInScope(ds: Dataset, startId: string, scope: CalendarScope): Map<string, Position> {
+export function relativesInScope(ds: Dataset, startId: string | readonly string[], scope: CalendarScope): Map<string, Position> {
+  const roots = asRoots(startId);
   const out = new Map<string, Position>();
   const offer = (id: string, up: number, down: number) => {
     const had = out.get(id);
     if (!had || up + down < had.up + had.down) out.set(id, { up, down });
   };
-  const ancestors = scope === "descendants" ? new Map([[startId, 0]]) : ancestorGens(ds, startId, MAX_UP);
+  const ancestors = scope === "descendants" ? new Map(roots.map((id) => [id, 0])) : ancestorGens(ds, roots, MAX_UP);
   for (const [anc, up] of ancestors) {
     offer(anc, up, 0);
     // Cousins of degree `scope` share an ancestor `scope + 1` up; further up only
@@ -118,10 +122,12 @@ export function relativesInScope(ds: Dataset, startId: string, scope: CalendarSc
   return out;
 }
 
-/** Generations up from `startId` (itself at 0), no further than `max`. */
-export function ancestorGens(ds: Dataset, startId: string, max: number): Map<string, number> {
-  const map = new Map([[startId, 0]]);
-  const queue = [startId];
+/** Generations up from `startId` (itself at 0, or both partners of a couple at
+ *  0), no further than `max`. */
+export function ancestorGens(ds: Dataset, startId: string | readonly string[], max: number): Map<string, number> {
+  const roots = asRoots(startId);
+  const map = new Map(roots.map((id) => [id, 0]));
+  const queue = [...roots];
   for (let i = 0; i < queue.length; i++) {
     const gen = map.get(queue[i])!;
     if (gen >= max) continue;
@@ -140,7 +146,7 @@ export function ancestorGens(ds: Dataset, startId: string, max: number): Map<str
 
 /** The partners `id` is still with: a couple the file records as divorced,
  *  annulled or living apart is left out. */
-function spousesOf(ds: Dataset, id: string): string[] {
+export function spousesOf(ds: Dataset, id: string): string[] {
   const out: string[] = [];
   for (const famId of ds.individuals.get(id)?.spouseOf ?? []) {
     const fam = ds.families.get(famId);
@@ -170,16 +176,18 @@ function clampDay(year: number, month: number, day: number): number {
   return Math.min(day, daysIn(year, month));
 }
 
-export function buildCalendar(ds: Dataset, startId: string, opts: CalendarOptions, nowYear: number): CalendarData {
+export function buildCalendar(ds: Dataset, startId: string | readonly string[], opts: CalendarOptions, nowYear: number): CalendarData {
+  const roots = asRoots(startId);
+  const rootSet = new Set(roots);
   const { year } = opts;
   const months: CalendarMonth[] = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, entries: [], candidates: [], facts: [] }));
   const add = (month: number, entry: DayEntry) => months[month - 1].entries.push(entry);
   const living = (indi: Individual | undefined) => isPresumedLiving(indi, ds, nowYear);
 
-  const blood = relativesInScope(ds, startId, opts.scope);
+  const blood = relativesInScope(ds, roots, opts.scope);
   // The recipient's own partner always belongs; the others' only when asked.
   const circle = new Set(blood.keys());
-  for (const id of opts.partners ? [...blood.keys()] : [startId]) for (const s of spousesOf(ds, id)) circle.add(s);
+  for (const id of opts.partners ? [...blood.keys()] : roots) for (const s of spousesOf(ds, id)) circle.add(s);
 
   const people = new Set<string>();
   // The age turned or the years married; none in the year of the event itself.
@@ -225,11 +233,12 @@ export function buildCalendar(ds: Dataset, startId: string, opts: CalendarOption
   // Memorial days: the circle plus the whole direct line up, filtered by the mode.
   if (opts.memorial !== "off") {
     const near = new Map(blood);
-    for (const [id, up] of ancestorGens(ds, startId, Infinity)) if (!near.has(id)) near.set(id, { up, down: 0 });
-    const startBirth = eventDate(ds.individuals.get(startId), "BIRT")?.year;
-    const candidates = new Set([...near.keys(), ...spousesOf(ds, startId)]);
+    for (const [id, up] of ancestorGens(ds, roots, Infinity)) if (!near.has(id)) near.set(id, { up, down: 0 });
+    const birthYears = roots.map((id) => eventDate(ds.individuals.get(id), "BIRT")?.year).filter((y): y is number => y !== undefined);
+    const startBirth = birthYears.length ? Math.min(...birthYears) : undefined;
+    const candidates = new Set([...near.keys(), ...roots.flatMap((id) => spousesOf(ds, id))]);
     for (const id of candidates) {
-      if (id === startId) continue;
+      if (rootSet.has(id)) continue;
       const indi = ds.individuals.get(id);
       const death = eventDate(indi, "DEAT");
       if (!dayOf(death) || !isDeceased(indi)) continue;
@@ -250,14 +259,14 @@ export function buildCalendar(ds: Dataset, startId: string, opts: CalendarOption
 
   // Family history: births, weddings and deaths of the dead among the
   // recipient's ancestors and the circle, dated to the month.
-  const ancestors = ancestorGens(ds, startId, Infinity);
+  const ancestors = ancestorGens(ds, roots, Infinity);
   const historyPeople = new Set([...circle, ...ancestors.keys()]);
   const candidates: { fact: Fact; score: number; month: number }[] = [];
   const offerFact = (kind: FactKind, date: GedDate | undefined, ids: string[], place: string | undefined) => {
     if (!date || date.qualifier !== "exact" || date.month === undefined || date.year === undefined || date.year >= year) return;
     if (!solar(date)) return;
     const yearsAgo = year - date.year;
-    const direct = ids.some((id) => ancestors.has(id) && id !== startId);
+    const direct = ids.some((id) => ancestors.has(id) && !rootSet.has(id));
     const score = roundness(yearsAgo) * 10 + (direct ? 6 : 0) + (date.day !== undefined ? 2 : 0) + (place ? 1 : 0);
     candidates.push({ fact: { kind, date, ids, place, yearsAgo }, score, month: date.month });
   };

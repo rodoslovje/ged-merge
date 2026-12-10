@@ -215,6 +215,10 @@ export interface FanChartOptions {
    *  two halves of different depth read alike ring for ring. Defaults to the
    *  rings actually drawn. */
   fontRings?: number;
+  /** Second partner of a couple at the centre: splits the centre disk into left
+   *  (`root`) and right (`partner`) halves, and gives each half of the ancestor
+   *  rings to their own parents, grandparents, etc. */
+  partner?: TreeNode;
   hasPhoto?: (node: TreeNode) => boolean;
   /** Which fields to show (and whether to redact living people). */
   display?: NodeDisplayOptions;
@@ -319,6 +323,7 @@ export function buildFanChart(
   // ancestry deeper than that was being dropped in silence. Counted here the
   // same way the generation limit counts its own cut (TreeNode.hidden), so the
   // outermost ring carries the same "+N" marker either way.
+  const couple = !!opts.partner;
   const cutByRings = new Map<string, number>();
   (function walk(node: TreeNode, gen: number, slot: number) {
     placed.push({ node, gen, slot });
@@ -331,6 +336,19 @@ export function buildFanChart(
     if (father) walk(father, gen + 1, slot * 2);
     if (mother) walk(mother, gen + 1, slot * 2 + 1);
   })(root, 0, 0);
+  if (opts.partner) {
+    (function walkPartner(node: TreeNode, gen: number, slot: number) {
+      placed.push({ node, gen, slot });
+      if (gen >= maxGen) {
+        const cut = countTreePeople(node);
+        if (cut > 0) cutByRings.set(`${gen}:${slot}`, cut);
+        return;
+      }
+      const [father, mother] = splitParents(node.children);
+      if (father) walkPartner(father, gen + 1, slot * 2);
+      if (mother) walkPartner(mother, gen + 1, slot * 2 + 1);
+    })(opts.partner, 0, 1);
+  }
   const usedMaxGen = placed.reduce((m, p) => Math.max(m, p.gen), 0);
   const fontRings = opts.fontRings ?? usedMaxGen;
 
@@ -374,6 +392,26 @@ export function buildFanChart(
     const lineGap = round(fontPx * 1.22);
 
     if (gen === 0) {
+      if (couple) {
+        const side = slot === 0 ? "left" : "right";
+        const label = rootLabel(fitDates(dispOf(node), node, ROOT_DATES_ROOM * 0.55, fontPx), fontPx, false, true);
+        const lx = round(cx + (side === "left" ? -1 : 1) * (ROOT_R * 0.45));
+        return {
+          key: `0:${slot}`,
+          node,
+          gen,
+          slot,
+          title: titleOf(node),
+          d: halfCirclePath(cx, cy, ROOT_R, side),
+          x: lx,
+          y: cy,
+          lines: label.lines,
+          fontPx: label.fontPx,
+          curved: false,
+          labelTransform: `translate(${lx},${round(cy)})`,
+          badge: { x: lx, y: round(cy - ROOT_R * 0.65) },
+        };
+      }
       // With a photo it sits in the upper half of the centre disk and the name
       // goes beneath; without one the name is centred in the disk.
       const showPhoto = hasPhoto(node);
@@ -406,7 +444,7 @@ export function buildFanChart(
           ? { ...disp, place: undefined }
           : disp;
 
-    const count = 2 ** gen;
+    const count = 2 ** (couple ? gen + 1 : gen);
     const delta = sweep / count;
     const a0 = start + slot * delta;
     const a1 = a0 + delta;
@@ -517,7 +555,7 @@ export function buildFanChart(
       // with no recorded marriage (a gray placeholder); the year / place is added
       // on top only when recorded, not redacted, and it fits the arc.
       if (node.children.length === 0 || gen >= maxGen || gen + 1 > usedMaxGen) continue;
-      const delta = sweep / 2 ** gen;
+      const delta = sweep / 2 ** (couple ? gen + 1 : gen);
       const a0 = start + slot * delta;
       const a1 = a0 + delta;
       const mid = (a0 + a1) / 2;
@@ -633,6 +671,7 @@ export function rootLabel(
   disp: NodeDisplay,
   fontPx: number,
   photo: boolean,
+  half = false,
 ): { lines: (FanText & { dy: number })[]; fontPx: number } {
   const parts = disp.name.trim().split(/\s+/).filter(Boolean);
   const surname = parts.length > 1 ? parts[parts.length - 1] : undefined;
@@ -665,20 +704,22 @@ export function rootLabel(
       const y = base + l.dy;
       const far = Math.max(Math.abs(y - f * 0.75), Math.abs(y + f * 0.25));
       if (far >= rText) return false;
-      const room = 2 * Math.sqrt(rText * rText - far * far);
+      const chord = Math.sqrt(rText * rText - far * far);
+      const room = half ? Math.max(0, chord - 8) : 2 * chord;
       return l.text.length * f * (l.kind === "name" ? nameChar : yearChar) <= room;
     });
     return { lines, fits };
   };
 
+  const shares = half ? [0.85, 0.7, 0.55] : [1.6, 1.3, 1.0];
   for (let s = 1; s > ROOT_MIN_SCALE + 1e-9; s -= 0.05) {
-    for (const share of [1.6, 1.3, 1.0]) {
+    for (const share of shares) {
       const tried = place(fontPx * s, rText * share);
       if (tried.fits) return { lines: tried.lines, fontPx: round(fontPx * s) };
     }
   }
   // Nothing fits (a very long single word): the smallest, tightest try.
-  return { lines: place(fontPx * ROOT_MIN_SCALE, rText).lines, fontPx: round(fontPx * ROOT_MIN_SCALE) };
+  return { lines: place(fontPx * ROOT_MIN_SCALE, rText * (half ? 0.55 : 1)).lines, fontPx: round(fontPx * ROOT_MIN_SCALE) };
 }
 
 /** Curved-ring label lines: by default the surname on its own line with the given
@@ -792,6 +833,12 @@ export function circlePath(cx: number, cy: number, r: number): string {
     `A${round(r)},${round(r)} 0 1 1 ${round(cx + r)},${round(cy)} ` +
     `A${round(r)},${round(r)} 0 1 1 ${round(cx - r)},${round(cy)} Z`
   );
+}
+
+/** Left or right semicircle of the centre disk, for a couple at the root. */
+export function halfCirclePath(cx: number, cy: number, r: number, side: "left" | "right"): string {
+  const sweep = side === "right" ? 1 : 0;
+  return `M${round(cx)},${round(cy - r)} A${round(r)},${round(r)} 0 0 ${sweep} ${round(cx)},${round(cy + r)} Z`;
 }
 
 /** A full-circle text baseline starting at the bottom and running clockwise, so a

@@ -37,6 +37,8 @@ export function useFanChart(
     other?: TreeNode;
     /** The root's brothers and sisters, drawn in the notches of "both". */
     siblings?: SiblingRow;
+    /** Second partner of a couple at the centre (calendar couple mode). */
+    partner?: TreeNode;
     /** Whether a node has a photo file (reserves the inner-ring photo slot). */
     hasPhoto: (n: TreeNode) => boolean;
     display: NodeDisplayOptions;
@@ -46,7 +48,7 @@ export function useFanChart(
     livingNameOf?: LivingNameOf;
   },
 ): FanChartState {
-  const { mode = "ancestors", other, siblings, hasPhoto, display, kinshipOf } = opts;
+  const { mode = "ancestors", other, siblings, partner, hasPhoto, display, kinshipOf } = opts;
   const { t } = useTranslation();
   const livingLabelOf = useCallback((n: TreeNode) => livingLabelFor(t, n.sex), [t]);
   const ageTextOf = useCallback((n: TreeNode) => (n.age !== undefined ? ageStandalone(t, n.sex, n.age) : undefined), [t]);
@@ -54,11 +56,11 @@ export function useFanChart(
   const livingNameOf = useCallback((n: TreeNode) => livingNameOfIndi(n.main ?? n.incoming), [livingNameOfIndi]);
   const fan = useMemo(() => {
     if (!tree) return undefined;
-    const o = { hasPhoto, display, livingLabelOf, ageTextOf, kinshipOf, livingNameOf };
+    const o = { partner, hasPhoto, display, livingLabelOf, ageTextOf, kinshipOf, livingNameOf };
     if (mode === "both" && other) return buildButterflyChart(tree, other, o, siblings);
     const build = mode === "descendants" ? buildDescendantFanChart : buildFanChart;
     return build(tree, shape, o);
-  }, [tree, other, siblings, mode, shape, hasPhoto, display, livingLabelOf, ageTextOf, kinshipOf, livingNameOf]);
+  }, [tree, other, siblings, partner, mode, shape, hasPhoto, display, livingLabelOf, ageTextOf, kinshipOf, livingNameOf]);
   const nodes = useMemo(() => {
     const m = new Map<string, FanSegment>();
     for (const s of fan?.segments ?? []) m.set(s.key, s);
