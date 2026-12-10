@@ -31,7 +31,7 @@ import { TreeSvg } from "../TreeSvg";
 import { CompactTreeSvg } from "../CompactTreeSvg";
 import { layCompact, type CompactChart } from "../compactLines";
 import { sexColorVar } from "../sex";
-import { flatten, layout, nodeHeight } from "../../chart/treeLayout";
+import { flatten, layout, nodeHeight, PAD } from "../../chart/treeLayout";
 import type { TreeNode } from "../../chart/personTree";
 import { ANCESTOR_KEY_PREFIX } from "../../chart/treeLayout";
 import { buildSiblingRow } from "../../chart/siblingRow";
@@ -107,21 +107,44 @@ const CHART_CROP_PAD = 4;
 
 /** Tighten a calendar chart's viewBox to what it actually draws (a fan canvas
  *  is a full circle's square even when half is empty, and every chart carries
- *  canvas padding), so the diagram fills its slot on screen and in print. */
+ *  canvas padding), so the diagram fills its slot on screen and in print.
+ *  Fans measure their wedge paths directly — in Firefox/Safari a `<textPath>`
+ *  or empty text line can pull `svg.getBBox()` back to `(0, 0)`. */
 function cropChartSvg(el: HTMLElement | null) {
   const svg = el?.querySelector<SVGSVGElement>("svg");
   if (!svg) return;
-  let b: DOMRect;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
   try {
-    b = svg.getBBox();
+    const sectors = svg.querySelectorAll<SVGGraphicsElement>("path.fan-sector");
+    if (sectors.length > 0) {
+      for (const s of sectors) {
+        const r = s.getBBox();
+        if (!(r.width > 0 || r.height > 0)) continue;
+        minX = Math.min(minX, r.x + PAD);
+        minY = Math.min(minY, r.y + PAD);
+        maxX = Math.max(maxX, r.x + r.width + PAD);
+        maxY = Math.max(maxY, r.y + r.height + PAD);
+      }
+    } else {
+      const b = svg.getBBox();
+      if (b.width > 0 && b.height > 0) {
+        minX = b.x;
+        minY = b.y;
+        maxX = b.x + b.width;
+        maxY = b.y + b.height;
+      }
+    }
   } catch {
     return;
   }
-  if (!(b.width > 0 && b.height > 0)) return;
-  const x = b.x - CHART_CROP_PAD;
-  const y = b.y - CHART_CROP_PAD;
-  const w = b.width + CHART_CROP_PAD * 2;
-  const h = b.height + CHART_CROP_PAD * 2;
+  if (!(maxX > minX && maxY > minY)) return;
+  const x = minX - CHART_CROP_PAD;
+  const y = minY - CHART_CROP_PAD;
+  const w = maxX - minX + CHART_CROP_PAD * 2;
+  const h = maxY - minY + CHART_CROP_PAD * 2;
   svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
 }
 
