@@ -23,10 +23,12 @@ export function BackPage({ format, scheme, title, children, signature, site }: P
     <div className="cal-page cal-back" style={pageStyle(format, scheme, { "--cal-pad-top": "3em" })}>
       <div className="cal-back-title">{title}</div>
       <div className="cal-back-body">{children}</div>
-      <div className="cal-colophon">
-        {signature?.trim() && <div className="cal-signature">{signature.trim()}</div>}
-        {site && <div>{site}</div>}
-      </div>
+      {(signature?.trim() || site) && (
+        <div className="cal-colophon">
+          {signature?.trim() && <div className="cal-signature">{signature.trim()}</div>}
+          {site && <div>{site}</div>}
+        </div>
+      )}
       <PageFooter />
     </div>
   );
