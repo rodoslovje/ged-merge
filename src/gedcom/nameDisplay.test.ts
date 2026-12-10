@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { PersonName } from "./types";
-import { DEFAULT_NAME_DISPLAY, formatPersonName, reducedName, type NameDisplayOptions } from "./nameDisplay";
+import {
+  DEFAULT_NAME_DISPLAY,
+  formatPersonName,
+  lastMarriedSurname,
+  parseMarriedSurnameMode,
+  reducedName,
+  type NameDisplayOptions,
+} from "./nameDisplay";
 
 const opts = (patch: Partial<NameDisplayOptions> = {}): NameDisplayOptions => ({
   ...DEFAULT_NAME_DISPLAY,
@@ -34,24 +41,24 @@ describe("formatPersonName", () => {
     expect(formatPersonName(n, opts({ order: "surname-given", uppercaseSurname: true }))).toBe("NOVAK, Ana");
   });
 
-  it("appends the married surname in parentheses", () => {
+  it("appends the married surname in parentheses in 'after' mode", () => {
     const n = name({ full: "Ana Novak", given: "Ana", surname: "Novak", married: "Kovač" });
-    expect(formatPersonName(n, opts({ marriedSurname: true }))).toBe("Ana Novak (Kovač)");
+    expect(formatPersonName(n, opts({ marriedSurname: "after" }))).toBe("Ana Novak (Kovač)");
   });
 
   it("uppercases the married surname when uppercaseSurname is on", () => {
     const n = name({ full: "Ana Novak", given: "Ana", surname: "Novak", married: "Kovač" });
-    expect(formatPersonName(n, opts({ marriedSurname: true, uppercaseSurname: true }))).toBe("Ana NOVAK (KOVAČ)");
+    expect(formatPersonName(n, opts({ marriedSurname: "after", uppercaseSurname: true }))).toBe("Ana NOVAK (KOVAČ)");
   });
 
   it("omits the married surname when it equals the maiden surname", () => {
     const n = name({ full: "Ana Novak", given: "Ana", surname: "Novak", married: "novak" });
-    expect(formatPersonName(n, opts({ marriedSurname: true }))).toBe("Ana Novak");
+    expect(formatPersonName(n, opts({ marriedSurname: "after" }))).toBe("Ana Novak");
   });
 
   it("omits the married parenthetical when there is no married surname", () => {
     const n = name({ full: "Ana Novak", given: "Ana", surname: "Novak" });
-    expect(formatPersonName(n, opts({ marriedSurname: true }))).toBe("Ana Novak");
+    expect(formatPersonName(n, opts({ marriedSurname: "after" }))).toBe("Ana Novak");
   });
 
   it("falls back to the full name when there is no surname to format", () => {
@@ -61,14 +68,60 @@ describe("formatPersonName", () => {
 
   it("keeps the married surname next to the surname in surname-given order", () => {
     const n = name({ full: "Ana Novak", given: "Ana", surname: "Novak", married: "Kovač" });
-    expect(formatPersonName(n, opts({ order: "surname-given", marriedSurname: true }))).toBe("Novak (Kovač), Ana");
+    expect(formatPersonName(n, opts({ order: "surname-given", marriedSurname: "after" }))).toBe("Novak (Kovač), Ana");
   });
 
   it("combines uppercase, surname-given order and married surname", () => {
     const n = name({ full: "Ana Novak", given: "Ana", surname: "Novak", married: "Kovač" });
     expect(
-      formatPersonName(n, opts({ order: "surname-given", uppercaseSurname: true, marriedSurname: true })),
+      formatPersonName(n, opts({ order: "surname-given", uppercaseSurname: true, marriedSurname: "after" })),
     ).toBe("NOVAK (KOVAČ), Ana");
+  });
+
+  it("leads with the last married surname and puts the birth surname in parentheses with prefix", () => {
+    const n = name({ full: "Ana Novak", given: "Ana", surname: "Novak", married: "Kovač, Vidmar" });
+    expect(formatPersonName(n, opts({ marriedSurname: "married-birth", bornPrefix: "roj." }))).toBe(
+      "Ana Vidmar (roj. Novak)",
+    );
+    expect(
+      formatPersonName(n, opts({ marriedSurname: "married-birth", bornPrefix: "née", uppercaseSurname: true })),
+    ).toBe("Ana VIDMAR (née NOVAK)");
+    expect(
+      formatPersonName(n, opts({ order: "surname-given", marriedSurname: "married-birth", bornPrefix: "rođ." })),
+    ).toBe("Vidmar (rođ. Novak), Ana");
+  });
+
+  it("omits the birth parenthetical in 'married-birth' when birth surname is missing or matches married", () => {
+    const noBirth = name({ full: "Ana", given: "Ana", married: "Kovač" });
+    expect(formatPersonName(noBirth, opts({ marriedSurname: "married-birth", bornPrefix: "roj." }))).toBe("Ana Kovač");
+    const same = name({ full: "Ana Novak", given: "Ana", surname: "Novak", married: "novak" });
+    expect(formatPersonName(same, opts({ marriedSurname: "married-birth", bornPrefix: "roj." }))).toBe("Ana Novak");
+  });
+
+  it("shows only the last married surname in 'married' mode, falling back to birth surname when absent", () => {
+    const n = name({ full: "Ana Novak", given: "Ana", surname: "Novak", married: "Kovač, Vidmar" });
+    expect(formatPersonName(n, opts({ marriedSurname: "married" }))).toBe("Ana Vidmar");
+    expect(formatPersonName(n, opts({ order: "surname-given", marriedSurname: "married", uppercaseSurname: true }))).toBe(
+      "VIDMAR, Ana",
+    );
+    const unmarried = name({ full: "Ana Novak", given: "Ana", surname: "Novak" });
+    expect(formatPersonName(unmarried, opts({ marriedSurname: "married" }))).toBe("Ana Novak");
+  });
+});
+
+describe("parseMarriedSurnameMode & lastMarriedSurname", () => {
+  it("migrates legacy booleans and preserves valid modes", () => {
+    expect(parseMarriedSurnameMode(false)).toBe("off");
+    expect(parseMarriedSurnameMode(true)).toBe("after");
+    expect(parseMarriedSurnameMode("married-birth")).toBe("married-birth");
+    expect(parseMarriedSurnameMode("married")).toBe("married");
+    expect(parseMarriedSurnameMode("unknown", "after")).toBe("after");
+  });
+
+  it("extracts the last non-empty married surname", () => {
+    expect(lastMarriedSurname("Kovač, Vidmar")).toBe("Vidmar");
+    expect(lastMarriedSurname("Kovač, ")).toBe("Kovač");
+    expect(lastMarriedSurname(undefined)).toBeUndefined();
   });
 });
 
@@ -80,7 +133,8 @@ describe("reducedName — a living person's name, cut down", () => {
     expect(r).toEqual({ full: "A. N.", given: "A.", surname: "N." });
     expect(formatPersonName(r, opts({ order: "surname-given" }))).toBe("N., A.");
     // No married surname comes along, whatever the display setting.
-    expect(formatPersonName(r, opts({ marriedSurname: true }))).toBe("A. N.");
+    expect(formatPersonName(r, opts({ marriedSurname: "after" }))).toBe("A. N.");
+    expect(formatPersonName(r, opts({ marriedSurname: "married-birth", bornPrefix: "roj." }))).toBe("A. N.");
   });
 
   it("keeps the given name alone; a name without slashes is all given name", () => {

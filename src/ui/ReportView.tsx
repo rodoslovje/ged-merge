@@ -74,7 +74,7 @@ const COLOR_FAMILY = "color-mix(in srgb, var(--node-main) 45%, var(--panel))";
 // Reports never append the married surname ("Silvija Sekušak (Renko)") — the
 // entries' ⚭ lines / narrative marriage sentences already state the union.
 // Module-level constant so the nameOf identity stays stable across renders.
-const REPORT_NAME_DISPLAY = { marriedSurname: false } as const;
+const REPORT_NAME_DISPLAY = { marriedSurname: "off" } as const;
 
 interface Props {
   mainDs: Dataset;

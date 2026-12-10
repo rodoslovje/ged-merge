@@ -1,3 +1,4 @@
+import { parseMarriedSurnameMode } from "../gedcom/nameDisplay";
 import { rememberTarget, targetFileKey } from "../normalize/target";
 import type { PublishOptions } from "./model";
 
@@ -33,6 +34,9 @@ export function mergeStoredOptions(defaults: PublishOptions, stored: unknown): P
       const open = k === "intro" || k === "photoFolders";
       const keys = open ? Object.keys(v) : Object.keys(def);
       for (const kk of keys) if (typeof v[kk] === (open ? "string" : typeof def[kk])) merged[kk] = v[kk];
+      if (k === "display" && "marriedSurname" in v) {
+        merged.marriedSurname = parseMarriedSurnameMode(v.marriedSurname, defaults.display.marriedSurname);
+      }
       out[k] = merged;
     } else if (typeof v === typeof def) {
       out[k] = v;

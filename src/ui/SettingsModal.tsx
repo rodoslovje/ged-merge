@@ -15,7 +15,7 @@ import { OVERLAY_PRESETS, resolveOverlay } from "./map/overlayPresets";
 import { sampleMapView, type FramedOverlay } from "./map/sampleView";
 import { BASEMAPS, CUSTOM_BASEMAP } from "./map/basemapPresets";
 import type { MiniMapPin } from "./map/MiniPlaceMap";
-import { xrefLabel, type NameOrder } from "../gedcom/nameDisplay";
+import { MARRIED_SURNAME_MODES, xrefLabel, type MarriedSurnameMode, type NameOrder } from "../gedcom/nameDisplay";
 import type { PersonName } from "../gedcom/types";
 import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES } from "../locales/i18n";
 import { THEME_MODES, type ThemeMode } from "./useTheme";
@@ -523,16 +523,19 @@ export function SettingsModal({ isOpen, onClose, themeMode, onThemeMode, onClear
 
             {/* The married surname first: it decides which name is shown at
                 all, where uppercasing only decides how it is drawn. */}
-            <label className="settings-row settings-row-toggle">
-              <input
-                type="checkbox"
-                checked={settings.marriedSurname}
-                onChange={(e) => set({ marriedSurname: e.target.checked })}
-              />
+            <label className="settings-row settings-format-row" title={t("settings.name.married.hint")}>
               <span className="settings-row-text">
                 <span className="settings-row-label">{t("settings.name.married")}</span>
                 <span className="settings-hint">{t("settings.name.married.hint")}</span>
               </span>
+              <SelectMenu
+                value={settings.marriedSurname}
+                onChange={(v) => set({ marriedSurname: v as MarriedSurnameMode })}
+                options={MARRIED_SURNAME_MODES.map((m) => ({
+                  value: m,
+                  label: t(`settings.name.married.${m}`),
+                }))}
+              />
             </label>
 
             <label className="settings-row settings-row-toggle">
