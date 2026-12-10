@@ -42,7 +42,7 @@ import { useChartShortcuts } from "../keyboard/useChartShortcuts";
 // hides groups. Layered mode holds each generation to its own height.
 
 /** Names without the married surname, for a wife labelled beside her husband. */
-const NO_MARRIED_NAME = { marriedSurname: false };
+const NO_MARRIED_NAME = { marriedSurname: "off" } as const;
 /** Past this many people the canvas draws square dots, unsorted by depth. */
 const BIG = 20000;
 const HIT_PX = 9;

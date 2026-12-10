@@ -36,9 +36,9 @@ export type PedigreeVariant = "tree" | "grid" | "compact" | "fan" | "circle";
  *  is on would follow the global setting, and a chart could never turn the
  *  married surname on while that setting was off. Module-level constants, so
  *  the formatter useNameOf returns keeps a stable identity. */
-const MARRIED_NAME_ON = { marriedSurname: true } as const;
-const MARRIED_NAME_OFF = { marriedSurname: false } as const;
-export function marriedNameOverride(show: boolean): { readonly marriedSurname: boolean } {
+const MARRIED_NAME_ON = { marriedSurname: "on" } as const;
+const MARRIED_NAME_OFF = { marriedSurname: "off" } as const;
+export function marriedNameOverride(show: boolean): { readonly marriedSurname: "on" | "off" } {
   return show ? MARRIED_NAME_ON : MARRIED_NAME_OFF;
 }
 
@@ -368,7 +368,7 @@ export function ChartSettingsProvider({ children, persist = true }: {
   // the global values are already resolved synchronously here).
   const appSettings = useSettingsSlice(SETTINGS_KEYS);
   const [settings, setSettings] = useState<ChartSettings>(() => {
-    const seed = { showAge: appSettings.showAge, showMarriedName: appSettings.marriedSurname };
+    const seed = { showAge: appSettings.showAge, showMarriedName: appSettings.marriedSurname !== "off" };
     return persist ? load(seed) : { ...DEFAULTS, ...seed };
   });
 
