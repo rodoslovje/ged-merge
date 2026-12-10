@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Dataset, Individual } from "../../gedcom/types";
-import { lastMarriedSurname, reducedName } from "../../gedcom/nameDisplay";
+import { leadingSurname, reducedName } from "../../gedcom/nameDisplay";
 import { ancestorGens, buildCalendar, byDay, relativesInScope, factKey, type CalendarOptions, type CalendarScope, type Fact, type MemorialMode } from "../../calendar/model";
 import { HOLIDAY_COUNTRIES, holidaysFor, type HolidayCountry } from "../../calendar/holidays";
 import { NAME_CALENDARS, type NameCalendar } from "../../calendar/nameDays";
@@ -468,6 +468,13 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
 
 
   const kinship = useMemo(() => createKinshipResolver(mainDs, rootId, t), [mainDs, rootId, t]);
+  const leadingSurnameOf = useCallback(
+    (p: Individual | undefined): string | undefined => {
+      if (!p) return undefined;
+      return leadingSurname(primaryName(p)?.surname, marriedSurnamesOf(p, mainDs).join(", "), marriedSurname);
+    },
+    [marriedSurname, mainDs],
+  );
   // The living go by the names choice everywhere on the calendar — the day
   // cells, the lines, the captions and the charts; the dead by their full name.
   const livingNameOf = useCallback(
@@ -475,19 +482,19 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       if (!p) return undefined;
       const n = primaryName(p);
       if (livingNames === "full") return nameOf(p);
+      const sur = leadingSurnameOf(p);
       if (livingNames === "initial") {
         const given = n?.given?.trim();
-        const leadingSurname =
-          marriedSurname === "married-birth" || marriedSurname === "married"
-            ? lastMarriedSurname(marriedSurnamesOf(p, mainDs).join(", ")) ?? n?.surname
-            : n?.surname;
-        const initial = leadingSurname?.trim().charAt(0).toLocaleUpperCase();
+        const initial = sur?.charAt(0).toLocaleUpperCase();
         if (given) return nameOf({ full: initial ? `${given} ${initial}.` : given, given, surname: initial && `${initial}.` });
       }
-      const reduced = reducedName(n, livingNames === "initials" ? "initials" : "given");
+      const reduced =
+        livingNames === "initials"
+          ? reducedName(n ? { ...n, surname: sur } : undefined, "initials")
+          : reducedName(n, "given");
       return reduced ? nameOf(reduced) : undefined;
     },
-    [livingNames, nameOf, marriedSurname, mainDs],
+    [livingNames, nameOf, leadingSurnameOf],
   );
   const words: PersonWords = useMemo(() => ({
     name: (id) => {
@@ -499,10 +506,10 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       const p = mainDs.individuals.get(id);
       return primaryName(p!)?.given?.split(/\s+/)[0] || (p ? nameOf(p) : id);
     },
-    surname: (id) => { const p = mainDs.individuals.get(id); return p ? primaryName(p)?.surname?.trim() || undefined : undefined; },
+    surname: (id) => leadingSurnameOf(mainDs.individuals.get(id)),
     kinship: (id) => (id === rootId ? undefined : kinship.label(id)),
     sex: (id) => mainDs.individuals.get(id)?.sex,
-  }), [mainDs, nameOf, kinship, rootId, livingNameOf]);
+  }), [mainDs, nameOf, kinship, rootId, livingNameOf, leadingSurnameOf]);
 
   // Photos: each person's first image, resolved through the linked media folder.
   const media = useMediaFolder();
