@@ -18,6 +18,12 @@ describe("mergeStoredOptions", () => {
     expect(merged).toEqual({ ...defaults, exports: true });
     expect(mergeStoredOptions(defaults, null)).toBe(defaults);
   });
+
+  it("migrates legacy boolean display.marriedSurname", () => {
+    expect(mergeStoredOptions(defaults, { display: { marriedSurname: true } }).display.marriedSurname).toBe("after");
+    expect(mergeStoredOptions(defaults, { display: { marriedSurname: false } }).display.marriedSurname).toBe("off");
+    expect(mergeStoredOptions(defaults, { display: { marriedSurname: "married-birth" } }).display.marriedSurname).toBe("married-birth");
+  });
 });
 
 describe("stored choices", () => {

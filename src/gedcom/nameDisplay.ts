@@ -3,13 +3,36 @@ import type { PersonName } from "./types";
 /** How a person's given name and surname are ordered for display. */
 export type NameOrder = "given-surname" | "surname-given";
 
+/** How a person's married surname is shown alongside (or in place of) their birth surname. */
+export type MarriedSurnameMode = "off" | "after" | "married-birth" | "married";
+
+/** Every married-surname display mode, in the order Settings offers them. */
+export const MARRIED_SURNAME_MODES: readonly MarriedSurnameMode[] = [
+  "off",
+  "after",
+  "married-birth",
+  "married",
+];
+
 /** User-configurable name-display preferences (see the Settings panel). */
 export interface NameDisplayOptions {
   order: NameOrder;
   /** Render the surname in UPPERCASE (a common genealogy convention). */
   uppercaseSurname: boolean;
-  /** Append the married surname in parentheses, e.g. "Ana Novak (Kovač)". */
-  marriedSurname: boolean;
+  /**
+   * How a married surname is displayed:
+   * - `"off"`: birth/primary surname only (`Ana Novak`)
+   * - `"after"`: birth surname, married surname(s) in parentheses (`Ana Novak (Kovač)`)
+   * - `"married-birth"`: last married surname, birth surname in parentheses (`Ana Kovač (née Novak)`)
+   * - `"married"`: last married surname only (`Ana Kovač`)
+   */
+  marriedSurname: MarriedSurnameMode;
+  /**
+   * Prefix placed before the birth surname in `"married-birth"` mode
+   * (e.g. `"née"` in English, `"roj."` in Slovenian, `"rođ."` in Croatian).
+   * Pure modules carry no i18n; `useNameOf` fills this from the active locale.
+   */
+  bornPrefix?: string;
 }
 
 /**
@@ -30,8 +53,47 @@ export function xrefLabel(id: string): string {
 export const DEFAULT_NAME_DISPLAY: NameDisplayOptions = {
   order: "given-surname",
   uppercaseSurname: false,
-  marriedSurname: false,
+  marriedSurname: "off",
 };
+
+/**
+ * Coerce a stored preference value into a {@link MarriedSurnameMode}, migrating
+ * the legacy boolean (`true` → `"after"`, `false` → `"off"`).
+ */
+export function parseMarriedSurnameMode(
+  v: unknown,
+  fallback: MarriedSurnameMode = DEFAULT_NAME_DISPLAY.marriedSurname,
+): MarriedSurnameMode {
+  if (v === "off" || v === "after" || v === "married-birth" || v === "married") return v;
+  if (typeof v === "boolean") return v ? "after" : "off";
+  return fallback;
+}
+
+/** Last non-empty entry from a possibly comma-separated married-surname string. */
+export function lastMarriedSurname(married: string | undefined): string | undefined {
+  return married
+    ?.split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .at(-1);
+}
+
+/**
+ * The surname shown first for a person under `mode`: the last married surname
+ * in `"married-birth"` / `"married"` modes when one is present, otherwise the
+ * birth/primary surname.
+ */
+export function leadingSurname(
+  birth: string | undefined,
+  married: string | undefined,
+  mode: MarriedSurnameMode,
+): string | undefined {
+  if (mode === "married-birth" || mode === "married") {
+    const last = lastMarriedSurname(married);
+    if (last) return last;
+  }
+  return birth?.trim() || undefined;
+}
 
 /** Historical display: the reconstructed full name, with sensible fallbacks. */
 function displayBase(n: PersonName): string {
@@ -42,17 +104,40 @@ function displayBase(n: PersonName): string {
  * Format a structured name for display according to the user's preferences.
  * With {@link DEFAULT_NAME_DISPLAY} this is identical to the old `displayName`.
  *
- * The married-surname parenthetical attaches to the *surname*, so it stays next
- * to it in either order — "Ana Novak (Kovač)" but "Novak (Kovač), Ana".
+ * Any parenthetical surname attaches to the *surname*, so it stays next to it
+ * in either order — "Ana Novak (Kovač)" / "Novak (Kovač), Ana", and
+ * "Ana Kovač (née Novak)" / "Kovač (née Novak), Ana".
  */
 export function formatPersonName(n: PersonName | undefined, opts: NameDisplayOptions): string {
   if (!n) return UNNAMED;
 
   const given = n.given?.trim();
   const surname = n.surname?.trim();
+  const mode = opts.marriedSurname;
 
-  // The married surname to show, if any (skipped when it equals the maiden one).
-  const married = opts.marriedSurname ? n.married?.trim() : undefined;
+  // Married surname leading ("married-birth" or "married"): replace the birth
+  // surname with the last married surname, optionally keeping the birth surname
+  // in parentheses with the locale's "born" prefix.
+  if (mode === "married-birth" || mode === "married") {
+    const lastMarried = lastMarriedSurname(n.married);
+    if (lastMarried && lastMarried.toLowerCase() !== surname?.toLowerCase()) {
+      const marriedSur = opts.uppercaseSurname ? lastMarried.toUpperCase() : lastMarried;
+      const showBirth = mode === "married-birth" && !!surname;
+      const birthSur = showBirth ? (opts.uppercaseSurname ? surname.toUpperCase() : surname) : undefined;
+      const prefix = opts.bornPrefix?.trim();
+      const birthTail = birthSur ? (prefix ? ` (${prefix} ${birthSur})` : ` (${birthSur})`) : "";
+      const surToken = `${marriedSur}${birthTail}`;
+      const effectiveGiven = given || (!surname ? n.full?.trim() || undefined : undefined);
+
+      if (opts.order === "surname-given") {
+        return effectiveGiven ? `${surToken}, ${effectiveGiven}` : surToken;
+      }
+      return effectiveGiven ? `${effectiveGiven} ${surToken}` : surToken;
+    }
+  }
+
+  // The married surname to show in parentheses, if any (skipped when it equals the maiden one).
+  const married = mode === "after" ? n.married?.trim() : undefined;
   const marriedShown =
     married && married.toLowerCase() !== surname?.toLowerCase()
       ? opts.uppercaseSurname ? married.toUpperCase() : married

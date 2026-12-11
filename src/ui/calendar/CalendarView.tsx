@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Dataset, Individual } from "../../gedcom/types";
-import { reducedName } from "../../gedcom/nameDisplay";
+import { leadingSurname, reducedName } from "../../gedcom/nameDisplay";
 import { ancestorGens, buildCalendar, byDay, relativesInScope, spousesOf, factKey, type CalendarOptions, type CalendarScope, type Fact, type MemorialMode } from "../../calendar/model";
 import { HOLIDAY_COUNTRIES, holidaysFor, type HolidayCountry } from "../../calendar/holidays";
 import { NAME_CALENDARS, type NameCalendar } from "../../calendar/nameDays";
@@ -12,7 +12,7 @@ import { renderBasemap } from "./basemap";
 import { RichNoteInput } from "../edit/RichNoteInput";
 import { LIVING_NAMES, nameAndKinship, factDate, factSentence, monthName, yearsAgo, type LivingNames, type PersonWords } from "../../calendar/text";
 import { createKinshipResolver } from "../../match/kinship";
-import { primaryName } from "../../match/relatives";
+import { marriedSurnamesOf, primaryName } from "../../match/relatives";
 import { isDeceased, isPresumedLiving, lifespanOf } from "../../gedcom/lifespan";
 import { ChartPage } from "../ChartPage";
 import { ChartRootTitle } from "../ChartRootTitle";
@@ -31,7 +31,7 @@ import { TreeSvg } from "../TreeSvg";
 import { CompactTreeSvg } from "../CompactTreeSvg";
 import { layCompact, type CompactChart } from "../compactLines";
 import { sexColorVar } from "../sex";
-import { flatten, layout, nodeHeight } from "../../chart/treeLayout";
+import { flatten, layout, nodeHeight, PAD } from "../../chart/treeLayout";
 import type { TreeNode } from "../../chart/personTree";
 import { ANCESTOR_KEY_PREFIX } from "../../chart/treeLayout";
 import { buildSiblingRow } from "../../chart/siblingRow";
@@ -41,7 +41,7 @@ import { clearSavedCalendars, readCalendarProgress, readSavedCalendar, writeCale
 import { useSettingsSlice } from "../SettingsContext";
 import { CALENDAR_CSS, calendarPrintCss } from "./calendarCss";
 import { CALENDAR_SCHEMES, PALETTES, type CalendarScheme } from "./schemes";
-import { CALENDAR_FORMATS, CoverPage, MonthPages, printGeometry, type CalendarFormat, type PagePhoto } from "./CalendarPage";
+import { CALENDAR_FORMATS, CoverPage, formatOrientation, MonthPages, printGeometry, type CalendarFormat, type PagePhoto } from "./CalendarPage";
 import { CalendarPrintPanel } from "./CalendarPrintPanel";
 import { measurePhotos } from "./photoQuality";
 import type { PaperSize } from "../../chart/sheets";
@@ -101,11 +101,65 @@ const FAN_DISPLAY_OFF = {
   showKinship: false, showPhoto: false, privacyLiving: true, showMarriageDate: false, showMarriagePlace: false,
 } as const;
 
-/** A tree's largest scale on the page: a 220-px box at most 12 em wide. */
-const TREE_EM_PER_PX = 12 / 220;
+/** Breathing room kept around a calendar chart's drawing, in SVG px — just
+ *  enough that outer strokes are not clipped at the edge. */
+const CHART_CROP_PAD = 4;
 
-/** A compact tree's largest scale: its 12-px names at most the page's own size. */
-const COMPACT_EM_PER_PX = 1 / 12;
+/** Tighten a calendar chart's viewBox to what it actually draws (a fan canvas
+ *  is a full circle's square even when half is empty, and every chart carries
+ *  canvas padding), so the diagram fills its slot on screen and in print.
+ *  Fans measure their wedge paths directly — in Firefox/Safari a `<textPath>`
+ *  or empty text line can pull `svg.getBBox()` back to `(0, 0)`. */
+function cropChartSvg(el: HTMLElement | null) {
+  const svg = el?.querySelector<SVGSVGElement>("svg");
+  if (!svg) return;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  try {
+    const sectors = svg.querySelectorAll<SVGGraphicsElement>("path.fan-sector");
+    if (sectors.length > 0) {
+      for (const s of sectors) {
+        const r = s.getBBox();
+        if (!(r.width > 0 || r.height > 0)) continue;
+        minX = Math.min(minX, r.x + PAD);
+        minY = Math.min(minY, r.y + PAD);
+        maxX = Math.max(maxX, r.x + r.width + PAD);
+        maxY = Math.max(maxY, r.y + r.height + PAD);
+      }
+    } else {
+      const b = svg.getBBox();
+      if (b.width > 0 && b.height > 0) {
+        minX = b.x;
+        minY = b.y;
+        maxX = b.x + b.width;
+        maxY = b.y + b.height;
+      }
+    }
+  } catch {
+    return;
+  }
+  if (!(maxX > minX && maxY > minY)) return;
+  const x = minX - CHART_CROP_PAD;
+  const y = minY - CHART_CROP_PAD;
+  const w = maxX - minX + CHART_CROP_PAD * 2;
+  const h = maxY - minY + CHART_CROP_PAD * 2;
+  svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+}
+
+function FittedChart({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { cropChartSvg(ref.current); });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => cropChartSvg(el));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return <div ref={ref} className="cal-chart">{children}</div>;
+}
 
 /** A tree laid out for a page: descendants top-down, ancestors left to right. */
 function laidTree(tree: TreeNode | undefined, ancestors: boolean, nodeH: number) {
@@ -122,7 +176,7 @@ const yearChoices = (thisYear: number) => [thisYear, thisYear + 1, thisYear + 2]
 
 const NO_URLS: Map<string, string | null> = new Map();
 
-const PERSIST_KEYS = ["persistWorkspace"] as const;
+const CALENDAR_SETTINGS_KEYS = ["persistWorkspace", "marriedSurname"] as const;
 
 /** Everything the reader chooses in the wizard. */
 interface CalendarWork {
@@ -322,7 +376,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   const { t, i18n } = useTranslation();
   const nameOf = useNameOf();
   const thisYear = new Date().getFullYear();
-  const { persistWorkspace } = useSettingsSlice(PERSIST_KEYS);
+  const { persistWorkspace, marriedSurname } = useSettingsSlice(CALENDAR_SETTINGS_KEYS);
 
   // A calendar once begun — a setting changed, a page turned, a recipient
   // picked — keeps its recipient and its page whoever the charts are opened
@@ -450,6 +504,13 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       return dB < dA ? (kinshipB.label(id) ?? kinshipA.label(id)) : (kinshipA.label(id) ?? kinshipB.label(id));
     };
   }, [mainDs, rootId, partnerId, kinshipA, kinshipB]);
+  const leadingSurnameOf = useCallback(
+    (p: Individual | undefined): string | undefined => {
+      if (!p) return undefined;
+      return leadingSurname(primaryName(p)?.surname, marriedSurnamesOf(p, mainDs).join(", "), marriedSurname);
+    },
+    [marriedSurname, mainDs],
+  );
   // The living go by the names choice everywhere on the calendar — the day
   // cells, the lines, the captions and the charts; the dead by their full name.
   const livingNameOf = useCallback(
@@ -457,15 +518,19 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       if (!p) return undefined;
       const n = primaryName(p);
       if (livingNames === "full") return nameOf(p);
+      const sur = leadingSurnameOf(p);
       if (livingNames === "initial") {
         const given = n?.given?.trim();
-        const initial = n?.surname?.trim().charAt(0).toLocaleUpperCase();
+        const initial = sur?.charAt(0).toLocaleUpperCase();
         if (given) return nameOf({ full: initial ? `${given} ${initial}.` : given, given, surname: initial && `${initial}.` });
       }
-      const reduced = reducedName(n, livingNames === "initials" ? "initials" : "given");
+      const reduced =
+        livingNames === "initials"
+          ? reducedName(n ? { ...n, surname: sur } : undefined, "initials")
+          : reducedName(n, "given");
       return reduced ? nameOf(reduced) : undefined;
     },
-    [livingNames, nameOf],
+    [livingNames, nameOf, leadingSurnameOf],
   );
   const words: PersonWords = useMemo(() => ({
     name: (id) => {
@@ -477,10 +542,10 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       const p = mainDs.individuals.get(id);
       return primaryName(p!)?.given?.split(/\s+/)[0] || (p ? nameOf(p) : id);
     },
-    surname: (id) => { const p = mainDs.individuals.get(id); return p ? primaryName(p)?.surname?.trim() || undefined : undefined; },
+    surname: (id) => leadingSurnameOf(mainDs.individuals.get(id)),
     kinship: coupleKinship,
     sex: (id) => mainDs.individuals.get(id)?.sex,
-  }), [mainDs, nameOf, coupleKinship, livingNameOf]);
+  }), [mainDs, nameOf, coupleKinship, livingNameOf, leadingSurnameOf]);
 
   // Photos: each person's first image, resolved through the linked media folder.
   const media = useMediaFolder();
@@ -694,9 +759,6 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   const treeBody = (t: ReturnType<typeof laidTree>, desc: boolean, ancNode?: TreeNode) => {
     const paint = t && painter(desc ? undefined : (ancNode ?? trees.ancestors), desc ? coupleDescTree : undefined, t.flat.nodes.map((n) => ({ n })));
     return t ? (
-      // A small tree keeps its boxes at a reading size instead of blowing a
-      // lone box up across the whole picture.
-      <div className="cal-tree" style={{ maxWidth: `${t.width * TREE_EM_PER_PX}em`, maxHeight: `${t.height * TREE_EM_PER_PX}em` }}>
       <TreeSvg
         flat={t.flat}
         width={t.width}
@@ -711,7 +773,6 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
         nodeH={treeNodeH}
         nativeTooltip={false}
       />
-      </div>
     ) : undefined;
   };
   // The compact trees: the same people as a line of text each, no boxes —
@@ -732,18 +793,16 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   const compactBody = (c: CompactChart | undefined, desc: boolean, ancNode?: TreeNode) => {
     const paint = c && painter(desc ? undefined : (ancNode ?? trees.ancestors), desc ? coupleDescTree : undefined, c.flat.nodes.map((n) => ({ n })));
     return c ? (
-      <div className="cal-tree" style={{ maxWidth: `${c.width * COMPACT_EM_PER_PX}em`, maxHeight: `${c.height * COMPACT_EM_PER_PX}em` }}>
-        <CompactTreeSvg
-          flat={c.flat}
-          width={c.width}
-          height={c.height}
-          lines={c.lines}
-          notes={c.notes}
-          selectedKey={null}
-          onSelect={() => {}}
-          colorOf={(n) => (paint || undefined)?.(n) ?? sexColorVar(n.sex)}
-        />
-      </div>
+      <CompactTreeSvg
+        flat={c.flat}
+        width={c.width}
+        height={c.height}
+        lines={c.lines}
+        notes={c.notes}
+        selectedKey={null}
+        onSelect={() => {}}
+        colorOf={(n) => (paint || undefined)?.(n) ?? sexColorVar(n.sex)}
+      />
     ) : undefined;
   };
   const charts = {
@@ -823,7 +882,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     if (pic.kind === "map") {
       return <MapPicture pins={mapPins} nameOf={words.name} names={mapNames} place={mapPlace} split={mapSplit} kin={mapKin} title={titled ? mapTitle.trim() || undefined : undefined} />;
     }
-    if (pic.kind !== "photos") return <div className="cal-chart">{charts[pic.kind]}</div>;
+    if (pic.kind !== "photos") return <FittedChart>{charts[pic.kind]}</FittedChart>;
     const photos = pic.items
       .map((it): PagePhoto | undefined => (it.kind === "file" ? { url: it.url } : personPhoto(it.id)))
       .filter((x): x is PagePhoto => !!x)
@@ -833,7 +892,17 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   };
 
   const coverPage = (
-    <CoverPage format={format} scheme={scheme} year={opts.year} title={title} name={recipientName} picture={renderPicture(cover)} site={site} dedication={dedication} />
+    <CoverPage
+      format={format}
+      scheme={scheme}
+      year={opts.year}
+      title={title}
+      name={recipientName}
+      picture={renderPicture(cover)}
+      site={site}
+      dedication={dedication}
+      sideTitle={formatOrientation(format) === "landscape" && cover.kind.startsWith("fan")}
+    />
   );
   // Who is who: everyone the calendar celebrates who has a portrait, in the
   // order of the year, one picture each.

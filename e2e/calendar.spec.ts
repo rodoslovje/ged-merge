@@ -260,3 +260,57 @@ test("the calendar's preview zooms in and out", async ({ page }) => {
   await page.keyboard.press("0");
   await expect(pct).toHaveValue("100%");
 });
+
+// Charts on the calendar crop their viewBox tightly to what is actually drawn,
+// so an ancestor fan or tree fills its slot instead of shrinking inside empty
+// canvas padding or unused sectors.
+test("charts on the calendar crop tightly to their drawn bounds", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("input.file-input").first().setInputFiles(FAMILY);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator(".edit-person").waitFor();
+  await page.locator(".charts-open-btn").click();
+  await page.getByRole("tab", { name: "Calendar" }).click();
+
+  // Jump to the back page and test ancestor fan, boxed tree, and compact tree.
+  await page.locator(".cal-step-label .select-menu").click();
+  await page.locator('.dd-menu .dd-item[data-value="14"]').click();
+  const backKind = page.locator(".cal-field", { hasText: "What the back page shows" }).locator(".select-menu");
+
+  for (const kind of ["fanAnc", "treeAnc", "compactAnc"]) {
+    await backKind.click();
+    await page.locator(`.dd-menu .dd-item[data-value="${kind}"]`).click();
+    const svg = page.locator(".cal-preview .cal-chart svg");
+    await expect(svg).toHaveCount(1);
+    await expect(async () => {
+      const m = await svg.evaluate((el) => {
+        const s = el as SVGSVGElement;
+        const vb = (s.getAttribute("viewBox") ?? "").split(/[\s,]+/).map(Number);
+        const b = s.getBBox();
+        const fullW = Number(s.getAttribute("width"));
+        const fullH = Number(s.getAttribute("height"));
+        return { vb, b: { x: b.x, y: b.y, w: b.width, h: b.height }, fullW, fullH };
+      });
+      expect(m.vb).toHaveLength(4);
+      expect(m.vb[2]).toBeLessThan(m.fullW);
+      expect(m.vb[3]).toBeLessThan(m.fullH);
+      expect(Math.abs(m.vb[2] - (m.b.w + 8))).toBeLessThanOrEqual(2);
+      expect(Math.abs(m.vb[3] - (m.b.h + 8))).toBeLessThanOrEqual(2);
+    }).toPass();
+  }
+
+  // On a landscape cover with a fan, the title sits to the left of the fan so
+  // the chart gets the full height of the page.
+  await page.locator(".cal-step-label .select-menu").click();
+  await page.locator('.dd-menu .dd-item[data-value="0"]').click();
+  await page.locator(".cal-field", { hasText: "Format" }).locator(".select-menu").click();
+  await page.locator('.dd-menu .dd-item[data-value="wallMiddle"]').click();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.locator(".cal-preview .cal-cover.cal-cover-side")).toHaveCount(1);
+  const boxes = await page.locator(".cal-preview .cal-cover-side").evaluate((el) => {
+    const head = el.querySelector(".cal-cover-head")!.getBoundingClientRect();
+    const pic = el.querySelector(".cal-picture")!.getBoundingClientRect();
+    return { headRight: head.right, picLeft: pic.left };
+  });
+  expect(boxes.headRight).toBeLessThanOrEqual(boxes.picLeft + 1);
+});

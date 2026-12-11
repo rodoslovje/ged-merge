@@ -84,16 +84,33 @@ interface CoverProps {
   site?: string;
   /** A few words from the givers, under the name — plain or formatted. */
   dedication?: string;
+  /** Place the title block beside the picture (landscape cover with a fan),
+   *  so the radial chart gets the full height of the page. */
+  sideTitle?: boolean;
 }
 
-export function CoverPage({ format, scheme, year, title, name, picture, site, dedication }: CoverProps) {
-  return (
-    <div className="cal-page cal-cover" style={pageStyle(format, scheme, { "--cal-pad-top": "3.4em" })}>
+export function CoverPage({ format, scheme, year, title, name, picture, site, dedication, sideTitle }: CoverProps) {
+  const head = (
+    <>
       <div className="cal-cover-title" dangerouslySetInnerHTML={{ __html: noteMarkup(title) }} />
       <div className="cal-cover-year">{year}</div>
       <div className="cal-cover-name">{name}</div>
       {dedication && noteToText(dedication).trim() && <div className="cal-dedication" dangerouslySetInnerHTML={{ __html: noteMarkup(dedication) }} />}
-      <div className="cal-picture">{picture}</div>
+    </>
+  );
+  return (
+    <div className={`cal-page cal-cover${sideTitle ? " cal-cover-side" : ""}`} style={pageStyle(format, scheme, { "--cal-pad-top": "3.4em" })}>
+      {sideTitle ? (
+        <div className="cal-cover-row">
+          <div className="cal-cover-head">{head}</div>
+          <div className="cal-picture">{picture}</div>
+        </div>
+      ) : (
+        <>
+          {head}
+          <div className="cal-picture">{picture}</div>
+        </>
+      )}
       <PageFooter site={site} />
     </div>
   );
