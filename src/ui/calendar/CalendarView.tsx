@@ -972,22 +972,37 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     </>
   );
   // The back page carries the map's title as its own, so the map goes without.
-  const renderPicture = (pic: Picture, titled = true): React.ReactNode => {
+  const renderPicture = (pic: Picture, titled = true, onChangePic?: (next: Picture) => void): React.ReactNode => {
     if (pic.kind === "stats") return <StatsCard stats={stats} nameOf={words.name} sexOf={words.sex} />;
     if (pic.kind === "map") {
       return <MapPicture pins={mapPins} nameOf={words.name} names={mapNames} place={mapPlace} split={mapSplit} kin={mapKin} title={titled ? mapTitle.trim() || undefined : undefined} />;
     }
     if (pic.kind !== "photos") return <FittedChart>{charts[pic.kind]}</FittedChart>;
-    const photos = pic.items
-      .map((it): PagePhoto | undefined => {
-        if (it.kind !== "file") return personPhoto(it.id);
+    const resolvedItems: { itemIdx: number; photo: PagePhoto }[] = [];
+    const seenUrls = new Set<string>();
+    pic.items.forEach((it, itemIdx) => {
+      let photo: PagePhoto | undefined;
+      if (it.kind !== "file") photo = personPhoto(it.id);
+      else {
         const url = ownUrlOf(it);
-        return url ? { url } : undefined;
-      })
-      .filter((x): x is PagePhoto => !!x)
-      .filter((x, i, all) => all.findIndex((y) => y.url === x.url) === i)
-      .map((p) => (captions ? p : { url: p.url }));
-    return <PhotoArea photos={photos} collage={pic.collage} />;
+        if (url) photo = { url };
+      }
+      if (!photo || seenUrls.has(photo.url)) return;
+      seenUrls.add(photo.url);
+      resolvedItems.push({ itemIdx, photo: captions ? photo : { url: photo.url } });
+    });
+    const onSwap =
+      onChangePic && resolvedItems.length > 1
+        ? (from: number, to: number) => {
+            const a = resolvedItems[from]?.itemIdx;
+            const b = resolvedItems[to]?.itemIdx;
+            if (a === undefined || b === undefined || a === b) return;
+            const items = [...pic.items];
+            [items[a], items[b]] = [items[b], items[a]];
+            onChangePic({ ...pic, items });
+          }
+        : undefined;
+    return <PhotoArea photos={resolvedItems.map((x) => x.photo)} collage={pic.collage} onSwap={onSwap} />;
   };
 
   const coverPage = (
@@ -997,7 +1012,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       year={opts.year}
       title={title}
       name={coverName}
-      picture={renderPicture(cover)}
+      picture={renderPicture(cover, true, step === 1 ? setCover : undefined)}
       site={site}
       dedication={dedication}
       sideTitle={formatOrientation(format) === "landscape" && cover.kind.startsWith("fan")}
@@ -1041,7 +1056,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       month={data.months[i]}
       facts={factsOf(i)}
       holidays={holidays}
-      picture={renderPicture(monthPicture(i))}
+      picture={renderPicture(monthPicture(i), true, step !== REVIEW_STEP ? (pic) => setMonthPicture(i, pic) : undefined)}
       site={site}
       words={words}
       entryOpts={entryOpts}
