@@ -38,6 +38,8 @@ import { buildSiblingRow } from "../../chart/siblingRow";
 import { embedImages, escapeHtml, prepareDiagram, printDocument, siteLinkOf } from "../exportSvg";
 import { storedSiteAddress } from "../../publish/stored";
 import { clearSavedCalendars, readCalendarProgress, readSavedCalendar, writeCalendarProgress, writeSavedCalendar } from "../../calendar/stored";
+import { clearCalendarPhotos, getCalendarPhoto, newPhotoId, putCalendarPhoto, type StoredPhoto } from "../../calendar/photoStore";
+import { packCalendarArchive, unpackCalendarArchive } from "../../calendar/archive";
 import { useSettingsSlice } from "../SettingsContext";
 import { CALENDAR_CSS, calendarPrintCss } from "./calendarCss";
 import { CALENDAR_SCHEMES, PALETTES, type CalendarScheme } from "./schemes";
@@ -263,11 +265,16 @@ function defaultWork(lang: string, thisYear: number): CalendarWork {
   };
 }
 
-/** A picture as it can be kept: one's own files left out (their addresses
- *  last only for this visit). */
-function keptPicture(pic: Picture | undefined | null): Picture | null {
+/** A picture as it can be kept: own files keep their stable id and name (their
+ *  bytes live in IndexedDB or inside a saved calendar archive, not the ephemeral
+ *  object URL). */
+function keptPicture(pic: Picture | undefined | null): Record<string, unknown> | null {
   if (!pic) return null;
-  return pic.kind === "photos" ? { ...pic, items: pic.items.filter((it) => it.kind === "person") } : pic;
+  if (pic.kind !== "photos") return pic;
+  return {
+    ...pic,
+    items: pic.items.map((it) => (it.kind === "file" ? { kind: "file", id: it.id, name: it.name } : it)),
+  };
 }
 
 function keptWork(w: CalendarWork): Record<string, unknown> {
@@ -280,9 +287,15 @@ function readPicture(v: unknown): Picture | undefined {
   const p = v as { kind?: unknown; items?: unknown; collage?: unknown };
   if (!PICTURE_KINDS.includes(p.kind as Picture["kind"])) return undefined;
   if (p.kind !== "photos") return { kind: p.kind as Exclude<Picture["kind"], "photos"> };
-  const items = Array.isArray(p.items)
-    ? p.items.filter((it): it is PhotoItem => !!it && typeof it === "object" && (it as PhotoItem).kind === "person" && typeof (it as { id?: unknown }).id === "string")
-    : [];
+  const items: PhotoItem[] = [];
+  if (Array.isArray(p.items)) {
+    for (const it of p.items) {
+      if (!it || typeof it !== "object") continue;
+      const o = it as { kind?: unknown; id?: unknown; name?: unknown };
+      if (o.kind === "person" && typeof o.id === "string") items.push({ kind: "person", id: o.id });
+      else if (o.kind === "file" && typeof o.id === "string" && typeof o.name === "string") items.push({ kind: "file", id: o.id, url: "", name: o.name });
+    }
+  }
   const collage = COLLAGE_STYLES.includes(p.collage as CollageStyle) ? (p.collage as CollageStyle) : "scattered";
   return { kind: "photos", items, collage };
 }
@@ -339,7 +352,7 @@ function mergeWork(base: CalendarWork, saved: Record<string, unknown>, thisYear:
       : [],
   };
 }
-type PhotoItem = { kind: "person"; id: string } | { kind: "file"; url: string; name: string };
+type PhotoItem = { kind: "person"; id: string } | { kind: "file"; id: string; url: string; name: string };
 /** What fills a page's picture area: photos (one, or a collage), or a chart. */
 type Picture =
   | { kind: "photos"; items: PhotoItem[]; collage: CollageStyle }
@@ -372,8 +385,7 @@ const CHART_COLORS: ColorAxis[] = ["plain", "generation", "branch", "sex"];
 /** A picture drawn as a chart — a fan or a tree — rather than photos or numbers. */
 const isChart = (kind: Picture["kind"] | Back["kind"]) => kind.startsWith("fan") || kind.startsWith("tree") || kind.startsWith("compact");
 
-const sameItem = (a: PhotoItem, b: PhotoItem) =>
-  a.kind === "person" ? b.kind === "person" && a.id === b.id : b.kind === "file" && a.url === b.url;
+const sameItem = (a: PhotoItem, b: PhotoItem) => a.kind === b.kind && a.id === b.id;
 
 export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabel, onBack, onRootChange, kindSwitcher }: Props) {
   const { t, i18n } = useTranslation();
@@ -433,9 +445,88 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   // Saved only once the state is the one loaded for this key, so a switch of
   // recipient never writes the last one's work under the new one's name.
   useEffect(() => {
-    if (!persistWorkspace) { clearSavedCalendars(); return; }
+    if (!persistWorkspace) { clearSavedCalendars(); void clearCalendarPhotos(); return; }
     if (mainFileName && loadedKey === workKey) writeSavedCalendar(mainFileName, rootId, keptWork(work), partnerId);
   }, [work, persistWorkspace, mainFileName, rootId, partnerId, loadedKey, workKey]);
+
+  // User-added photos: bytes kept in memory (for .zip export) and in IndexedDB
+  // when workspace persistence is on, hydrated back into object URLs on reload.
+  const ownBlobsRef = useRef<Map<string, StoredPhoto>>(new Map());
+  const [ownUrls, setOwnUrls] = useState<Map<string, string>>(() => new Map());
+  const ownUrlOf = useCallback((f: Extract<PhotoItem, { kind: "file" }>) => f.url || ownUrls.get(f.id) || "", [ownUrls]);
+  const addOwnFiles = useCallback(
+    (files: File[]): PhotoItem[] =>
+      files.map((f) => {
+        const id = newPhotoId();
+        const url = URL.createObjectURL(f);
+        ownBlobsRef.current.set(id, { blob: f, name: f.name });
+        setOwnUrls((prev) => new Map(prev).set(id, url));
+        if (persistWorkspace) void putCalendarPhoto(id, f, f.name);
+        return { kind: "file", id, url, name: f.name };
+      }),
+    [persistWorkspace],
+  );
+  const referencedFileIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const pic of [work.cover, ...work.monthPictures]) {
+      if (pic?.kind === "photos") for (const it of pic.items) if (it.kind === "file") ids.add(it.id);
+    }
+    return [...ids];
+  }, [work.cover, work.monthPictures]);
+  useEffect(() => {
+    const missing = referencedFileIds.filter((id) => !ownBlobsRef.current.has(id));
+    if (!missing.length) return;
+    let live = true;
+    void Promise.all(missing.map(async (id) => [id, await getCalendarPhoto(id)] as const)).then((got) => {
+      if (!live) return;
+      const added: [string, string][] = [];
+      for (const [id, stored] of got) {
+        if (!stored || ownBlobsRef.current.has(id)) continue;
+        ownBlobsRef.current.set(id, stored);
+        added.push([id, URL.createObjectURL(stored.blob)]);
+      }
+      if (added.length) setOwnUrls((prev) => new Map([...prev, ...added]));
+    });
+    return () => { live = false; };
+  }, [referencedFileIds]);
+
+  const archiveInputRef = useRef<HTMLInputElement>(null);
+  const [archiveError, setArchiveError] = useState(false);
+  const saveArchive = async () => {
+    setArchiveError(false);
+    const photos = new Map<string, StoredPhoto>();
+    for (const id of referencedFileIds) {
+      const stored = ownBlobsRef.current.get(id) ?? (await getCalendarPhoto(id));
+      if (stored) photos.set(id, stored);
+    }
+    const bytes = await packCalendarArchive({ rootId, partnerId, work: keptWork(work), photos });
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `calendar-${work.opts.year}.zip`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+  const loadArchive = async (file: File) => {
+    setArchiveError(false);
+    const unpacked = await unpackCalendarArchive(await file.arrayBuffer());
+    if (!unpacked) { setArchiveError(true); return; }
+    const addedUrls: [string, string][] = [];
+    for (const [id, stored] of unpacked.photos) {
+      ownBlobsRef.current.set(id, stored);
+      addedUrls.push([id, URL.createObjectURL(stored.blob)]);
+      if (persistWorkspace) void putCalendarPhoto(id, stored.blob, stored.name);
+    }
+    if (addedUrls.length) setOwnUrls((prev) => new Map([...prev, ...addedUrls]));
+    const nextRoot = unpacked.rootId && mainDs.individuals.has(unpacked.rootId) ? unpacked.rootId : rootId;
+    const nextPartner =
+      unpacked.partnerId && spousesOf(mainDs, nextRoot).includes(unpacked.partnerId) ? unpacked.partnerId : undefined;
+    const nextWork = mergeWork(defaults, unpacked.work, thisYear);
+    setBegun(nextRoot);
+    setPartnerChoice(nextPartner);
+    setLoadedKey(`${mainFileName ?? ""} ${nextRoot} ${nextPartner ?? ""}`);
+    setWork(nextWork);
+  };
 
   const { format, scheme, livingNames, showAge, captions, large, country, opts, cover, dedication, monthPictures, monthFacts } = work;
   /** A change made by hand, which begins the calendar. */
@@ -888,7 +979,11 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     }
     if (pic.kind !== "photos") return <FittedChart>{charts[pic.kind]}</FittedChart>;
     const photos = pic.items
-      .map((it): PagePhoto | undefined => (it.kind === "file" ? { url: it.url } : personPhoto(it.id)))
+      .map((it): PagePhoto | undefined => {
+        if (it.kind !== "file") return personPhoto(it.id);
+        const url = ownUrlOf(it);
+        return url ? { url } : undefined;
+      })
       .filter((x): x is PagePhoto => !!x)
       .filter((x, i, all) => all.findIndex((y) => y.url === x.url) === i)
       .map((p) => (captions ? p : { url: p.url }));
@@ -1303,7 +1398,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
             t={t}
           />
         </div>
-        <PicturePicker people={coverPeople} value={cover} onChange={setCover} personPhoto={personPhoto} words={words} chartChecks={chartChecks} mapChecks={mapChecks} mapPlace={mapPlace} />
+        <PicturePicker people={coverPeople} value={cover} onChange={setCover} personPhoto={personPhoto} words={words} chartChecks={chartChecks} mapChecks={mapChecks} mapPlace={mapPlace} ownUrlOf={ownUrlOf} addOwnFiles={addOwnFiles} />
       </>
     );
     preview = coverPage;
@@ -1369,6 +1464,8 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
           chartChecks={chartChecks}
           mapChecks={mapChecks}
           mapPlace={mapPlace}
+          ownUrlOf={ownUrlOf}
+          addOwnFiles={addOwnFiles}
         />
         <h3 className="cal-panel-head">{t("calendar.facts.title")}</h3>
         {m.candidates.length ? (
@@ -1421,6 +1518,22 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
           {step !== REVIEW_STEP && (
             <button type="button" className="nav-btn cal-to-review" disabled={opening} onClick={openReview}>{t("calendar.toReview")}</button>
           )}
+          <div className="cal-archive-row">
+            <button type="button" className="nav-btn" onClick={() => void saveArchive()}>{t("calendar.archive.save")}</button>
+            <button type="button" className="nav-btn" onClick={() => archiveInputRef.current?.click()}>{t("calendar.archive.load")}</button>
+            <input
+              ref={archiveInputRef}
+              type="file"
+              accept=".zip,application/zip"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void loadArchive(file);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          {archiveError && <p className="settings-hint cal-tight" role="alert">{t("calendar.archive.invalid")}</p>}
           {tight.days && <p className="settings-hint cal-tight" role="status">{t("calendar.overflow.days")}</p>}
           {tight.page && <p className="settings-hint cal-tight" role="status">{t("calendar.overflow.page")}</p>}
           {!persistWorkspace && <p className="settings-hint">{t("calendar.notKept")}</p>}
@@ -1440,7 +1553,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
  *  files of your own, up to {@link MAX_PHOTOS}, laid out as a collage when
  *  there are several — or a chart. */
 function PicturePicker({
-  people, value, onChange, personPhoto, words, chartChecks, mapChecks, mapPlace,
+  people, value, onChange, personPhoto, words, chartChecks, mapChecks, mapPlace, ownUrlOf, addOwnFiles,
 }: {
   /** What the charts write under a name, offered while a chart is picked. */
   chartChecks: React.ReactNode;
@@ -1452,6 +1565,8 @@ function PicturePicker({
   onChange: (pic: Picture) => void;
   personPhoto: (id: string) => PagePhoto | undefined;
   words: PersonWords;
+  ownUrlOf: (f: Extract<PhotoItem, { kind: "file" }>) => string;
+  addOwnFiles: (files: File[]) => PhotoItem[];
 }) {
   const { t } = useTranslation();
   const media = useMediaFolder();
@@ -1490,11 +1605,14 @@ function PicturePicker({
                 </button>
               );
             })}
-            {files.map((f) => (
-              <button key={f.url} type="button" aria-pressed className="cal-thumb active" title={f.name} onClick={() => toggle(f)}>
-                <img src={f.url} alt="" />
-              </button>
-            ))}
+            {files.map((f) => {
+              const url = ownUrlOf(f);
+              return (
+                <button key={f.id} type="button" aria-pressed className="cal-thumb active" title={f.name} onClick={() => toggle(f)}>
+                  {url ? <img src={url} alt="" /> : <span>{f.name}</span>}
+                </button>
+              );
+            })}
             <button type="button" className="nav-btn" onClick={() => fileRef.current?.click()}>{t("calendar.photo.own")}</button>
             <button type="button" className={`nav-btn${photos.items.length ? "" : " active"}`} onClick={() => onChange({ ...photos, items: [] })}>{t("calendar.photo.none")}</button>
             <input
@@ -1504,7 +1622,7 @@ function PicturePicker({
               multiple
               hidden
               onChange={(e) => {
-                const added = [...(e.target.files ?? [])].map((f): PhotoItem => ({ kind: "file", url: URL.createObjectURL(f), name: f.name }));
+                const added = addOwnFiles([...(e.target.files ?? [])]);
                 if (added.length) onChange({ ...photos, items: [...photos.items, ...added].slice(-MAX_PHOTOS) });
                 e.target.value = "";
               }}
