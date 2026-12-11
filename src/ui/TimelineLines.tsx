@@ -60,6 +60,8 @@ const TICK_STEP = 10;
 /** Estimated width per character of an 11px label, for collision checks. */
 const CHAR_W = 6.4;
 const LABEL_H = 12;
+/** Vertical step per partner line beneath a descendant's name. */
+const PARTNER_DY = 12;
 
 const COLOR_ANCESTOR = "var(--node-main)";
 const COLOR_DESCENDANT = "var(--node-desc)";
@@ -218,12 +220,23 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
   // What a dot is labelled: the name, or for a hidden living person their
   // kinship to the start person (else "Living").
   const kinship = useMemo(() => (startId ? createKinshipResolver(mainDs, startId, t) : undefined), [mainDs, startId, t]);
-  const nameFor = useCallback(
-    (p: LineagePoint) =>
-      redacted(p.node)
-        ? (settings.privacyLiving && livingNameOf(p.node.main)) || (p.node.main && kinship?.label(p.node.main.id)) || livingLabelFor(t, p.node.sex)
-        : p.node.name,
+  const nameForNode = useCallback(
+    (node: TreeNode) =>
+      redacted(node)
+        ? (settings.privacyLiving && livingNameOf(node.main)) || (node.main && kinship?.label(node.main.id)) || livingLabelFor(t, node.sex)
+        : node.name,
     [redacted, kinship, t, settings.privacyLiving, livingNameOf],
+  );
+  const nameFor = useCallback((p: LineagePoint) => nameForNode(p.node), [nameForNode]);
+  // On the descendant side (root and below), partners whose union has children
+  // drawn on the chart ride beneath the blood parent's name; leaf children stay
+  // bare, and ancestors already stand as two dots of their own.
+  const partnersOf = useCallback(
+    (p: LineagePoint): TreeNode[] => {
+      const list = p.gen === 0 ? (trees.descendants?.partners ?? []) : p.gen < 0 ? p.node.partners : [];
+      return list.filter((u) => u.children.length > 0);
+    },
+    [trees.descendants],
   );
 
   // Every point in pixels; labels greedily, nearest generations first, each
@@ -246,15 +259,24 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
       y1: p.y + DOT_R,
     }));
     for (const p of [...all].sort((a, b) => Math.abs(a.gen) - Math.abs(b.gen))) {
-      const w = nameFor(p).length * CHAR_W + 4;
-      const box = { x0: p.x + 7, x1: p.x + 7 + w, y0: p.y - LABEL_H / 2, y1: p.y + LABEL_H / 2 };
+      const partners = partnersOf(p);
+      const w = Math.max(
+        nameFor(p).length * CHAR_W + 4,
+        ...partners.map((u) => (`⚭ ${nameForNode(u)}`).length * CHAR_W * 0.92 + 4),
+      );
+      const box = {
+        x0: p.x + 7,
+        x1: p.x + 7 + w,
+        y0: p.y - LABEL_H / 2,
+        y1: p.y + LABEL_H / 2 + partners.length * PARTNER_DY,
+      };
       if (boxes.some((b) => b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1)) continue;
       boxes.push(box);
       p.label = true;
     }
     for (const p of all) m.set(p.key, p);
     return m;
-  }, [layout, geom, nameFor]);
+  }, [layout, geom, nameFor, nameForNode, partnersOf]);
 
   const points = useMemo(() => [...placed.values()], [placed]);
   const subjects = useMemo(
@@ -277,7 +299,10 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
   const { canvasRef, zoomLayerRef, viewport, panning, scrollBy, canvasProps, selectedKey, setSelectedKey, selectNode, revealNode, zoom, zoomIn, zoomOut, resetZoom, setZoomTo, fitToScreen } =
     useTreeCanvas(laid, placed, "tb", false, LABEL_H, `lines:${rootId}:${limit ?? "all"}`, true);
 
-  const findSources = useMemo(() => points.map((p) => ({ key: p.key, people: [p.node.main] })), [points]);
+  const findSources = useMemo(
+    () => points.map((p) => ({ key: p.key, people: [p.node.main, ...partnersOf(p).map((u) => u.main)] })),
+    [points, partnersOf],
+  );
   const find = useChartFind(findSources, mainDs.individuals, revealNode, changeRoot);
 
   const selected = selectedKey ? placed.get(selectedKey) : undefined;
@@ -440,7 +465,11 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
                     const color = colorOf(p);
                     const hidden = redacted(p.node);
                     const isRoot = p.gen === 0;
-                    const tip = hidden ? nameFor(p) : [p.node.name, p.node.years].filter(Boolean).join(", ");
+                    const partners = partnersOf(p);
+                    const baseTip = hidden ? nameFor(p) : [p.node.name, p.node.years].filter(Boolean).join(", ");
+                    const partnerTip = partners.map((u) => `⚭ ${nameForNode(u)}`).join(", ");
+                    const tip = partnerTip ? `${baseTip} (${partnerTip})` : baseTip;
+                    const labelX = p.x + (isRoot ? ROOT_R + 4 : DOT_R + 3);
                     return (
                       <g
                         key={p.key}
@@ -473,14 +502,30 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
                           stroke={hidden ? "var(--muted)" : color}
                         />
                         {(p.label || isRoot || p.key === selectedKey) && (
-                          <text
-                            className={`timeline-lines-name${hidden ? " hidden" : ""} ${lineageClass(kinship?.lineage(p.node.main?.id ?? ""), kinship?.direct(p.node.main?.id ?? ""))}`}
-                            x={p.x + (isRoot ? ROOT_R + 4 : DOT_R + 3)}
-                            y={p.y + 4}
-                            style={hidden ? undefined : { fill: sexColorVar(p.node.sex) }}
-                          >
-                            {nameFor(p)}
-                          </text>
+                          <>
+                            <text
+                              className={`timeline-lines-name${hidden ? " hidden" : ""} ${lineageClass(kinship?.lineage(p.node.main?.id ?? ""), kinship?.direct(p.node.main?.id ?? ""))}`}
+                              x={labelX}
+                              y={p.y + 4}
+                              style={hidden ? undefined : { fill: sexColorVar(p.node.sex) }}
+                            >
+                              {nameFor(p)}
+                            </text>
+                            {partners.map((partner, idx) => {
+                              const pHidden = redacted(partner);
+                              return (
+                                <text
+                                  key={partner.key}
+                                  className={`timeline-lines-partner${pHidden ? " hidden" : ""}`}
+                                  x={labelX}
+                                  y={p.y + 4 + (idx + 1) * PARTNER_DY}
+                                  style={pHidden ? undefined : { fill: sexColorVar(partner.sex) }}
+                                >
+                                  ⚭ {nameForNode(partner)}
+                                </text>
+                              );
+                            })}
+                          </>
                         )}
                       </g>
                     );
