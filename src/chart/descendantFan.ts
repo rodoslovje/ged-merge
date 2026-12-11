@@ -299,6 +299,11 @@ export function buildDescendantFanChart(
   const nextSlot = (gen: number) => (slotCounter[gen] = (slotCounter[gen] ?? 0) + 1) - 1;
 
   const segments: FanSegment[] = [];
+  // On a full 360° circle each segment flips by its own vertical half; on a
+  // bounded fan arc (the butterfly's lower half) every curved label keeps the
+  // arc's own orientation so outer wedges dipping past the horizontal don't flip.
+  const arcLowerHalf = opts.arc && sweep < TAU - 1e-6 ? Math.sin(start + sweep / 2) > 0 : undefined;
+  const isLowerHalf = (mid: number) => shape === "circle" && (arcLowerHalf ?? Math.sin(mid) > 0);
 
   for (const { node, gen, a0, a1 } of persons) {
     const slot = nextSlot(gen);
@@ -367,7 +372,7 @@ export function buildDescendantFanChart(
     const rMid = (rIn + rOut) / 2;
 
     const curved = rMid * delta >= w * 0.95;
-    const lowerHalf = shape === "circle" && Math.sin(mid) > 0;
+    const lowerHalf = isLowerHalf(mid);
     const flip = full ? false : curved ? lowerHalf : Math.cos(mid) < 0;
     const photo = gen <= photoRings && hasPhoto(node) ? photoBox(cx, cy, rIn, w, delta, mid, lowerHalf) : undefined;
 
@@ -465,7 +470,7 @@ export function buildDescendantFanChart(
     const delta = a1 - a0;
     const mid = (a0 + a1) / 2;
     const full = delta >= TAU - 1e-6;
-    const flip = shape === "circle" && Math.sin(mid) > 0;
+    const flip = isLowerHalf(mid);
     const light = gen >= LIGHT_FROM || gen >= fontRings - 1;
     const fontPx = bandFont(gen) * (light ? 0.82 : 1);
     const arcLen = (full ? TAU : delta) * rMid;

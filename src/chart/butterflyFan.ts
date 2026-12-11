@@ -84,8 +84,10 @@ export function buildButterflyChart(
   const rightStart = arcA.start + arcA.sweep;
   const arcD = { start: rightStart + right, sweep: sweeps.descendants };
   const leftStart = arcD.start + arcD.sweep;
-  // The "circle" shape, so labels in the lower half flip upright as on a circle.
-  let a = buildFanChart(ancestors, "circle", { ...opts, arc: arcA });
+  // The ancestor half is an upward fan (its curved labels stay continuous
+  // across any dip below the horizontal, like a standalone fan); the descendant
+  // half sits in the lower arc and flips upright via the "circle" shape.
+  let a = buildFanChart(ancestors, "fan", { ...opts, arc: arcA });
   let d = buildDescendantFanChart(descendants, "circle", { ...opts, arc: arcD });
   // The deeper half sets the radius and the font rules: both are rebuilt
   // around one centre, and ring for ring their labels are sized and weighted
@@ -94,7 +96,7 @@ export function buildButterflyChart(
   const sibs = siblings ? siblingLabels([...siblings.older, ...siblings.younger], opts) : undefined;
   const r = Math.max(a.cx, d.cx, sibs?.rOut ?? 0);
   const rings = Math.max(a.rings, d.rings);
-  a = buildFanChart(ancestors, "circle", { ...opts, arc: arcA, radius: r, fontRings: rings });
+  a = buildFanChart(ancestors, "fan", { ...opts, arc: arcA, radius: r, fontRings: rings });
   d = buildDescendantFanChart(descendants, "circle", { ...opts, arc: arcD, radius: r, fontRings: rings });
   // The root disk comes from the descendant half (its spouse bands ride there);
   // the ancestor half's positions are prefixed so no key meets its twin.
