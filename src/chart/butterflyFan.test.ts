@@ -83,4 +83,25 @@ describe("buildButterflyChart", () => {
     const ancGen2 = chart.segments.filter((s) => s.gen === 2 && s.key.startsWith(ANCESTOR_KEY_PREFIX));
     expect(ancGen2).toHaveLength(8);
   });
+
+  it("keeps curved labels upright across the horizontal dip on both halves", () => {
+    // Ancestor-heavy couple: the ancestor sweep exceeds 180°, so the outermost
+    // gen-2 curved slots (0 and 7) dip below the horizontal — they must stay
+    // clockwise (sweep flag 1) like the rest of the ancestor fan, never flipped.
+    const ancHeavy = buildButterflyChart(pedigree(3), offspring(1), { partner: pedigree(3) });
+    const curvedAnc = ancHeavy.segments.filter((s) => s.key.startsWith(ANCESTOR_KEY_PREFIX) && s.curved);
+    expect(curvedAnc.length).toBeGreaterThan(0);
+    for (const s of curvedAnc) {
+      for (const l of s.lines) expect(l.arc).toMatch(/A[\d.,]+ 0 [01] 1 /);
+    }
+
+    // Descendant-heavy: the descendant sweep exceeds 180°, so outer curved
+    // wedges dip above the horizontal — they must stay counter-clockwise (sweep flag 0).
+    const descHeavy = buildButterflyChart(pedigree(1), offspring(6));
+    const curvedDesc = descHeavy.segments.filter((s) => !s.key.startsWith(ANCESTOR_KEY_PREFIX) && s.gen > 0 && s.curved);
+    expect(curvedDesc.length).toBeGreaterThan(0);
+    for (const s of curvedDesc) {
+      for (const l of s.lines) expect(l.arc).toMatch(/A[\d.,]+ 0 [01] 0 /);
+    }
+  });
 });
