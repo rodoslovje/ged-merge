@@ -6502,6 +6502,15 @@ input.tree-zoom-pct:focus { outline: none; color: var(--text); background: var(-
   stroke-linejoin: round;
 }
 .timeline-lines-name.hidden { fill: var(--muted); font-style: italic; }
+.timeline-lines-partner {
+  font-size: 10px;
+  opacity: 0.88;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.timeline-lines-partner.hidden { fill: var(--muted); font-style: italic; }
 .timeline-lines-undated { fill: var(--muted); font-size: 11px; }
 /* The year scale, repeated at the left edge once the chart scrolls sideways
    (an absolute child of the canvas wrap, so it stays put while the canvas
