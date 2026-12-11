@@ -214,6 +214,8 @@ interface CalendarWork {
   mapTitle: string;
   /** The cover's title; empty for the calendar's own ("Family calendar"). */
   title: string;
+  /** The cover's subtitle; undefined keeps the recipient's name, empty hides it. */
+  coverName?: string;
   cover: Picture;
   dedication: string;
   back: Back;
@@ -317,6 +319,7 @@ function mergeWork(base: CalendarWork, saved: Record<string, unknown>, thisYear:
     mapSplit: pick("mapSplit", bool),
     mapTitle: typeof saved.mapTitle === "string" ? saved.mapTitle : "",
     title: typeof saved.title === "string" ? saved.title : "",
+    coverName: typeof saved.coverName === "string" ? saved.coverName : undefined,
     opts: {
       // A calendar kept in an earlier year: its year is no longer on offer.
       year: yearChoices(thisYear).includes(o.year as number) ? (o.year as number) : base.opts.year,
@@ -415,7 +418,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       // A recipient with nothing kept keeps the settings, not the choices.
       return saved
         ? mergeWork(base, saved, thisYear)
-        : { ...base, title: "", cover: defaults.cover, dedication: "", back: defaults.back, signature: "", mapTitle: "", monthPictures: [], monthFacts: [] };
+        : { ...base, title: "", coverName: undefined, cover: defaults.cover, dedication: "", back: defaults.back, signature: "", mapTitle: "", monthPictures: [], monthFacts: [] };
     },
     [persistWorkspace, mainFileName, rootId, partnerId, defaults, thisYear],
   );
@@ -461,6 +464,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   const root = mainDs.individuals.get(rootId);
   const partner = partnerId ? mainDs.individuals.get(partnerId) : undefined;
   const recipientName = root ? (partner ? t("calendar.couple", { a: nameOf(root), b: nameOf(partner) }) : nameOf(root)) : "";
+  const coverName = work.coverName ?? recipientName;
   // The family website's address, as set in Tools → Website for this file.
   const site = useMemo(() => {
     const address = mainFileName ? storedSiteAddress(mainFileName) : undefined;
@@ -897,7 +901,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       scheme={scheme}
       year={opts.year}
       title={title}
-      name={recipientName}
+      name={coverName}
       picture={renderPicture(cover)}
       site={site}
       dedication={dedication}
@@ -1062,7 +1066,8 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       await embedImages(clone, images);
       return `<div class="cal-leaf">${clone.outerHTML}</div>`;
     }));
-    const docTitle = `${noteToText(title).replace(/\s+/g, " ").trim()} ${opts.year}${recipientName ? ` — ${recipientName}` : ""}`;
+    const coverNameText = noteToText(coverName).replace(/\s+/g, " ").trim();
+    const docTitle = `${noteToText(title).replace(/\s+/g, " ").trim()} ${opts.year}${coverNameText ? ` — ${coverNameText}` : ""}`;
     return (`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(docTitle)}</title>
 <style>${CALENDAR_CSS}${calendarPrintCss(printGeometry(format, paper))}</style></head><body><div class="cal-sheet">${pages.join("")}</div></body></html>`);
   };
@@ -1269,6 +1274,19 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
             className="edit-input"
             placeholder={t("calendar.cover.title")}
             title={t("calendar.title")}
+            t={t}
+          />
+        </div>
+        <div className="cal-field">
+          <span>{t("calendar.coverName")}</span>
+          <RichNoteInput
+            text={coverName}
+            onInput={(v) => patch({ coverName: v })}
+            onBlur={() => {}}
+            onClear={() => patch({ coverName: "" })}
+            className="edit-input"
+            placeholder={t("calendar.coverName.placeholder")}
+            title={t("calendar.coverName")}
             t={t}
           />
         </div>
