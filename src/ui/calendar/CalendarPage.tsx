@@ -94,7 +94,7 @@ export function CoverPage({ format, scheme, year, title, name, picture, site, de
     <>
       <div className="cal-cover-title" dangerouslySetInnerHTML={{ __html: noteMarkup(title) }} />
       <div className="cal-cover-year">{year}</div>
-      <div className="cal-cover-name">{name}</div>
+      {name && noteToText(name).trim() && <div className="cal-cover-name" dangerouslySetInnerHTML={{ __html: noteMarkup(name) }} />}
       {dedication && noteToText(dedication).trim() && <div className="cal-dedication" dangerouslySetInnerHTML={{ __html: noteMarkup(dedication) }} />}
     </>
   );

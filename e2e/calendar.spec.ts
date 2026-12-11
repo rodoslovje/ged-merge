@@ -40,6 +40,12 @@ test("the family calendar walks from settings to a review of every page", async 
   await page.getByLabel("Title", { exact: true }).press("ControlOrMeta+a");
   await page.locator(".cal-panel .note-tool--i").first().click();
   await expect(page.locator(".cal-preview .cal-cover-title i, .cal-preview .cal-cover-title em")).toHaveText("The Novak year");
+  // The subtitle defaults to the recipient's name, can be customized, or cleared to hide it.
+  await expect(page.locator(".cal-preview .cal-cover-name")).toHaveText("Ana Novak");
+  await page.getByLabel("Subtitle", { exact: true }).fill("The Novak family");
+  await expect(page.locator(".cal-preview .cal-cover-name")).toHaveText("The Novak family");
+  await page.getByLabel("Subtitle", { exact: true }).fill("");
+  await expect(page.locator(".cal-preview .cal-cover-name")).toHaveCount(0);
 
   // March: the recipient's own birthday, and her mother's as a relative's line.
   for (let i = 0; i < 3; i++) await next.click();
