@@ -36,11 +36,13 @@ function childrenOf(ds: Dataset, id: string): string[] {
   return out;
 }
 
-export function familyStats(ds: Dataset, rootId: string, nowYear: number): FamilyStats {
+export function familyStats(ds: Dataset, rootId: string | readonly string[], nowYear: number): FamilyStats {
+  const roots = typeof rootId === "string" ? [rootId] : rootId;
+  const rootSet = new Set(roots);
   // Descendants, generation by generation; a person reached twice counts once.
-  const seenDown = new Set([rootId]);
+  const seenDown = new Set(roots);
   const descendantsByGen: number[] = [];
-  let level = [rootId];
+  let level = [...roots];
   while (level.length) {
     const next: string[] = [];
     for (const id of level) for (const c of childrenOf(ds, id)) if (!seenDown.has(c)) { seenDown.add(c); next.push(c); }
@@ -49,8 +51,8 @@ export function familyStats(ds: Dataset, rootId: string, nowYear: number): Famil
   }
 
   // Ancestors with their generation.
-  const ancGen = new Map([[rootId, 0]]);
-  const queue = [rootId];
+  const ancGen = new Map(roots.map((id) => [id, 0]));
+  const queue = [...roots];
   for (let i = 0; i < queue.length; i++) {
     for (const famId of ds.individuals.get(queue[i])?.childOf ?? []) {
       const fam = ds.families.get(famId);
@@ -64,19 +66,19 @@ export function familyStats(ds: Dataset, rootId: string, nowYear: number): Famil
   const blood = new Set<string>(ancGen.keys());
   const walk = [...ancGen.keys()];
   for (let i = 0; i < walk.length; i++) for (const c of childrenOf(ds, walk[i])) if (!blood.has(c)) { blood.add(c); walk.push(c); }
-  blood.delete(rootId);
+  for (const id of rootSet) blood.delete(id);
 
   let living = 0;
   const surnames = new Map<string, number>();
   const centuries = new Map<number, number>();
-  for (const id of [rootId, ...blood]) {
+  for (const id of [...rootSet, ...blood]) {
     const indi = ds.individuals.get(id);
     const born = birthYear(indi);
     if (born !== undefined) {
       const c = Math.floor(born / 100) * 100;
       centuries.set(c, (centuries.get(c) ?? 0) + 1);
     }
-    if (id !== rootId && isPresumedLiving(indi, ds, nowYear)) living++;
+    if (!rootSet.has(id) && isPresumedLiving(indi, ds, nowYear)) living++;
     const s = indi && primaryName(indi)?.surname?.trim();
     if (s) surnames.set(s, (surnames.get(s) ?? 0) + 1);
   }
@@ -94,7 +96,7 @@ export function familyStats(ds: Dataset, rootId: string, nowYear: number): Famil
 
   let oldestAncestor: FamilyStats["oldestAncestor"];
   for (const id of ancGen.keys()) {
-    if (id === rootId) continue;
+    if (rootSet.has(id)) continue;
     const y = birthYear(ds.individuals.get(id));
     if (y !== undefined && (!oldestAncestor || y < oldestAncestor.year)) oldestAncestor = { id, year: y };
   }
@@ -106,8 +108,8 @@ export function familyStats(ds: Dataset, rootId: string, nowYear: number): Famil
 
   return {
     descendantsByGen,
-    descendants: seenDown.size - 1,
-    ancestors: ancGen.size - 1,
+    descendants: seenDown.size - rootSet.size,
+    ancestors: ancGen.size - rootSet.size,
     ancestorsByGen,
     ancestorGens: ancestorsByGen.length,
     bloodRelatives: blood.size,

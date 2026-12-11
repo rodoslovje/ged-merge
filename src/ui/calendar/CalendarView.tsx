@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 import type { Dataset, Individual } from "../../gedcom/types";
 import { leadingSurname, reducedName } from "../../gedcom/nameDisplay";
-import { ancestorGens, buildCalendar, byDay, relativesInScope, factKey, type CalendarOptions, type CalendarScope, type Fact, type MemorialMode } from "../../calendar/model";
+import { ancestorGens, buildCalendar, byDay, relativesInScope, spousesOf, factKey, type CalendarOptions, type CalendarScope, type Fact, type MemorialMode } from "../../calendar/model";
 import { HOLIDAY_COUNTRIES, holidaysFor, type HolidayCountry } from "../../calendar/holidays";
 import { NAME_CALENDARS, type NameCalendar } from "../../calendar/nameDays";
 import { noteToText } from "../../gedcom/noteHtml";
@@ -388,33 +388,39 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   });
   const [begun, setBegun] = useState(progress?.rootId);
   const rootId = begun ?? hubRootId;
+  const partners = useMemo(() => spousesOf(mainDs, rootId), [mainDs, rootId]);
+  const [partnerChoice, setPartnerChoice] = useState<string | undefined>(() => progress?.partnerId);
+  const partnerId = partnerChoice && partners.includes(partnerChoice) ? partnerChoice : undefined;
+  const roots = useMemo(() => (partnerId ? [rootId, partnerId] : [rootId]), [rootId, partnerId]);
   const begin = () => { if (!begun) setBegun(rootId); };
   const [seenHubRoot, setSeenHubRoot] = useState(hubRootId);
   if (seenHubRoot !== hubRootId) {
     setSeenHubRoot(hubRootId);
-    if (begun) setBegun(hubRootId);
+    if (begun) { setBegun(hubRootId); setPartnerChoice(undefined); }
   }
   const [step, setStepState] = useState(Math.min(progress?.step ?? 0, REVIEW_STEP));
   const setStep = (s: number) => { begin(); setStepState(s); };
   useEffect(() => {
-    if (begun && mainFileName) writeCalendarProgress(mainFileName, { rootId: begun, step }, persistWorkspace);
-  }, [begun, step, mainFileName, persistWorkspace]);
+    if (begun && mainFileName) {
+      writeCalendarProgress(mainFileName, { rootId: begun, ...(partnerId ? { partnerId } : null), step }, persistWorkspace);
+    }
+  }, [begun, partnerId, step, mainFileName, persistWorkspace]);
 
-  // The whole work in one state: kept per file and recipient while the
-  // workspace is kept in the browser, and restored when either comes back.
+  // The whole work in one state: kept per file and recipient (or couple) while
+  // the workspace is kept in the browser, and restored when either comes back.
   const defaults = useMemo(() => defaultWork(i18n.language, thisYear), [i18n.language, thisYear]);
   const restore = useCallback(
     (base: CalendarWork) => {
-      const saved = persistWorkspace && mainFileName ? readSavedCalendar(mainFileName, rootId) : undefined;
+      const saved = persistWorkspace && mainFileName ? readSavedCalendar(mainFileName, rootId, partnerId) : undefined;
       // A recipient with nothing kept keeps the settings, not the choices.
       return saved
         ? mergeWork(base, saved, thisYear)
         : { ...base, title: "", cover: defaults.cover, dedication: "", back: defaults.back, signature: "", mapTitle: "", monthPictures: [], monthFacts: [] };
     },
-    [persistWorkspace, mainFileName, rootId, defaults, thisYear],
+    [persistWorkspace, mainFileName, rootId, partnerId, defaults, thisYear],
   );
   const [work, setWork] = useState<CalendarWork>(() => restore(defaults));
-  const workKey = `${mainFileName ?? ""} ${rootId}`;
+  const workKey = `${mainFileName ?? ""} ${rootId} ${partnerId ?? ""}`;
   const [loadedKey, setLoadedKey] = useState(workKey);
   useEffect(() => {
     if (loadedKey === workKey) return;
@@ -425,8 +431,8 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   // recipient never writes the last one's work under the new one's name.
   useEffect(() => {
     if (!persistWorkspace) { clearSavedCalendars(); return; }
-    if (mainFileName && loadedKey === workKey) writeSavedCalendar(mainFileName, rootId, keptWork(work));
-  }, [work, persistWorkspace, mainFileName, rootId, loadedKey, workKey]);
+    if (mainFileName && loadedKey === workKey) writeSavedCalendar(mainFileName, rootId, keptWork(work), partnerId);
+  }, [work, persistWorkspace, mainFileName, rootId, partnerId, loadedKey, workKey]);
 
   const { format, scheme, livingNames, showAge, captions, large, country, opts, cover, dedication, monthPictures, monthFacts } = work;
   /** A change made by hand, which begins the calendar. */
@@ -453,6 +459,8 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   const entryOpts = useMemo(() => ({ names: livingNames, age: showAge, large }), [livingNames, showAge, large]);
 
   const root = mainDs.individuals.get(rootId);
+  const partner = partnerId ? mainDs.individuals.get(partnerId) : undefined;
+  const recipientName = root ? (partner ? t("calendar.couple", { a: nameOf(root), b: nameOf(partner) }) : nameOf(root)) : "";
   // The family website's address, as set in Tools → Website for this file.
   const site = useMemo(() => {
     const address = mainFileName ? storedSiteAddress(mainFileName) : undefined;
@@ -460,14 +468,42 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   }, [mainFileName]);
   const { nameDays, saints, nameCalendar } = work;
   const data = useMemo(
-    () => buildCalendar(mainDs, rootId, { ...opts, nameDays: nameDays ? nameCalendar : undefined }, thisYear),
-    [mainDs, rootId, opts, nameDays, nameCalendar, thisYear],
+    () => buildCalendar(mainDs, roots, { ...opts, nameDays: nameDays ? nameCalendar : undefined }, thisYear),
+    [mainDs, roots, opts, nameDays, nameCalendar, thisYear],
   );
   const title = noteToText(work.title).trim() ? work.title : t("calendar.cover.title");
   const holidays = useMemo(() => (country === "none" ? [] : holidaysFor(country, opts.year)), [country, opts.year]);
 
 
-  const kinship = useMemo(() => createKinshipResolver(mainDs, rootId, t), [mainDs, rootId, t]);
+  const kinshipA = useMemo(() => createKinshipResolver(mainDs, rootId, t), [mainDs, rootId, t]);
+  const kinshipB = useMemo(() => (partnerId ? createKinshipResolver(mainDs, partnerId, t) : undefined), [mainDs, partnerId, t]);
+  const coupleKinship = useMemo(() => {
+    if (!partnerId || !kinshipB) return (id: string) => (id === rootId ? undefined : kinshipA.label(id));
+    const distMap = (id: string) => {
+      const m = new Map<string, number>();
+      for (const [k, pos] of relativesInScope(mainDs, id, 3)) m.set(k, pos.up + pos.down);
+      for (const [k, up] of ancestorGens(mainDs, id, Infinity)) if (!m.has(k) || up < m.get(k)!) m.set(k, up);
+      return m;
+    };
+    const distA = distMap(rootId);
+    const distB = distMap(partnerId);
+    const steps = (m: Map<string, number>, id: string): number => {
+      const own = m.get(id);
+      if (own !== undefined) return own;
+      let best = Infinity;
+      for (const s of spousesOf(mainDs, id)) {
+        const sd = m.get(s);
+        if (sd !== undefined) best = Math.min(best, sd + 0.5);
+      }
+      return best;
+    };
+    return (id: string) => {
+      if (id === rootId || id === partnerId) return undefined;
+      const dA = steps(distA, id);
+      const dB = steps(distB, id);
+      return dB < dA ? (kinshipB.label(id) ?? kinshipA.label(id)) : (kinshipA.label(id) ?? kinshipB.label(id));
+    };
+  }, [mainDs, rootId, partnerId, kinshipA, kinshipB]);
   const leadingSurnameOf = useCallback(
     (p: Individual | undefined): string | undefined => {
       if (!p) return undefined;
@@ -507,9 +543,9 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       return primaryName(p!)?.given?.split(/\s+/)[0] || (p ? nameOf(p) : id);
     },
     surname: (id) => leadingSurnameOf(mainDs.individuals.get(id)),
-    kinship: (id) => (id === rootId ? undefined : kinship.label(id)),
+    kinship: coupleKinship,
     sex: (id) => mainDs.individuals.get(id)?.sex,
-  }), [mainDs, nameOf, kinship, rootId, livingNameOf, leadingSurnameOf]);
+  }), [mainDs, nameOf, coupleKinship, livingNameOf, leadingSurnameOf]);
 
   // Photos: each person's first image, resolved through the linked media folder.
   const media = useMediaFolder();
@@ -560,7 +596,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     for (const id of ids) if (!out.includes(id) && photoPath(id)) out.push(id);
     return out.slice(0, PHOTO_CHOICES);
   }, [photoPath]);
-  const coverPeople = useMemo(() => withPhoto([rootId, ...data.people]), [withPhoto, rootId, data.people]);
+  const coverPeople = useMemo(() => withPhoto([...roots, ...data.people]), [withPhoto, roots, data.people]);
   const monthPeople = useMemo(
     () => data.months.map((m) => withPhoto([...m.entries.flatMap((e) => e.ids), ...m.candidates.flatMap((f) => f.ids)])),
     [data.months, withPhoto],
@@ -618,10 +654,26 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     return picked ? m.candidates.filter((f) => picked.includes(factKey(f))).sort(byDay) : m.facts;
   }, [data.months, monthFacts]);
 
-  // The cover's fan: the recipient's ancestors above, descendants below, and
-  // their brothers and sisters at the sides.
+  // The cover's fan: the recipient's (or couple's) ancestors above, descendants
+  // below, and — for a single recipient — their brothers and sisters at the sides.
   const trees = useBloodTrees(mainDs, rootId, work.chartGenerations);
-  const siblings = useMemo(() => (root ? buildSiblingRow(t, root, mainDs, nameOf) : undefined), [t, root, mainDs, nameOf]);
+  const partnerTrees = useBloodTrees(mainDs, partnerId ?? "", work.chartGenerations);
+  const partnerAnc = partnerId ? partnerTrees.ancestors : undefined;
+  // For a couple, the descendant tree focuses on their union: the partner rides
+  // beside the root in layered/compact trees, and sits in the split centre disk
+  // of fan charts (so their children start directly on ring 1).
+  const coupleDescTree = useMemo(() => {
+    const desc = trees.descendants;
+    if (!partnerId || !desc) return desc;
+    const match = desc.partners.find((p) => p.main?.id === partnerId);
+    return match ? { ...desc, partners: [match], children: [] } : desc;
+  }, [trees.descendants, partnerId]);
+  const fanDescTree = useMemo(() => {
+    if (!partnerId || !coupleDescTree) return coupleDescTree;
+    const match = coupleDescTree.partners.find((p) => p.main?.id === partnerId);
+    return match ? { ...coupleDescTree, partners: [], children: match.children } : coupleDescTree;
+  }, [coupleDescTree, partnerId]);
+  const siblings = useMemo(() => (!partnerId && root ? buildSiblingRow(t, root, mainDs, nameOf) : undefined), [t, partnerId, root, mainDs, nameOf]);
   const { settings } = useChartSettings();
   const { chartYears, chartPlaces, chartColor } = work;
   const fanDisplay = useMemo(
@@ -658,16 +710,17 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     </>
   );
   const noPhoto = useCallback(() => false, []);
-  const { fan } = useFanChart(trees.ancestors, "circle", { mode: "both", other: trees.descendants, siblings, hasPhoto: noPhoto, display: fanDisplay, livingNameOf });
-  const { fan: fanAnc } = useFanChart(trees.ancestors, "fan", { mode: "ancestors", hasPhoto: noPhoto, display: fanDisplay, livingNameOf });
-  const { fan: fanDesc } = useFanChart(trees.descendants, "fan", { mode: "descendants", hasPhoto: noPhoto, display: fanDisplay, livingNameOf });
+  const { fan } = useFanChart(trees.ancestors, "circle", { mode: "both", other: fanDescTree, siblings, partner: partnerAnc, hasPhoto: noPhoto, display: fanDisplay, livingNameOf });
+  const { fan: fanAnc } = useFanChart(trees.ancestors, "fan", { mode: "ancestors", partner: partnerAnc, hasPhoto: noPhoto, display: fanDisplay, livingNameOf });
+  const { fan: fanDesc } = useFanChart(fanDescTree, "fan", { mode: "descendants", partner: partnerAnc, hasPhoto: noPhoto, display: fanDisplay, livingNameOf });
   // A chart coloured by something: each chart's own colours, from the people
   // it draws. Undefined on the plain choice — the two halves' own colours —
   // and for a spouse riding beside a line, of whom a chart-reading axis says nothing.
   const painter = useCallback(
-    (anc: TreeNode | undefined, desc: TreeNode | undefined, drawn: { n: Pick<TreeNode, "key" | "main">; seg?: FanSegment }[]) => {
+    (anc: TreeNode | undefined, desc: TreeNode | undefined, drawn: { n: Pick<TreeNode, "key" | "main">; seg?: FanSegment }[], extraAnc?: TreeNode) => {
       if (chartColor === "plain") return undefined;
-      const up = indexPositions(anc, "ancestors");
+      const upA = indexPositions(anc, "ancestors");
+      const up = extraAnc ? indexPositions(extraAnc, "ancestors", "", upA.positions, upA.branches) : upA;
       const { positions, branches } = indexPositions(desc, "descendants", "", up.positions, up.branches);
       const posOf = (n: Pick<TreeNode, "key">, seg?: FanSegment) =>
         seg ? fanPosition(seg, anc ? "ancestors" : "descendants", positions) : positions.get(n.key);
@@ -683,8 +736,8 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   );
   const segs = (chart: FanChart | undefined) => (chart?.segments ?? []).map((seg) => ({ n: seg.node, seg }));
   const tint = chartColor === "plain" ? undefined : AXIS_TINT;
-  const fanBody = (chart: FanChart | undefined, desc: (key: string, gen: number) => boolean, anc?: TreeNode, down?: TreeNode) => {
-    const paint = painter(anc, down, segs(chart));
+  const fanBody = (chart: FanChart | undefined, desc: (key: string, gen: number) => boolean, anc?: TreeNode, down?: TreeNode, extraAnc?: TreeNode) => {
+    const paint = painter(anc, down, segs(chart), extraAnc);
     return chart ? (
       <FanChartBody
         chart={chart}
@@ -700,10 +753,11 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   // The trees: descendants top-down, the root above them; ancestors as the
   // classic pedigree, the root on the left and each generation to its right.
   const treeNodeH = nodeHeight(fanDisplay);
-  const treeDesc = useMemo(() => laidTree(trees.descendants, false, treeNodeH), [trees.descendants, treeNodeH]);
+  const treeDesc = useMemo(() => laidTree(coupleDescTree, false, treeNodeH), [coupleDescTree, treeNodeH]);
   const treeAnc = useMemo(() => laidTree(trees.ancestors, true, treeNodeH), [trees.ancestors, treeNodeH]);
-  const treeBody = (t: ReturnType<typeof laidTree>, desc: boolean) => {
-    const paint = t && painter(desc ? undefined : trees.ancestors, desc ? trees.descendants : undefined, t.flat.nodes.map((n) => ({ n })));
+  const partnerTreeAnc = useMemo(() => laidTree(partnerAnc, true, treeNodeH), [partnerAnc, treeNodeH]);
+  const treeBody = (t: ReturnType<typeof laidTree>, desc: boolean, ancNode?: TreeNode) => {
+    const paint = t && painter(desc ? undefined : (ancNode ?? trees.ancestors), desc ? coupleDescTree : undefined, t.flat.nodes.map((n) => ({ n })));
     return t ? (
       <TreeSvg
         flat={t.flat}
@@ -725,15 +779,19 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   // more of the family in the same picture. No "+N" markers: on paper there
   // is nowhere to continue to.
   const compactDesc = useMemo(
-    () => trees.descendants && layCompact(t, fanDisplay, livingNameOf, { tree: trees.descendants, mode: "descendants" }, false),
-    [t, trees.descendants, fanDisplay, livingNameOf],
+    () => coupleDescTree && layCompact(t, fanDisplay, livingNameOf, { tree: coupleDescTree, mode: "descendants" }, false),
+    [t, coupleDescTree, fanDisplay, livingNameOf],
   );
   const compactAnc = useMemo(
     () => trees.ancestors && layCompact(t, fanDisplay, livingNameOf, { tree: trees.ancestors, mode: "ancestors" }, false),
     [t, trees.ancestors, fanDisplay, livingNameOf],
   );
-  const compactBody = (c: CompactChart | undefined, desc: boolean) => {
-    const paint = c && painter(desc ? undefined : trees.ancestors, desc ? trees.descendants : undefined, c.flat.nodes.map((n) => ({ n })));
+  const partnerCompactAnc = useMemo(
+    () => partnerAnc && layCompact(t, fanDisplay, livingNameOf, { tree: partnerAnc, mode: "ancestors" }, false),
+    [t, partnerAnc, fanDisplay, livingNameOf],
+  );
+  const compactBody = (c: CompactChart | undefined, desc: boolean, ancNode?: TreeNode) => {
+    const paint = c && painter(desc ? undefined : (ancNode ?? trees.ancestors), desc ? coupleDescTree : undefined, c.flat.nodes.map((n) => ({ n })));
     return c ? (
       <CompactTreeSvg
         flat={c.flat}
@@ -749,14 +807,18 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   };
   const charts = {
     compactDesc: compactBody(compactDesc, true),
-    compactAnc: compactBody(compactAnc, false),
-    fan: fanBody(fan, (key, gen) => gen > 0 && !key.startsWith(ANCESTOR_KEY_PREFIX), trees.ancestors, trees.descendants),
-    fanAnc: fanBody(fanAnc, () => false, trees.ancestors),
-    fanDesc: fanBody(fanDesc, (_key, gen) => gen > 0, undefined, trees.descendants),
+    compactAnc: partnerCompactAnc ? (
+      <div className="cal-tree-pair">{compactBody(compactAnc, false, trees.ancestors)}{compactBody(partnerCompactAnc, false, partnerAnc)}</div>
+    ) : compactBody(compactAnc, false),
+    fan: fanBody(fan, (key, gen) => gen > 0 && !key.startsWith(ANCESTOR_KEY_PREFIX), trees.ancestors, fanDescTree, partnerAnc),
+    fanAnc: fanBody(fanAnc, () => false, trees.ancestors, undefined, partnerAnc),
+    fanDesc: fanBody(fanDesc, (_key, gen) => gen > 0, undefined, fanDescTree),
     treeDesc: treeBody(treeDesc, true),
-    treeAnc: treeBody(treeAnc, false),
+    treeAnc: partnerTreeAnc ? (
+      <div className="cal-tree-pair">{treeBody(treeAnc, false, trees.ancestors)}{treeBody(partnerTreeAnc, false, partnerAnc)}</div>
+    ) : treeBody(treeAnc, false),
   };
-  const stats = useMemo(() => familyStats(mainDs, rootId, thisYear), [mainDs, rootId, thisYear]);
+  const stats = useMemo(() => familyStats(mainDs, roots, thisYear), [mainDs, roots, thisYear]);
 
   // The map: where the living whom the calendar celebrates last lived — or
   // were born — and, when asked for, the recipient's ancestors; the
@@ -764,13 +826,13 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   const { mapPlace, mapPeople, mapGenerations, mapNames, mapSplit, mapTitle } = work;
   const mapPins = useMemo(() => {
     const relatives = mapPeople === "ancestors" ? [] : data.months.flatMap((m) => m.entries.filter((e) => e.kind !== "memorial").flatMap((e) => e.ids));
-    const ancestors = mapPeople === "relatives" ? [] : ancestorGens(mainDs, rootId, mapGenerations).keys();
-    return residencePins(mainDs, nearestFirst(mainDs, rootId, [...relatives, ...ancestors]), mapPlace);
-  }, [mainDs, rootId, data.months, mapPlace, mapPeople, mapGenerations]);
+    const ancestors = mapPeople === "relatives" ? [] : ancestorGens(mainDs, roots, mapGenerations).keys();
+    return residencePins(mainDs, nearestFirst(mainDs, roots, [...relatives, ...ancestors]), mapPlace);
+  }, [mainDs, roots, data.months, mapPlace, mapPeople, mapGenerations]);
   const mapKin = useMemo(() => ({
-    blood: new Set(relativesInScope(mainDs, rootId, 3).keys()),
-    descendants: new Set(relativesInScope(mainDs, rootId, "descendants").keys()),
-  }), [mainDs, rootId]);
+    blood: new Set(relativesInScope(mainDs, roots, 3).keys()),
+    descendants: new Set(relativesInScope(mainDs, roots, "descendants").keys()),
+  }), [mainDs, roots]);
   // The choices under every map picked: they hold for all of them.
   const mapChecks = (
     <>
@@ -835,7 +897,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       scheme={scheme}
       year={opts.year}
       title={title}
-      name={root ? nameOf(root) : ""}
+      name={recipientName}
       picture={renderPicture(cover)}
       site={site}
       dedication={dedication}
@@ -993,14 +1055,14 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       // A chart is drawn with the app's stylesheet; the print document has
       // none, so each goes over as a standalone SVG with its styles baked in.
       const live = page.querySelectorAll<SVGSVGElement>(".cal-chart svg");
-      const slots = clone.querySelectorAll(".cal-chart");
+      const clones = clone.querySelectorAll<SVGSVGElement>(".cal-chart svg");
       for (let k = 0; k < live.length; k++) {
-        if (slots[k]) slots[k].innerHTML = new XMLSerializer().serializeToString((await prepareDiagram(live[k])).clone);
+        clones[k]?.replaceWith((await prepareDiagram(live[k])).clone);
       }
       await embedImages(clone, images);
       return `<div class="cal-leaf">${clone.outerHTML}</div>`;
     }));
-    const docTitle = `${noteToText(title).replace(/\s+/g, " ").trim()} ${opts.year}${root ? ` — ${nameOf(root)}` : ""}`;
+    const docTitle = `${noteToText(title).replace(/\s+/g, " ").trim()} ${opts.year}${recipientName ? ` — ${recipientName}` : ""}`;
     return (`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(docTitle)}</title>
 <style>${CALENDAR_CSS}${calendarPrintCss(printGeometry(format, paper))}</style></head><body><div class="cal-sheet">${pages.join("")}</div></body></html>`);
   };
@@ -1043,12 +1105,35 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
           <StartPersonSelector
             individuals={mainDs.individuals}
             startId={rootId}
-            onChange={(id) => { setBegun(id); onRootChange(id); }}
+            onChange={(id) => { setBegun(id); setPartnerChoice(undefined); onRootChange(id); }}
             icon="search"
             placeholder={t("calendar.recipient")}
             tooltip={t("calendar.recipient.tooltip")}
           />
         </label>
+        {partners.length === 1 && (
+          <label className="cal-check">
+            <input
+              type="checkbox"
+              checked={!!partnerId}
+              onChange={(e) => { begin(); setPartnerChoice(e.target.checked ? partners[0] : undefined); }}
+            />
+            <span>{t("calendar.couple.with", { name: nameOf(mainDs.individuals.get(partners[0])!) })}</span>
+          </label>
+        )}
+        {partners.length > 1 && (
+          <label className="cal-field">
+            <span>{t("calendar.couple.partner")}</span>
+            <SelectMenu
+              value={partnerId ?? ""}
+              onChange={(v) => { begin(); setPartnerChoice(v || undefined); }}
+              options={[
+                { value: "", label: t("calendar.couple.none") },
+                ...partners.map((id) => ({ value: id, label: nameOf(mainDs.individuals.get(id)!) })),
+              ]}
+            />
+          </label>
+        )}
         <label className="cal-field">
           <span>{t("calendar.year")}</span>
           <SelectMenu
@@ -1294,7 +1379,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     <ChartPage
       backLabel={backLabel}
       onBack={onBack}
-      title={root ? <ChartRootTitle name={nameOf(root)} sexCls={sexClass(root.sex)} years={lifespanOf(root)} kind={t("calendar.button")} /> : t("calendar.button")}
+      title={root ? <ChartRootTitle name={recipientName} sexCls={partner ? "" : sexClass(root.sex)} years={partner ? "" : lifespanOf(root)} kind={t("calendar.button")} /> : t("calendar.button")}
       controlsLeft={kindSwitcher}
     >
       <style>{CALENDAR_CSS}</style>

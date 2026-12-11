@@ -170,6 +170,8 @@ export const CALENDAR_CSS = `
 .cal-cover-side .cal-picture { flex: 1 1 0; width: auto; min-width: 0; height: 100%; }
 .cal-chart { width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .cal-chart svg { width: 100%; height: 100%; }
+.cal-tree-pair { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6em; }
+.cal-tree-pair > svg { flex: 1 1 0; min-height: 0; }
 /* A compact tree's names in the page's own ink (the app's follows its theme). */
 .cal-chart .compact-name { fill: var(--ink); }
 /* The map of where the family lives: a picture of the base map, and the

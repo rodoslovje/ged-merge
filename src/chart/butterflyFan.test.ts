@@ -73,4 +73,14 @@ describe("buildButterflyChart", () => {
     };
     expect(rDesc(deep)).toBeCloseTo(rDesc(shallow), 0);
   });
+
+  it("splits the centre disk for a couple and puts all four parents on ring 1", () => {
+    const chart = buildButterflyChart(pedigree(2), offspring(1), { partner: pedigree(2) });
+    const centre = chart.segments.filter((s) => s.gen === 0);
+    expect(centre.map((s) => s.key)).toEqual(["0:0", "0:1"]);
+    const ancGen1 = chart.segments.filter((s) => s.gen === 1 && s.key.startsWith(ANCESTOR_KEY_PREFIX));
+    expect(ancGen1).toHaveLength(4);
+    const ancGen2 = chart.segments.filter((s) => s.gen === 2 && s.key.startsWith(ANCESTOR_KEY_PREFIX));
+    expect(ancGen2).toHaveLength(8);
+  });
 });

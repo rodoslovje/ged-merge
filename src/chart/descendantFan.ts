@@ -46,6 +46,7 @@ import {
   curvedTexts,
   donutPath,
   fanResolvers,
+  halfCirclePath,
   labelBand,
   rootLabel,
   photoBox,
@@ -154,7 +155,7 @@ export function buildDescendantFanChart(
   (function census(n: TreeNode, gen: number) {
     const at = (perGen[gen] ??= { people: 0, bands: false });
     at.people++;
-    if (n.partners.length) at.bands = true;
+    if (n.partners.length && !(gen === 0 && opts.partner)) at.bands = true;
     for (const u of unionsOf(n)) for (const c of u.children) census(c, gen + 1);
   })(root, 0);
   const depth = perGen.length - 1;
@@ -278,7 +279,7 @@ export function buildDescendantFanChart(
     unions.forEach((u, i) => {
       const ua0 = a;
       const ua1 = a + uv[i] * scale;
-      if (u.partner) bands.push({ node: u.partner, gen, a0: ua0, a1: ua1 });
+      if (u.partner && !(gen === 0 && opts.partner)) bands.push({ node: u.partner, gen, a0: ua0, a1: ua1 });
       if (gen < cap) {
         let ca = ua0;
         for (const c of u.children) {
@@ -307,6 +308,29 @@ export function buildDescendantFanChart(
     const lineGap = round(fontPx * 1.22);
 
     if (gen === 0) {
+      if (opts.partner) {
+        for (const [s, n] of [[0, node], [1, opts.partner]] as const) {
+          const side = s === 0 ? "left" : "right";
+          const label = rootLabel(fitDates(dispOf(n), n, ROOT_DATES_ROOM * 0.55, fontPx), fontPx, false, true);
+          const lx = round(cx + (side === "left" ? -1 : 1) * (ROOT_R * 0.45));
+          segments.push({
+            key: `0:${s}`,
+            node: n,
+            gen,
+            slot: s,
+            title: titleOf(n),
+            d: halfCirclePath(cx, cy, ROOT_R, side),
+            x: lx,
+            y: cy,
+            lines: label.lines,
+            fontPx: label.fontPx,
+            curved: false,
+            labelTransform: `translate(${lx},${round(cy)})`,
+            badge: { x: lx, y: round(cy - ROOT_R * 0.65) },
+          });
+        }
+        continue;
+      }
       const showPhoto = hasPhoto(node);
       const label = rootLabel(fitDates(dispOf(node), node, ROOT_DATES_ROOM, fontPx), fontPx, showPhoto);
       segments.push({
