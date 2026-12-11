@@ -32,6 +32,9 @@ export const CALENDAR_CSS = `
 .cal-tile { position: absolute; overflow: hidden; border-radius: 0.2em; }
 .cal-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .cal-tile .cal-caption { font-size: 0.7em; padding: 0.3em 0.5em; }
+.cal-photo-draggable { cursor: grab; }
+.cal-photo-draggable:active { cursor: grabbing; }
+.cal-photo-over { outline: 0.2em solid var(--accent); outline-offset: -0.2em; }
 .cal-collage-scattered { overflow: visible; }
 .cal-print { position: absolute; background: #fff; box-shadow: 0 0.15em 0.6em rgba(0,0,0,0.3); }
 .cal-print img { position: absolute; display: block; object-fit: cover; }

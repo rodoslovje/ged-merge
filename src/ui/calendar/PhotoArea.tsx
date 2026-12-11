@@ -54,10 +54,57 @@ function useAreaAspect(): [React.RefObject<HTMLDivElement | null>, number] {
 
 const pct = (n: number) => `${n.toFixed(3)}%`;
 
-export function PhotoArea({ photos, collage, style }: { photos: PagePhoto[]; collage: CollageStyle; style?: CSSProperties }) {
+export function PhotoArea({
+  photos,
+  collage,
+  style,
+  onSwap,
+}: {
+  photos: PagePhoto[];
+  collage: CollageStyle;
+  style?: CSSProperties;
+  /** Drag one collage photo onto another to swap their positions. */
+  onSwap?: (from: number, to: number) => void;
+}) {
   const { t } = useTranslation();
   const [ref, areaAspect] = useAreaAspect();
   const aspects = useAspects(photos.map((p) => p.url));
+  const dragFromRef = useRef<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
+
+  const dragProps = (i: number) =>
+    onSwap && photos.length > 1
+      ? {
+          draggable: true,
+          onDragStart: (e: React.DragEvent) => {
+            dragFromRef.current = i;
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(i));
+          },
+          onDragOver: (e: React.DragEvent) => {
+            if (dragFromRef.current === null || dragFromRef.current === i) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            if (dragOver !== i) setDragOver(i);
+          },
+          onDragLeave: () => {
+            if (dragOver === i) setDragOver(null);
+          },
+          onDrop: (e: React.DragEvent) => {
+            e.preventDefault();
+            const from = dragFromRef.current;
+            dragFromRef.current = null;
+            setDragOver(null);
+            if (from !== null && from !== i) onSwap(from, i);
+          },
+          onDragEnd: () => {
+            dragFromRef.current = null;
+            setDragOver(null);
+          },
+        }
+      : {};
+  const dragCls = (i: number) =>
+    `${onSwap && photos.length > 1 ? " cal-photo-draggable" : ""}${dragOver === i ? " cal-photo-over" : ""}`;
 
   let body: React.ReactNode;
   if (!photos.length) {
@@ -76,8 +123,13 @@ export function PhotoArea({ photos, collage, style }: { photos: PagePhoto[]; col
   } else if (collage === "tidy") {
     const rects = tidyLayout(photos.map((p) => aspects.get(p.url) ?? 1), areaAspect);
     body = photos.map((p, i) => (
-      <div key={i} className="cal-tile" style={{ left: pct(rects[i].x), top: pct(rects[i].y), width: pct(rects[i].w), height: pct(rects[i].h) }}>
-        <img src={p.url} alt="" />
+      <div
+        key={i}
+        className={`cal-tile${dragCls(i)}`}
+        style={{ left: pct(rects[i].x), top: pct(rects[i].y), width: pct(rects[i].w), height: pct(rects[i].h) }}
+        {...dragProps(i)}
+      >
+        <img src={p.url} alt="" draggable={false} />
         {p.caption && <div className="cal-caption">{p.caption}</div>}
       </div>
     ));
@@ -97,12 +149,14 @@ export function PhotoArea({ photos, collage, style }: { photos: PagePhoto[]; col
       return (
         <div
           key={i}
-          className="cal-print"
+          className={`cal-print${dragCls(i)}`}
           style={{ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h), transform: `rotate(${r.rotate ?? 0}deg)` }}
+          {...dragProps(i)}
         >
           <img
             src={p.url}
             alt=""
+            draggable={false}
             style={{
               left: pct((PRINT_BORDER / w) * 100),
               top: pct(((upper && p.caption ? PRINT_STRIP : PRINT_BORDER) / h) * 100),
