@@ -80,10 +80,20 @@ interface Props {
   onRootChange: (id: string) => void;
 }
 
-/** A point with its pixel position and whether its label fits. */
+/** A point with its pixel position, whether its label fits, and how far under
+ *  (or over) the dot's own height the label had to move to fit. */
 interface Placed extends LineagePoint, ChartNode {
   label: boolean;
+  labelDy: number;
 }
+
+/** Where a label may stand, in label rows from its dot's height, in the order
+ *  tried: beside the dot, then a row under or over it. */
+const LABEL_ROWS = [0, 1, -1];
+/** A person with no child on the chart has nothing drawn under their dot, so
+ *  their label may step further down: children born a year apart, the last of
+ *  a line most of all, would otherwise lose their names to each other. */
+const LEAF_LABEL_ROWS = [...LABEL_ROWS, 2, 3, 4];
 
 export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNavigate, kindSwitcher, onRootChange }: Props) {
   const { t } = useTranslation();
@@ -263,17 +273,22 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
     [trees.descendants],
   );
 
-  // Every point in pixels; labels greedily, nearest generations first, each
-  // dropped when it would overlap one already placed (the dot keeps its tooltip).
-  const placed = useMemo(() => {
+  // Every point in pixels; labels greedily, nearest generations first. One
+  // that would overlap a label or dot already placed moves a row under or over
+  // its dot, and is dropped only when no place is free (the dot keeps its
+  // tooltip). `labelBottom` is how far down the lowest label reaches.
+  const { placed, labelBottom } = useMemo(() => {
     const m = new Map<string, Placed>();
-    if (!geom) return m;
+    if (!geom) return { placed: m, labelBottom: 0 };
     const all = layout.points.map((p) => ({
       ...p,
       x: geom.xOf(p.slot),
       y: p.year === undefined ? geom.undatedY : geom.yOf(p.year),
       label: false,
+      labelDy: 0,
     }));
+    const parents = new Set(layout.links.map((l) => l.from));
+    let bottom = 0;
     // Every dot is an obstacle too: a name run over its neighbour's dot reads
     // as that neighbour's name.
     const boxes: { x0: number; x1: number; y0: number; y1: number }[] = all.map((p) => ({
@@ -288,18 +303,24 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
         labelOf(p.node).length * CHAR_W * textScale + 4,
         ...partners.map((u) => (`⚭ ${labelOf(u)}`).length * CHAR_W * 0.92 * textScale + 4),
       );
-      const box = {
-        x0: p.x + 7,
-        x1: p.x + 7 + w,
-        y0: p.y - (LABEL_H * textScale) / 2,
-        y1: p.y + (LABEL_H / 2 + partners.length * PARTNER_DY) * textScale,
-      };
-      if (boxes.some((b) => b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1)) continue;
-      boxes.push(box);
-      p.label = true;
+      for (const row of parents.has(p.key) ? LABEL_ROWS : LEAF_LABEL_ROWS) {
+        const dy = row * LABEL_H * textScale;
+        const box = {
+          x0: p.x + 7,
+          x1: p.x + 7 + w,
+          y0: p.y + dy - (LABEL_H * textScale) / 2,
+          y1: p.y + dy + (LABEL_H / 2 + partners.length * PARTNER_DY) * textScale,
+        };
+        if (boxes.some((b) => b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1)) continue;
+        boxes.push(box);
+        p.label = true;
+        p.labelDy = dy;
+        bottom = Math.max(bottom, box.y1);
+        break;
+      }
     }
     for (const p of all) m.set(p.key, p);
-    return m;
+    return { placed: m, labelBottom: bottom };
   }, [layout, geom, labelOf, partnersOf, textScale]);
 
   const points = useMemo(() => [...placed.values()], [placed]);
@@ -317,8 +338,12 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
 
   const rootPoint = points.find((p) => p.gen === 0);
   const laid = useMemo(
-    () => (geom && rootPoint ? { root: rootPoint, width: geom.width + 2 * PAD, height: geom.height + 2 * PAD } : undefined),
-    [geom, rootPoint],
+    () =>
+      geom && rootPoint
+        ? // Labels stepped under the last dots may reach below the year scale.
+          { root: rootPoint, width: geom.width + 2 * PAD, height: Math.max(geom.height, labelBottom + 8) + 2 * PAD }
+        : undefined,
+    [geom, rootPoint, labelBottom],
   );
   const { canvasRef, zoomLayerRef, viewport, panning, scrollBy, canvasProps, selectedKey, setSelectedKey, selectNode, revealNode, zoom, zoomIn, zoomOut, resetZoom, setZoomTo, fitToScreen } =
     useTreeCanvas(laid, placed, "tb", false, LABEL_H * textScale, `lines:${rootId}:${limit ?? "all"}`, true);
@@ -502,6 +527,9 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
                     const tip = partnerTip ? `${baseTip} (${partnerTip})` : baseTip;
                     const labelX = p.x + (isRoot ? ROOT_R + 4 : DOT_R + 3);
                     const years = yearsForNode(p.node);
+                    // A label shown although it found no place (the root, the
+                    // selected person) stands beside its dot.
+                    const labelY = p.y + (p.label ? p.labelDy : 0);
                     return (
                       <g
                         key={p.key}
@@ -535,10 +563,17 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
                         />
                         {(p.label || isRoot || p.key === selectedKey) && (
                           <>
+                            {/* A label moved off its dot's height hangs from the dot by a short rule. */}
+                            {labelY !== p.y && (
+                              <path
+                                className="timeline-lines-leader"
+                                d={`M ${p.x} ${p.y + Math.sign(labelY - p.y) * (isRoot ? ROOT_R : DOT_R)} V ${labelY} H ${labelX - 1}`}
+                              />
+                            )}
                             <text
                               className={`timeline-lines-name${hidden ? " hidden" : ""} ${lineageClass(kinship?.lineage(p.node.main?.id ?? ""), kinship?.direct(p.node.main?.id ?? ""))}`}
                               x={labelX}
-                              y={p.y + 4 * textScale}
+                              y={labelY + 4 * textScale}
                               style={hidden ? undefined : { fill: sexColorVar(p.node.sex) }}
                             >
                               {nameFor(p)}
@@ -556,7 +591,7 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
                                   key={partner.key}
                                   className={`timeline-lines-partner${pHidden ? " hidden" : ""}`}
                                   x={labelX}
-                                  y={p.y + (4 + (idx + 1) * PARTNER_DY) * textScale}
+                                  y={labelY + (4 + (idx + 1) * PARTNER_DY) * textScale}
                                   style={pHidden ? undefined : { fill: sexColorVar(partner.sex) }}
                                 >
                                   ⚭ {nameForNode(partner)}

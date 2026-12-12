@@ -6503,6 +6503,12 @@ input.tree-zoom-pct:focus { outline: none; color: var(--text); background: var(-
   stroke-width: 3px;
   stroke-linejoin: round;
 }
+.timeline-lines-leader {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+  opacity: 0.6;
+}
 .timeline-lines-name.hidden { fill: var(--muted); font-style: italic; }
 .timeline-lines-years { fill: var(--muted); }
 .timeline-lines-partner {

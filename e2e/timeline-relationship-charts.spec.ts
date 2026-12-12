@@ -129,3 +129,31 @@ test("timeline and relationship charts draw their people and export them", async
 
   expect(errors).toEqual([]);
 });
+
+// Children born the same year stand at one height in neighbouring columns: a
+// name that would run over the next child's dot steps under it instead of
+// being left out.
+test("timeline lines name every child born the same year", async ({ page }) => {
+  const file = path.join(tmpdir(), "timeline-lines-siblings.ged");
+  writeFileSync(file, [
+    "0 HEAD", "1 GEDC", "2 VERS 5.5.1", "1 CHAR UTF-8",
+    "0 @I1@ INDI", "1 NAME Janez /Kos/", "1 SEX M", "1 BIRT", "2 DATE 1990", "1 FAMS @F1@",
+    "0 @I2@ INDI", "1 NAME Mojca /Bergant/", "1 SEX F", "1 BIRT", "2 DATE 1992", "1 FAMS @F1@",
+    "0 @I3@ INDI", "1 NAME Zala /Kos/", "1 SEX F", "1 BIRT", "2 DATE 2024", "1 FAMC @F1@",
+    "0 @I4@ INDI", "1 NAME Tine /Kos/", "1 SEX M", "1 BIRT", "2 DATE 2024", "1 FAMC @F1@",
+    "0 @I5@ INDI", "1 NAME Neža /Kos/", "1 SEX F", "1 BIRT", "2 DATE 2025", "1 FAMC @F1@",
+    "0 @F1@ FAM", "1 HUSB @I1@", "1 WIFE @I2@", "1 CHIL @I3@", "1 CHIL @I4@", "1 CHIL @I5@",
+    "0 TRLR", "",
+  ].join("\n"), "utf-8");
+
+  await page.goto("/");
+  await page.locator("input.file-input").first().setInputFiles(file);
+  await expect(page.locator(".edit-name-input").first()).toHaveValue("Janez");
+  await page.locator(".charts-open-btn").first().click();
+  await page.keyboard.press(TIMELINE_KEY);
+  await page.getByRole("tab", { name: "Lines", exact: true }).click();
+  await expect(page.locator(".timeline-lines-dot")).toHaveCount(4);
+  await expect(page.locator(".timeline-lines-name")).toHaveText(["Janez Kos1990", "Zala Kos2024", "Tine Kos2024", "Neža Kos2025"]);
+  // The moved names hang from their dots by a short rule.
+  await expect(page.locator(".timeline-lines-leader")).not.toHaveCount(0);
+});
