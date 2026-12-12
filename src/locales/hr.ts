@@ -2695,6 +2695,7 @@ export const hr = {
   "charts.kind.label": "Vrsta dijagrama",
   "timeline.button": "Vremenska crta",
   "tree.settings.timeline.events": "Događaji",
+  "tree.settings.timeline.textSize": "Veličina slova",
   "tree.settings.timeline.events.person": "Ova osoba",
   "tree.settings.timeline.events.all": "Sve osobe",
   "tree.settings.timeline.events.off": "Bez",

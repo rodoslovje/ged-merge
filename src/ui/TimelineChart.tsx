@@ -72,6 +72,11 @@ const PHOTO_SIZE = 34;
 const PHOTO_Y = 4;
 const PHOTO_SHIFT = 18;
 const BAR_H = 12;
+/** Height of the name line at the usual text size: a larger Text size pushes
+ *  the bar down by what the line grows. */
+const NAME_H = 13;
+/** Room kept for the label of a bar that starts near the right edge. */
+const LABEL_ROOM = 220;
 /** Residence strip: a thin band just under the bar; rows grow by its height
  *  (plus a gap) when it's on, pushing the under-bar label lane down. */
 const STRIP_H = 4;
@@ -193,8 +198,12 @@ export function TimelineChart({ mainDs, rootId: currentRootId, startId, backLabe
   const eventsScope = settings.timelineEvents;
   const labelsOn = settings.timelineEventLabels;
   const stripOn = settings.showResidence;
-  const barY = BAR_Y + (photosOn ? PHOTO_SHIFT : 0);
-  const rowH = ROW_H + (photosOn ? PHOTO_SHIFT : 0) + (stripOn ? STRIP_H + STRIP_GAP : 0);
+  // A larger Text size makes the name line taller: the photo, the bar and
+  // everything under it move down by the difference.
+  const textScale = settings.timelineTextScale;
+  const textShift = Math.round((textScale - 1) * NAME_H);
+  const barY = BAR_Y + textShift + (photosOn ? PHOTO_SHIFT : 0);
+  const rowH = ROW_H + textShift + (photosOn ? PHOTO_SHIFT : 0) + (stripOn ? STRIP_H + STRIP_GAP : 0);
   const laneY = barY + BAR_H + 10 + (stripOn ? STRIP_H + STRIP_GAP : 0);
 
   // Historical events over the axis, picked by where and when the people on
@@ -511,7 +520,14 @@ export function TimelineChart({ mainDs, rootId: currentRootId, startId, backLabe
         <div className={`tree-canvas${panning ? " panning" : ""}`} ref={canvasRef} {...canvasProps}>
           {laid && geom ? (
             <ChartZoom width={laid.width} height={laid.height} zoom={zoom} layerRef={zoomLayerRef}>
-            <svg className="tree-svg" width={laid.width} height={laid.height} viewBox={`0 0 ${laid.width} ${laid.height}`} role="img">
+            <svg
+              className="tree-svg"
+              width={laid.width}
+              height={laid.height}
+              viewBox={`0 0 ${laid.width} ${laid.height}`}
+              role="img"
+              style={{ "--timeline-text-scale": textScale } as React.CSSProperties}
+            >
               <g transform={`translate(${PAD},${PAD})`}>
                 {backdrop(geom, geom.contentH)}
 
@@ -534,7 +550,7 @@ export function TimelineChart({ mainDs, rootId: currentRootId, startId, backLabe
                     ? Math.max(3, (to - from) * PX_PER_YEAR)
                     : 0;
                   // Keep the label on-canvas even when the bar starts far right.
-                  const labelX = Math.max(4, Math.min(barX, geom.contentW - 220));
+                  const labelX = Math.max(4, Math.min(barX, geom.contentW - LABEL_ROOM * textScale));
                   const indi = mainDs.individuals.get(row.id);
                   const photoPath = photosOn && !hidden && indi ? collectFirstFilePath(indi.raw, mainDs.records) : null;
                   // The avatar's left edge sits on the birth year; text clears its right edge.
@@ -704,13 +720,13 @@ export function TimelineChart({ mainDs, rootId: currentRootId, startId, backLabe
                           mainRecords={mainDs.records}
                           mainRefCtx={{ dataset: mainDs, onNavigate: changeRoot }}
                           x={photoX}
-                          y={PHOTO_Y}
+                          y={PHOTO_Y + textShift}
                           size={PHOTO_SIZE}
                         />
                       )}
                       {/* With photos on, the name drops to the photo's bottom
                           edge — just above the bar — so both read as one block. */}
-                      <text className="timeline-row-name" x={nameX} y={photosOn ? PHOTO_Y + PHOTO_SIZE : 16} style={{ fill: sexColorVar(row.sex) }}>
+                      <text className="timeline-row-name" x={nameX} y={(photosOn ? PHOTO_Y + PHOTO_SIZE : 16) + textShift} style={{ fill: sexColorVar(row.sex) }}>
                         <tspan className={kinship?.direct(row.id) ? "kinship-direct" : undefined}>{rowName(row)}</tspan>
                         {meta && (
                           <tspan className="timeline-row-meta" dx={8}>

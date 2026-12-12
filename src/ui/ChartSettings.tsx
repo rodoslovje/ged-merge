@@ -5,7 +5,7 @@ import { usePopoverKeyboard } from "../keyboard/usePopoverKeyboard";
 import { useTranslation } from "react-i18next";
 import { GearIcon } from "./icons/GearIcon";
 import { useMediaFolder } from "./MediaFolderContext";
-import { KINSHIP_FROM, LIVING_NAMES, useChartSettings, type ChartAlignment, type ChartSettings as Settings, type PedigreeType, type TimelineEventScope } from "./ChartSettingsContext";
+import { KINSHIP_FROM, LIVING_NAMES, TIMELINE_TEXT_SCALES, useChartSettings, type ChartAlignment, type ChartSettings as Settings, type PedigreeType, type TimelineEventScope } from "./ChartSettingsContext";
 import { colorAxesFor, type ColorAxisScope } from "../chart/nodeColor";
 
 // The Chart-settings control for the full-page diagram toolbars: a gear button
@@ -260,6 +260,26 @@ export function ChartSettings({
                     {t("tree.settings.timeline.lifelines")}
                   </button>
                 )}
+              </div>
+            </div>
+          )}
+          {/* Timeline-only: how large the people are written — a poster is read
+              from further away than a screen. */}
+          {effectiveType === "timeline" && (
+            <div className="chart-settings-group">
+              <span className="chart-settings-heading">{t("tree.settings.timeline.textSize")}</span>
+              <div className="chart-settings-segmented" role="radiogroup" aria-label={t("tree.settings.timeline.textSize")}>
+                {TIMELINE_TEXT_SCALES.map((scale) => (
+                  <button
+                    key={scale}
+                    role="radio"
+                    className={settings.timelineTextScale === scale ? "active" : ""}
+                    aria-checked={settings.timelineTextScale === scale}
+                    onClick={() => set({ timelineTextScale: scale })}
+                  >
+                    {scale * 100} %
+                  </button>
+                ))}
               </div>
             </div>
           )}

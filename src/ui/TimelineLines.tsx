@@ -6,7 +6,7 @@ import { lifespanTooltipOf } from "../gedcom/age";
 import type { TreeNode } from "../chart/personTree";
 import { familyDepth } from "../chart/timeline";
 import { bandYear, blurYear, layoutLineage, type LineagePoint } from "../chart/lineageYears";
-import { livingLabelFor } from "../chart/nodeDisplay";
+import { ageStandalone, lifespanLine, livingLabelFor } from "../chart/nodeDisplay";
 import { PAD, type ChartNode } from "../chart/treeLayout";
 import { createKinshipResolver, lineageClass } from "../match/kinship";
 import { individualFieldRows } from "../review/fields";
@@ -29,6 +29,7 @@ import { useBloodTrees } from "./useBloodTrees";
 import { useNodeColorer } from "./useNodeColorer";
 import { ChartLegend } from "./ChartLegend";
 import { useStableHandler } from "./edit/useStableHandler";
+import { YearsText } from "./YearsText";
 import { usePublishedSettings } from "./PublishedView";
 import { sexClass, sexColorVar } from "./sex";
 import { useHistoryEvents } from "./useHistoryEvents";
@@ -59,6 +60,7 @@ const ROOT_R = 7;
 const TICK_STEP = 10;
 /** Estimated width per character of an 11px label, for collision checks. */
 const CHAR_W = 6.4;
+/** Height of a label at the usual size; a person's grows with the Text size. */
 const LABEL_H = 12;
 /** Vertical step per partner line beneath a descendant's name. */
 const PARTNER_DY = 12;
@@ -90,6 +92,10 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
   const changeRoot = useStableHandler(onRootChange);
   const limit = settings.maxGenerations;
   const reduced = usePublishedSettings()?.reduced;
+  // The Text size enlarges the people's labels and, with them, the height of a
+  // year: siblings a year or two apart keep their names clear of each other,
+  // and the chart grows taller rather than losing labels.
+  const textScale = settings.timelineTextScale;
 
   // The blood line both ways, and the family lines the Color axes read: a
   // grandparent's line above the root, a child's below.
@@ -181,13 +187,14 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
   // same year — or closer than the limit allows — step down one under the
   // other.
   const { historyLabels, historyW, pxPerYear } = useMemo(() => {
-    if (y0 === undefined || !history.length) return { historyLabels: [], historyW: 0, pxPerYear: PX_PER_YEAR };
+    const base = PX_PER_YEAR * textScale;
+    if (y0 === undefined || !history.length) return { historyLabels: [], historyW: 0, pxPerYear: base };
     let px = PX_PER_YEAR;
     for (let i = 1; i < history.length; i++) {
       const gap = history[i].from - history[i - 1].from;
       if (gap > 0) px = Math.max(px, LABEL_H / gap);
     }
-    px = Math.min(Math.ceil(px), PX_PER_YEAR_MAX);
+    px = Math.max(base, Math.min(Math.ceil(px), PX_PER_YEAR_MAX));
     let last = -Infinity;
     const labels = history.map((e) => {
       const y = Math.max(TOP + (e.from - y0) * px - 3, last + LABEL_H);
@@ -199,7 +206,7 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
       historyW: Math.max(...labels.map((l) => l.text.length * CHAR_W)) + 12,
       pxPerYear: px,
     };
-  }, [history, y0]);
+  }, [history, y0, textScale]);
 
   const geom = useMemo(() => {
     if (y0 === undefined || y1 === undefined) return undefined;
@@ -212,10 +219,10 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
     for (let y = y0; y <= y1; y += TICK_STEP) ticks.push(y);
     return {
       y0, y1, yOf, xOf, ticks, scaleBottom, undatedY, anyUndated,
-      width: xOf(layout.slots - 1) + LABEL_ROOM,
+      width: xOf(layout.slots - 1) + LABEL_ROOM * textScale,
       height: (anyUndated ? undatedY : scaleBottom) + 24,
     };
-  }, [layout, y0, y1, historyW, pxPerYear]);
+  }, [layout, y0, y1, historyW, pxPerYear, textScale]);
 
   // What a dot is labelled: the name, or for a hidden living person their
   // kinship to the start person (else "Living").
@@ -228,6 +235,23 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
     [redacted, kinship, t, settings.privacyLiving, livingNameOf],
   );
   const nameFor = useCallback((p: LineagePoint) => nameForNode(p.node), [nameForNode]);
+  // The lifespan written after a name, as the Lifespan, Age and Dates choices
+  // have it; a hidden person shows none.
+  const { showLifespan, showAge, fullDates } = settings;
+  const yearsForNode = useCallback(
+    (node: TreeNode) =>
+      redacted(node)
+        ? undefined
+        : lifespanLine(
+            { showLifespan, showAge, fullDates },
+            { ...node, ageText: node.age !== undefined ? ageStandalone(t, node.sex, node.age) : undefined },
+          ),
+    [redacted, showLifespan, showAge, fullDates, t],
+  );
+  const labelOf = useCallback(
+    (node: TreeNode) => [nameForNode(node), yearsForNode(node)].filter(Boolean).join(" "),
+    [nameForNode, yearsForNode],
+  );
   // On the descendant side (root and below), partners whose union has children
   // drawn on the chart ride beneath the blood parent's name; leaf children stay
   // bare, and ancestors already stand as two dots of their own.
@@ -261,14 +285,14 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
     for (const p of [...all].sort((a, b) => Math.abs(a.gen) - Math.abs(b.gen))) {
       const partners = partnersOf(p);
       const w = Math.max(
-        nameFor(p).length * CHAR_W + 4,
-        ...partners.map((u) => (`⚭ ${nameForNode(u)}`).length * CHAR_W * 0.92 + 4),
+        labelOf(p.node).length * CHAR_W * textScale + 4,
+        ...partners.map((u) => (`⚭ ${labelOf(u)}`).length * CHAR_W * 0.92 * textScale + 4),
       );
       const box = {
         x0: p.x + 7,
         x1: p.x + 7 + w,
-        y0: p.y - LABEL_H / 2,
-        y1: p.y + LABEL_H / 2 + partners.length * PARTNER_DY,
+        y0: p.y - (LABEL_H * textScale) / 2,
+        y1: p.y + (LABEL_H / 2 + partners.length * PARTNER_DY) * textScale,
       };
       if (boxes.some((b) => b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1)) continue;
       boxes.push(box);
@@ -276,7 +300,7 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
     }
     for (const p of all) m.set(p.key, p);
     return m;
-  }, [layout, geom, nameFor, nameForNode, partnersOf]);
+  }, [layout, geom, labelOf, partnersOf, textScale]);
 
   const points = useMemo(() => [...placed.values()], [placed]);
   const subjects = useMemo(
@@ -297,7 +321,7 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
     [geom, rootPoint],
   );
   const { canvasRef, zoomLayerRef, viewport, panning, scrollBy, canvasProps, selectedKey, setSelectedKey, selectNode, revealNode, zoom, zoomIn, zoomOut, resetZoom, setZoomTo, fitToScreen } =
-    useTreeCanvas(laid, placed, "tb", false, LABEL_H, `lines:${rootId}:${limit ?? "all"}`, true);
+    useTreeCanvas(laid, placed, "tb", false, LABEL_H * textScale, `lines:${rootId}:${limit ?? "all"}`, true);
 
   const findSources = useMemo(
     () => points.map((p) => ({ key: p.key, people: [p.node.main, ...partnersOf(p).map((u) => u.main)] })),
@@ -412,7 +436,14 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
         <div className={`tree-canvas${panning ? " panning" : ""}`} ref={canvasRef} {...canvasProps}>
           {laid && geom ? (
             <ChartZoom width={laid.width} height={laid.height} zoom={zoom} layerRef={zoomLayerRef}>
-              <svg className="tree-svg" width={laid.width} height={laid.height} viewBox={`0 0 ${laid.width} ${laid.height}`} role="img">
+              <svg
+                className="tree-svg"
+                width={laid.width}
+                height={laid.height}
+                viewBox={`0 0 ${laid.width} ${laid.height}`}
+                role="img"
+                style={{ "--timeline-text-scale": textScale } as React.CSSProperties}
+              >
                 <g transform={`translate(${PAD},${PAD})`}>
                   {yearColumn(geom, geom.width)}
                   {geom.anyUndated && (
@@ -470,6 +501,7 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
                     const partnerTip = partners.map((u) => `⚭ ${nameForNode(u)}`).join(", ");
                     const tip = partnerTip ? `${baseTip} (${partnerTip})` : baseTip;
                     const labelX = p.x + (isRoot ? ROOT_R + 4 : DOT_R + 3);
+                    const years = yearsForNode(p.node);
                     return (
                       <g
                         key={p.key}
@@ -506,22 +538,33 @@ export function TimelineLines({ mainDs, rootId, startId, backLabel, onBack, onNa
                             <text
                               className={`timeline-lines-name${hidden ? " hidden" : ""} ${lineageClass(kinship?.lineage(p.node.main?.id ?? ""), kinship?.direct(p.node.main?.id ?? ""))}`}
                               x={labelX}
-                              y={p.y + 4}
+                              y={p.y + 4 * textScale}
                               style={hidden ? undefined : { fill: sexColorVar(p.node.sex) }}
                             >
                               {nameFor(p)}
+                              {years && (
+                                <tspan className="timeline-lines-years" dx={4 * textScale}>
+                                  <YearsText text={years} approx={showLifespan ? p.node.yearsApprox : undefined} svg />
+                                </tspan>
+                              )}
                             </text>
                             {partners.map((partner, idx) => {
                               const pHidden = redacted(partner);
+                              const pYears = yearsForNode(partner);
                               return (
                                 <text
                                   key={partner.key}
                                   className={`timeline-lines-partner${pHidden ? " hidden" : ""}`}
                                   x={labelX}
-                                  y={p.y + 4 + (idx + 1) * PARTNER_DY}
+                                  y={p.y + (4 + (idx + 1) * PARTNER_DY) * textScale}
                                   style={pHidden ? undefined : { fill: sexColorVar(partner.sex) }}
                                 >
                                   ⚭ {nameForNode(partner)}
+                                  {pYears && (
+                                    <tspan className="timeline-lines-years" dx={4 * textScale}>
+                                      <YearsText text={pYears} approx={showLifespan ? partner.yearsApprox : undefined} svg />
+                                    </tspan>
+                                  )}
                                 </text>
                               );
                             })}
