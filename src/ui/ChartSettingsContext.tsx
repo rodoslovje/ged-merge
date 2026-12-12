@@ -73,6 +73,11 @@ export type { ChartAlignment };
  *  vertical year axis. */
 export type TimelineLayout = "bars" | "lines";
 
+/** How much larger than its usual size the Timeline writes its people — a
+ *  chart printed as a poster is read from a step away. */
+export const TIMELINE_TEXT_SCALES = [1, 1.5, 2, 3] as const;
+export type TimelineTextScale = (typeof TIMELINE_TEXT_SCALES)[number];
+
 /** Whose lifespan bars carry event dots on the Timeline. */
 export type TimelineEventScope = "person" | "all" | "off";
 
@@ -146,6 +151,8 @@ export interface ChartSettings {
   timelineLifelines: boolean;
   /** Timeline: lifespan bars, or the blood line on a vertical year axis. */
   timelineLayout: TimelineLayout;
+  /** Timeline: the size of the people's names and details, times the usual. */
+  timelineTextScale: TimelineTextScale;
   /** Show residence information — the Timeline draws it as a thin strip under
    *  the lifespan bar, the Report as ⌂ fact lines. One shared choice. */
   showResidence: boolean;
@@ -211,6 +218,7 @@ const DEFAULTS: ChartSettings = {
   timelineHistory: false,
   timelineLifelines: false,
   timelineLayout: "bars",
+  timelineTextScale: 1,
   showResidence: false,
   showOccupation: false,
   showEducation: false,
@@ -318,6 +326,9 @@ function load(defaults: { showAge: boolean; showMarriedName: boolean }): ChartSe
       timelineHistory: bool(parsed.timelineHistory, DEFAULTS.timelineHistory),
       timelineLifelines: bool(parsed.timelineLifelines, DEFAULTS.timelineLifelines),
       timelineLayout: parsed.timelineLayout === "lines" ? "lines" : DEFAULTS.timelineLayout,
+      timelineTextScale: (TIMELINE_TEXT_SCALES as readonly unknown[]).includes(parsed.timelineTextScale)
+        ? parsed.timelineTextScale!
+        : DEFAULTS.timelineTextScale,
       // showResidence replaced the timeline-only `timelineResidence` when the
       // Report gained residence lines; older blobs carry the old name.
       showResidence: bool(

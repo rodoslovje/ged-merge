@@ -2868,6 +2868,7 @@ export const sl = {
   "charts.kind.label": "Vrsta diagrama",
   "timeline.button": "Časovnica",
   "tree.settings.timeline.events": "Dogodki",
+  "tree.settings.timeline.textSize": "Velikost pisave",
   "tree.settings.timeline.events.person": "Ta oseba",
   "tree.settings.timeline.events.all": "Vse osebe",
   "tree.settings.timeline.events.off": "Brez",

@@ -87,8 +87,21 @@ test("timeline and relationship charts draw their people and export them", async
   // Lines: the blood line alone on a vertical year axis — ancestors and the
   // son, no spouse — and back to the bars.
   await page.getByRole("tab", { name: "Lines", exact: true }).click();
-  await expect(page.locator(".timeline-lines-name")).toHaveText(["Jakob Kos", "Anton Kos", "Marija Novak", "Janez Kos", "Tone Kos"]);
+  // Each name is followed by the person's years (the Lifespan choice).
+  const lineNames = page.locator(".timeline-lines-name");
+  await expect(lineNames).toHaveText(["Jakob Kos1840–1910", "Anton Kos1870–1940", "Marija Novak1875–1950", "Janez Kos1900–1970", "Tone Kos1930–2001"]);
   await expect(page.locator(".timeline-lines-link")).toHaveCount(4);
+  // Text size: the names are written twice as large, here and on the bars.
+  await expect(lineNames.first()).toHaveCSS("font-size", "11px");
+  await page.locator(".chart-settings-btn").first().click();
+  await page.getByRole("radiogroup", { name: "Text size" }).getByRole("radio", { name: "200 %" }).click();
+  await expect(lineNames.first()).toHaveCSS("font-size", "22px");
+  await expect(lineNames).toHaveCount(5);
+  await page.getByRole("tab", { name: "Bars", exact: true }).click();
+  await expect(page.locator(".timeline-row-name").first()).toHaveCSS("font-size", "25px");
+  await page.getByRole("radiogroup", { name: "Text size" }).getByRole("radio", { name: "100 %" }).click();
+  await page.locator(".chart-settings-btn").first().click();
+  await page.getByRole("tab", { name: "Lines", exact: true }).click();
   await page.getByRole("tab", { name: "Bars", exact: true }).click();
   await expect(page.locator(".timeline-row-name")).toHaveCount(6);
 

@@ -2580,6 +2580,7 @@ export const en = {
   "charts.kind.label": "Chart kind",
   "timeline.button": "Timeline",
   "tree.settings.timeline.events": "Events",
+  "tree.settings.timeline.textSize": "Text size",
   "tree.settings.timeline.events.person": "This person",
   "tree.settings.timeline.events.all": "All people",
   "tree.settings.timeline.events.off": "Off",
