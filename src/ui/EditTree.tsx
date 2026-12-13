@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { buildFamiliesTree, flattenFamilies, isFamilies, layoutFamilies, type FamiliesLaid } from "../chart/familiesTree";
 import type { Dataset } from "../gedcom/types";
 import { emptyDataset } from "../gedcom/builder";
 import { buildPersonTree, countTreePeople, pruneTree, someTreeNode, treeDepth, type TreeMode, type TreeNode } from "../chart/personTree";
@@ -234,6 +235,12 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
     void dateDisplay;
     return completeScope && rootPerson ? buildCompleteTree(t, rootPerson, mainDs, nameOf, completeAll ? Infinity : undefined, completeScope) : undefined;
   }, [completeScope, completeAll, t, rootPerson, mainDs, nameOf, dateDisplay]);
+  // The four families are drawn joined into one chart (`familiesTree.ts`);
+  // their numbered trees above stay what "print in sheets" lays on its pages.
+  const familiesTree = useMemo(() => {
+    void dateDisplay;
+    return completeScope === "families" && rootPerson ? buildFamiliesTree(t, rootPerson, mainDs, nameOf) : undefined;
+  }, [completeScope, t, rootPerson, mainDs, nameOf, dateDisplay]);
   // Kinship can only show when there's a start person to measure against, and
   // only for a chart with someone related to them on it; gate it so the box
   // height doesn't reserve an always-empty kinship row.
@@ -305,10 +312,12 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
     );
   }, [isCompact, tree, mode, bowtie, shown, settings, t, livingNameOf]);
 
-  const laid = useMemo<CompleteLaid | BowtieLaid | ReturnType<typeof layout> | undefined>(
+  const laid = useMemo<CompleteLaid | FamiliesLaid | BowtieLaid | ReturnType<typeof layout> | undefined>(
     () =>
       isCompact
         ? compact
+        : familiesTree
+        ? layoutFamilies(familiesTree, alignment, nodeH, isGrid)
         : complete
         ? completeTree && layoutComplete(completeTree, alignment, nodeH, isGrid)
         : bowtie && shown.ancestors && shown.descendants
@@ -316,7 +325,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
           : tree
             ? isGrid ? layoutGrid(tree, alignment, nodeH) : layout(tree, alignment, nodeH)
             : undefined,
-    [isCompact, compact, complete, completeTree, bowtie, shown, tree, alignment, isGrid, nodeH],
+    [isCompact, compact, familiesTree, complete, completeTree, bowtie, shown, tree, alignment, isGrid, nodeH],
   );
   const panels = laid && "panels" in laid ? laid.panels : undefined;
   const marriageLabel = useMemo(() => {
@@ -332,6 +341,8 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
         ? undefined
         : isCompact
           ? compact?.flat
+        : isFamilies(laid)
+          ? flattenFamilies(laid, alignment, isGrid ? "elbow" : "curve", nodeH, marriageLabel)
         : "panels" in laid
           ? flattenComplete(laid, alignment, isGrid ? "elbow" : "curve", nodeH, marriageLabel)
           : isBowtie(laid)
@@ -640,10 +651,11 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // on the page and in every export header, so a partial chart never passes
   // for a whole one.
   const directionLabel = t(completeScope === "families" ? "tree.families" : complete ? "tree.complete" : bowtie ? "tree.bowtie" : `tree.${mode}`);
+  const drawnTree = familiesTree ?? completeTree;
   const chartKind =
     `${directionLabel} — ${t(`tree.kind.${variant}`)}` +
     (limited ? ` · ${t("tree.gen.shown", { n: limit, of: shownDepth })}` : "") +
-    (completeTree?.truncated ? ` · ${t("tree.complete.truncated", { n: completeTree.people })}` : "");
+    (drawnTree?.truncated ? ` · ${t("tree.complete.truncated", { n: drawnTree.people })}` : "");
   // The direction row: the two directions with their head-counts, and both at
   // once.
   const directions: SegmentedItem<DirectionChoice>[] = [

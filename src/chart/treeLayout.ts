@@ -415,7 +415,7 @@ export function flattenBowtie(
  *  In `"elbow"` mode it's instead a right-angle path that drops down a shared
  *  trunk just inside the parent and turns into each child — the indented-tree look
  *  that keeps the grid legible when children sit many lanes below their parent. */
-function edgePath(
+export function edgePath(
   parent: Placed,
   child: Placed,
   alignment: ChartAlignment,

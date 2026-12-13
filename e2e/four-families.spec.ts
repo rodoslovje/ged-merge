@@ -27,9 +27,10 @@ const GEDCOM =
   "0 @SF@ FAM\n1 HUSB @ST@\n1 CHIL @S@\n" +
   "0 TRLR\n";
 
-// "4 Families" draws one numbered tree per great-grandparent couple, and none
-// for the wife's family — which "Complete" does draw.
-test("4 Families draws a numbered tree for each great-grandparent couple", async ({ page }) => {
+// "4 Families" joins the great-grandparent couples' trees into one chart with
+// each person in it once, and leaves out the wife's family — which "Complete"
+// draws, as a numbered tree of its own.
+test("4 Families joins the great-grandparents' trees into one chart", async ({ page }) => {
   await page.goto("/");
   await page
     .locator("input.file-input")
@@ -43,9 +44,15 @@ test("4 Families draws a numbered tree for each great-grandparent couple", async
   const directions = page.getByRole("tablist", { name: "Direction" });
   await directions.getByRole("tab", { name: "4 Families" }).click();
   const panels = page.locator("svg.tree-svg g.tree-panel");
-  await expect(panels).toHaveCount(4);
   const names = page.locator("svg.tree-svg .tree-node-name");
   await expect(names.filter({ hasText: "Praded4" })).toHaveCount(1);
+  // One chart: no frames, nobody drawn twice, nothing pointing elsewhere.
+  await expect(panels).toHaveCount(0);
+  await expect(names).toHaveCount(16);
+  for (const name of ["Stari1", "Stari2", "Stari3", "Stari4", "France", "Marija", "Rok"]) {
+    await expect(names.filter({ hasText: name })).toHaveCount(1);
+  }
+  await expect(page.locator("svg.tree-svg .tree-node-repeat")).toHaveCount(0);
   await expect(names.filter({ hasText: "Stane" })).toHaveCount(0);
 
   await directions.getByRole("tab", { name: /Complete/ }).click();
