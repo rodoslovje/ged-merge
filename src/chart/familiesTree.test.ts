@@ -3,7 +3,7 @@ import { buildDataset } from "../gedcom/builder";
 import { parseGedcom } from "../gedcom/parser";
 import { familiesCount } from "./completeTree";
 import { buildFamiliesTree, flattenFamilies, layoutFamilies } from "./familiesTree";
-import { COL_STEP, NODE_H, ROW_GAP, type Placed } from "./treeLayout";
+import { COL_STEP, NODE_H, NODE_W, ROW_GAP, type Placed } from "./treeLayout";
 import { COMPACT_ROW_H, layoutCompactFamilies } from "./compactTree";
 import type { TreeNode } from "./personTree";
 
@@ -53,7 +53,7 @@ const build = (ds: typeof FOUR, id = "@R@") => buildFamiliesTree(tr, ds.individu
 /** Every box of a laid chart, in breadth order. */
 function boxes(ds: typeof FOUR, id = "@R@", alignment: "lr" | "tb" = "lr", grid = false) {
   const laid = layoutFamilies(build(ds, id), alignment, NODE_H, grid)!;
-  const flat = flattenFamilies(laid, alignment, NODE_H);
+  const flat = flattenFamilies(laid, alignment, NODE_H, undefined, grid);
   const at = (personId: string): Placed[] => flat.nodes.filter((n) => n.main?.id === personId);
   return { laid, flat, at, one: (personId: string) => at(personId)[0] };
 }
@@ -218,6 +218,25 @@ describe("a link between two families", () => {
       const y = to.y + NODE_H * (from.y > to.y ? 0.75 : 0.25);
       expect(d.endsWith(`${y} H${to.x}`) || d.endsWith(`L${to.x},${y}`)).toBe(true);
     }
+  });
+});
+
+describe("the Tree layout's connectors", () => {
+  it("are elbows with rounded corners, a family's children on one trunk", () => {
+    const { flat, one } = boxes(FOUR);
+    // The three children of the first great-grandparents: one stem, one trunk.
+    const top = one("@P2@").partners[0];
+    const kids = flat.edges.filter((e) => e.id.startsWith(`${top.key}->`));
+    expect(kids).toHaveLength(3);
+    const trunk = top.x + NODE_W + (COL_STEP - NODE_W) / 2;
+    for (const e of kids) {
+      expect(e.d.startsWith(`M${top.x + NODE_W},${top.y + NODE_H / 2}`)).toBe(true);
+      // Straight to the trunk, or turning into it through a curve that ends on it.
+      expect(e.d.includes(` ${trunk},`) || e.d.includes(`L${trunk},`) || e.d.includes(`H${trunk}`)).toBe(true);
+    }
+    expect(kids.some((e) => e.d.includes(" C"))).toBe(true);
+    // The Grid's corners stay square.
+    expect(boxes(FOUR, "@R@", "lr", true).flat.edges.some((e) => !e.partner && e.d.includes("C"))).toBe(false);
   });
 });
 

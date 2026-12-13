@@ -345,7 +345,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
         : isCompact
           ? compact?.flat
         : isFamilies(laid)
-          ? flattenFamilies(laid, alignment, nodeH, marriageLabel)
+          ? flattenFamilies(laid, alignment, nodeH, marriageLabel, isGrid)
         : "panels" in laid
           ? flattenComplete(laid, alignment, isGrid ? "elbow" : "curve", nodeH, marriageLabel)
           : isBowtie(laid)
