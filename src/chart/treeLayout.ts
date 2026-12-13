@@ -221,7 +221,8 @@ export function minimapFit(cw: number, ch: number, viewport: Viewport) {
 export function flatten(
   root: Placed,
   alignment: ChartAlignment = "lr",
-  connector: ChartConnector = "curve",
+  /** `"rounded"` is the elbow with its corners rounded. */
+  connector: ChartConnector | "rounded" = "curve",
   nodeH: number = NODE_H,
   /** When set, label each couple's connector with their marriage (year / place).
    *  Descendant mode reads a partner node's marriage; ancestor mode reads a node's
@@ -235,8 +236,36 @@ export function flatten(
    *  runs the other way. */
   mirror = false,
 ): Flat {
-  const link = (from: Placed, to: Placed) =>
-    mirror ? edgePath(to, from, alignment, connector, nodeH) : edgePath(from, to, alignment, connector, nodeH);
+  const shape: ChartConnector = connector === "curve" ? "curve" : "elbow";
+  const round = connector === "rounded";
+  const link = (from: Placed, to: Placed, shared = 0) => {
+    if (mirror) return edgePath(to, from, alignment, shape, nodeH);
+    const d = edgePath(from, to, alignment, shape, nodeH);
+    return shape === "elbow" ? elbowPath(d, shared, round) : d;
+  };
+  // Elbows to the children of one box run along the same stem and trunk. Each
+  // stretch is drawn by one of them only: drawn once per child, a trunk grows
+  // heavier with every child, most of all on a chart zoomed far out.
+  const across = (n: Placed) => (alignment === "tb" ? n.x : n.y);
+  const shares = (from: Placed, children: Placed[]): number[] => {
+    if (shape !== "elbow" || mirror) return children.map(() => 0);
+    const side = (c: Placed) => Math.sign(across(c) - across(from));
+    const reach = (c: Placed) => Math.abs(across(c) - across(from));
+    const far = new Map<number, Placed>();
+    for (const c of children) {
+      const best = far.get(side(c));
+      if (side(c) !== 0 && (!best || reach(c) > reach(best))) far.set(side(c), c);
+    }
+    // The child straight ahead draws the stem; else the first far one does.
+    let stem = children.some((c) => side(c) === 0);
+    return children.map((c) => {
+      if (side(c) === 0) return 0;
+      if (far.get(side(c)) !== c) return 2;
+      if (stem) return 1;
+      stem = true;
+      return 0;
+    });
+  };
   const nodes: Placed[] = [];
   const edges: Flat["edges"] = [];
   (function walk(n: Placed) {
@@ -255,13 +284,14 @@ export function flatten(
         label: text ? coupleLabel(couple, text, !!marriageApprox(p.marriage, text)) : undefined,
       });
       prev = p;
-      for (const c of p.children) {
+      const shared = shares(p, p.children);
+      for (const [i, c] of p.children.entries()) {
         // Every child of the union leaves from the same box, so they share one
         // trunk that branches to each of them — including the child grid
         // compaction hoists onto the person's own lane, which used to get its
         // own straight line from the person and so read as that person's alone
         // while its siblings hung off the spouse.
-        edges.push({ id: `${p.key}->${c.key}`, d: link(p, c) });
+        edges.push({ id: `${p.key}->${c.key}`, d: link(p, c, shared[i]) });
         walk(c);
       }
     }
@@ -275,12 +305,58 @@ export function flatten(
       }
     }
     // Children of a spouseless family connect to the person directly.
-    for (const c of n.children) {
-      edges.push({ id: `${n.key}->${c.key}`, d: link(n, c) });
+    const shared = shares(n, n.children);
+    for (const [i, c] of n.children.entries()) {
+      edges.push({ id: `${n.key}->${c.key}`, d: link(n, c, shared[i]) });
       walk(c);
     }
   })(root);
   return { nodes, edges };
+}
+
+/** How far from a corner a rounded elbow starts to turn. */
+const CORNER = 10;
+
+const num = (v: number) => Math.round(v * 100) / 100;
+
+/** An elbow connector (`M`, `H`, `V`) without its first `skip` legs — those a
+ *  sibling's connector already draws — and, with `round`, with its corners
+ *  rounded. A rounded one still sets out along the leg it leaves, so it turns
+ *  off the shared line in a curve. */
+export function elbowPath(d: string, skip = 0, round = false): string {
+  if ((!skip && !round) || /[LC]/.test(d)) return d;
+  const pts: [number, number][] = [];
+  for (const [, cmd, a, b] of d.matchAll(/([MHV])(-?[\d.]+)(?:,(-?[\d.]+))?/g)) {
+    const [px, py] = pts[pts.length - 1] ?? [0, 0];
+    const p: [number, number] = cmd === "M" ? [+a, +b] : cmd === "H" ? [+a, py] : [px, +a];
+    if (!pts.length || p[0] !== px || p[1] !== py) pts.push(p);
+  }
+  const first = Math.min(skip, pts.length - 2);
+  if (first < 0) return d;
+  let out = round && first > 0 ? "" : `M${pts[first][0]},${pts[first][1]}`;
+  for (let i = Math.max(first, 1); i < pts.length - 1; i++) {
+    const [a, p, b] = [pts[i - 1], pts[i], pts[i + 1]];
+    if (!round) {
+      if (i > first) out += ` L${p[0]},${p[1]}`;
+      continue;
+    }
+    const [lenIn, lenOut] = [Math.hypot(p[0] - a[0], p[1] - a[1]), Math.hypot(b[0] - p[0], b[1] - p[1])];
+    // Two legs that run on in one line have no corner between them.
+    if ((p[0] - a[0]) * (b[1] - p[1]) === (p[1] - a[1]) * (b[0] - p[0])) {
+      if (!out) out = `M${p[0]},${p[1]}`;
+      continue;
+    }
+    // A corner takes half a leg at most: the next one may need the other half.
+    const r = Math.min(CORNER, lenIn / 2, lenOut / 2);
+    const from = [p[0] - ((p[0] - a[0]) / lenIn) * r, p[1] - ((p[1] - a[1]) / lenIn) * r];
+    const to = [p[0] + ((b[0] - p[0]) / lenOut) * r, p[1] + ((b[1] - p[1]) / lenOut) * r];
+    // The quadratic curve through the corner, written as a cubic.
+    const c1 = [from[0] + ((p[0] - from[0]) * 2) / 3, from[1] + ((p[1] - from[1]) * 2) / 3];
+    const c2 = [to[0] + ((p[0] - to[0]) * 2) / 3, to[1] + ((p[1] - to[1]) * 2) / 3];
+    out += `${out ? " L" : "M"}${num(from[0])},${num(from[1])} C${num(c1[0])},${num(c1[1])} ${num(c2[0])},${num(c2[1])} ${num(to[0])},${num(to[1])}`;
+  }
+  const last = pts[pts.length - 1];
+  return `${out} L${last[0]},${last[1]}`;
 }
 
 // ─── Bowtie ───────────────────────────────────────────────────────────────────

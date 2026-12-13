@@ -216,11 +216,12 @@ describe("grid layout", () => {
     const { edges } = flatten(layoutGrid(root, "lr").root, "lr", "elbow");
     const toC = edges.find((e) => e.id === "B->c")!;
     const toD = edges.find((e) => e.id === "B->d")!;
-    // Both leave B's right edge and turn at the same junction in the column
-    // gap — c branching up to the hoisted lane, d running straight on.
-    const stem = `M${NODE_W},${ROW_STEP + NODE_H / 2} H${NODE_W + 40}`;
-    expect(toC.d).toBe(`${stem} V${NODE_H / 2} H${COL_STEP}`);
-    expect(toD.d).toBe(`${stem} V${ROW_STEP + NODE_H / 2} H${COL_STEP}`);
+    // d runs straight on from B's right edge; c branches up to the hoisted
+    // lane from the junction in the column gap. The stem they share is drawn
+    // once, by d: drawn by both, it would show heavier than c's branch.
+    const [junction, lane] = [NODE_W + 40, ROW_STEP + NODE_H / 2];
+    expect(toD.d).toBe(`M${NODE_W},${lane} H${junction} V${lane} H${COL_STEP}`);
+    expect(toC.d).toBe(`M${junction},${lane} L${junction},${NODE_H / 2} L${COL_STEP},${NODE_H / 2}`);
     // No child of the union hangs off the person directly any more.
     expect(edges.some((e) => e.id === "A->c")).toBe(false);
   });
@@ -287,11 +288,23 @@ describe("grid layout", () => {
     expect(edges).toHaveLength(2);
     // Right-angle paths, never a cubic (C) curve.
     for (const e of edges) expect(e.d).not.toContain("C");
-    // Both edges start at the same point — the parent box's right edge, mid-height.
+    // The father's starts at the box's right edge, mid-height; the mother's
+    // turns off it at the junction, so the stem is drawn once.
     const start = (d: string) => d.split(" ")[0];
     const [toFather, toMother] = edges;
     expect(start(toFather.d)).toBe(`M${NODE_W},${NODE_H / 2}`);
-    expect(start(toMother.d)).toBe(start(toFather.d));
+    expect(start(toMother.d)).toBe(`M${NODE_W + 40},${NODE_H / 2}`);
+  });
+
+  it("draws the trunk of a family once, however many children hang from it", () => {
+    const root = node("A", [], [node("B", [node("c"), node("d"), node("e"), node("f")])]);
+    const { edges } = flatten(layoutGrid(root, "lr").root, "lr", "elbow");
+    const junction = NODE_W + 40;
+    // Only the lowest child's connector runs down the trunk; the ones between
+    // are the stub from the trunk into their box.
+    const down = edges.filter((e) => !e.partner && e.d.split(/[ML]/).filter((p) => p.startsWith(`${junction},`)).length > 1);
+    expect(down.map((e) => e.id)).toEqual(["B->c", "B->f"]);
+    expect(edges.find((e) => e.id === "B->e")!.d).toBe(`M${junction},${2 * ROW_STEP + NODE_H / 2} L${COL_STEP},${2 * ROW_STEP + NODE_H / 2}`);
   });
 });
 
