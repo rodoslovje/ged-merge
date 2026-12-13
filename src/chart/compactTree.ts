@@ -171,8 +171,10 @@ function measure(root: TreeNode, { line: widthOf, note: noteOf }: CompactWidths,
       owner.trunk = Math.min(slot.groups.length, TRUNK_MAX) * TRUNK_STEP;
       if (kids.length === 0) return;
       const group: Group = { from, kids: [], union, owner };
-      // Never above the line the family hangs from.
-      cursor = Math.max(cursor, from.lane);
+      // Never above the line the family hangs from — but the first family of
+      // several, which keeps to the person's own lane as a couple's does: its
+      // trunk then rises from the spouse's line to the first child.
+      if (union !== 0 || slot.groups.length > 0) cursor = Math.max(cursor, from.lane);
       for (const kid of kids) {
         const noteW = noteOf?.(kid);
         if (gapDue || noteW !== undefined) cursor++;
@@ -252,10 +254,12 @@ function draw(
       const fromY = midY(group.from);
       const childX = m.colX[slot.depth + 1];
       const trunkX = at(childX - Math.min(gi, TRUNK_MAX) * TRUNK_STEP);
-      const lastY = midY(group.kids[group.kids.length - 1]);
-      trunks?.push({ x: trunkX, top: fromY, bottom: lastY, owner: group.owner });
+      const firstY = midY(group.kids[0]);
+      const lastY = Math.max(fromY, midY(group.kids[group.kids.length - 1]));
+      trunks?.push({ x: trunkX, top: Math.min(fromY, firstY), bottom: lastY, owner: group.owner });
       let d = `M${at(fromX)},${fromY} H${trunkX}`;
-      if (lastY > fromY) d += ` V${lastY}`;
+      if (firstY < fromY) d += ` M${trunkX},${firstY} V${lastY}`;
+      else if (lastY > fromY) d += ` V${lastY}`;
       for (const kid of group.kids) d += ` M${trunkX},${midY(kid)} H${at(childX + COMPACT_STUB - TEXT_GAP)}`;
       flat.edges.push({ id: `${prefix}${group.from.node.key}->${group.kids[0].node.key}`, d });
     });

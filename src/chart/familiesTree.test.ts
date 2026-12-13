@@ -292,10 +292,9 @@ describe("the compact 4 Families chart", () => {
     expect(y("@X2@")).toBeLessThan(y("@G2@"));
     // Mother's half: the root's line at the top, the earlier wife's child below.
     expect(y("@G3@")).toBeLessThan(y("@X3@"));
-    // Nothing of either family then lies between the root's parents — but
-    // the great-grandfather, whose wife's line his son hangs from.
+    // Nothing of either family then lies between the root's parents.
     const between = l.flat.nodes.filter((n) => n.y > y("@M@") && n.y < y("@G3@")).map((n) => n.main!.id);
-    expect(between).toEqual(["@P3@"]);
+    expect(between).toEqual([]);
     // The boxed layouts order the families the same way.
     for (const grid of [false, true]) {
       const b = boxes(ds, "@R@", "lr", grid);

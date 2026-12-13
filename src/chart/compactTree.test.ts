@@ -54,14 +54,20 @@ describe("layoutCompact", () => {
 
 describe("layoutCompact with several spouses", () => {
   it("hangs each family from its own spouse's line", () => {
-    const tree = node("root", [], [node("first", [node("a")]), node("second", [node("b")])]);
+    const tree = node("root", [], [node("first", [node("a"), node("a2")]), node("second", [node("b")])]);
     const laid = layoutCompact(tree, width);
     expect(lane(laid, "first")).toBe(1);
     expect(lane(laid, "second")).toBe(2);
-    // The first family too: on the person's line it would read as everyone's.
-    expect(lane(laid, "a")).toBe(1);
+    // The first family starts on the person's lane, as a couple's does, and
+    // its trunk rises there from the spouse's line.
+    expect(lane(laid, "a")).toBe(0);
+    expect(lane(laid, "a2")).toBe(1);
+    // A later one is never above its spouse's line.
     expect(lane(laid, "b")).toBe(2);
     expect(laid.flat.edges.map((e) => e.id).sort()).toEqual(["first->a", "second->b"]);
+    const trunk = col(laid, "a");
+    const y = (l: number) => l * COMPACT_ROW_H + COMPACT_ROW_H / 2;
+    expect(laid.flat.edges.find((e) => e.id === "first->a")!.d).toContain(`H${trunk} M${trunk},${y(0)} V${y(1)} `);
   });
 
   it("hangs a couple's children from the person, as on paper", () => {
