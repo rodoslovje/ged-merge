@@ -23,6 +23,7 @@ export const ALL_SITES = [
   "legacy",
   "newspapers",
   "sistory",
+  "arolsen",
   "dlib",
   "googlebooks",
   "youtube",
