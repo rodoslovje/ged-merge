@@ -374,9 +374,16 @@ export function parseArolsenPage(html: string): ReshapeMeta | undefined {
   const block = /<yv-its-full-details-metadata[\s\S]*?<\/yv-its-full-details-metadata>/i.exec(html)?.[0] ?? "";
   const created = /<p[^>]*>\s*(\d{4}(?:-\d{2}-\d{2})?(?:\s*-\s*\d{4}(?:-\d{2}-\d{2})?)?)\s*<\/p>/.exec(block)?.[1];
   const nav = /<yv-its-full-details-navigator[\s\S]*?<\/yv-its-full-details-navigator>/i.exec(html)?.[0] ?? "";
-  const path = [...nav.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => text(m[1])).filter(Boolean);
+  const steps = [...nav.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)]
+    .map((m) => ({ shown: !/\bhidden\b/i.test(m[1]), name: text(m[2]) }))
+    .filter((s) => s.name);
+  const path = steps.map((s) => s.name);
+  // The last step the page itself shows — it folds the deeper ones away — is
+  // the collection the unit belongs to ("1.1.6 Dachau Concentration Camp"),
+  // named in the title without its classification number.
+  const collection = steps.filter((s) => s.shown).pop()?.name.replace(/^\d+(?:\.\d+)*\s+/, "");
   return {
-    title: siteTitle(unit[2], undefined, AROLSEN_LABEL),
+    title: siteTitle(unit[2], collection, AROLSEN_LABEL),
     agency: AROLSEN_LABEL,
     filingNumber: unit[1],
     dateRange: yearSpan(created),

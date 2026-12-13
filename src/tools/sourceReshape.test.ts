@@ -4112,7 +4112,7 @@ describe("Arolsen Archives", () => {
   it("reads the archive unit off the fetched page", async () => {
     const meta = await fetchBookMeta("arolsen", recognizeSourceUrl(REGISTER)!.bookUrl, async () => PAGE);
     expect(meta).toEqual({
-      title: "Entry register, prisoner numbers 028436 - 033901 - Arolsen Archives",
+      title: "Entry register, prisoner numbers 028436 - 033901 - Dachau Concentration Camp - Arolsen Archives",
       agency: "Arolsen Archives",
       filingNumber: "805460009",
       dateRange: "1941-1942",
