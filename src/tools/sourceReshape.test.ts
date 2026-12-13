@@ -4069,3 +4069,59 @@ describe("fetchedSiteRepo — the repository once the page lookup has answered",
       .toEqual({ xref: "@R1@" });
   });
 });
+
+describe("Arolsen Archives", () => {
+  const REGISTER = "https://collections.arolsen-archives.org/en/search/person/130430999?s=kazimir%20cegnar&t=532946&p=0";
+  const FILE = "https://collections.arolsen-archives.org/en/search/person/10004561?s=kazimir%20cegnar&t=2011314&p=0";
+
+  it("recognizes a person hit by its archive unit, titled offline by the search", () => {
+    const rec = recognizeSourceUrl(REGISTER)!;
+    expect(rec.site).toBe("arolsen");
+    expect(rec.bookUrl).toBe("https://collections.arolsen-archives.org/en/search/person/130430999?t=532946");
+    expect(rec.proposed).toEqual({ title: "Kazimir Cegnar - Arolsen Archives", agency: "Arolsen Archives" });
+    expect(siteQuay("arolsen", REGISTER)).toBe("3");
+    // A search that is no name (a prisoner number) leaves the unit id.
+    expect(recognizeSourceUrl(REGISTER.replace("kazimir%20cegnar", "30123"))!.proposed.title).toBe("532946 - Arolsen Archives");
+    expect(recognizeSourceUrl("https://collections.arolsen-archives.org/en/document/10004563")!.proposed.title).toBe(
+      "DocID 10004563 - Arolsen Archives",
+    );
+  });
+
+  it("groups two hits in one archive unit, and keeps another unit apart", () => {
+    const report = scan(`0 HEAD
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Kazimir /Cegnar/
+1 NOTE ${REGISTER}
+1 NOTE ${FILE}
+0 @I2@ INDI
+1 NAME Janez /Novak/
+1 NOTE https://collections.arolsen-archives.org/de/search/person/130431001?s=novak&t=532946&p=1
+0 TRLR
+`);
+    const groups = report.groups.filter((g) => g.site === "arolsen");
+    expect(groups.map((g) => g.members.length).sort()).toEqual([1, 2]);
+  });
+
+  // The server-rendered page, cut down to the parts that are read.
+  const PAGE = `<html><head><title>Search for documents in the Arolsen Archives | 805460009 - Entry register, prisoner numbers 028436 - 033901</title></head><body>
+<yv-its-full-details-navigator _nghost-sc288=""><div><a href="/en/archive/1"> 1 Incarceration Documents </a><span> / </span><a href="/en/archive/1-1-6"> 1.1.6 Dachau Concentration Camp </a><span> / </span><a hidden="" href="/en/archive/1-1-6-1_8054600"> Entry registers of Concentration Camp Dachau </a><span hidden=""> / </span><i></i></div></yv-its-full-details-navigator>
+<yv-its-full-details-metadata _nghost-sc290=""><div><h1>Entry register, prisoner numbers 028436 - 033901</h1><figure><p><b>Reference Code</b></p><a href="/en/archive/1-1-6-1_805460009">805460009</a></figure><figure><p><b>Creation Date</b></p><p class="x">1941-10-30 - 1942-08-09</p></figure><figure><p><b>Number of documents</b></p><p>189</p></figure><p>The register was kept until 1945.</p></div></yv-its-full-details-metadata>
+</body></html>`;
+
+  it("reads the archive unit off the fetched page", async () => {
+    const meta = await fetchBookMeta("arolsen", recognizeSourceUrl(REGISTER)!.bookUrl, async () => PAGE);
+    expect(meta).toEqual({
+      title: "Entry register, prisoner numbers 028436 - 033901 - Arolsen Archives",
+      agency: "Arolsen Archives",
+      filingNumber: "805460009",
+      dateRange: "1941-1942",
+      note: "1 Incarceration Documents / 1.1.6 Dachau Concentration Camp / Entry registers of Concentration Camp Dachau",
+    });
+  });
+
+  it("reads nothing off a page that names no unit", async () => {
+    const empty = "<html><head><title>Search for documents in the Arolsen Archives</title></head></html>";
+    expect(await fetchBookMeta("arolsen", recognizeSourceUrl(FILE)!.bookUrl, async () => empty)).toBeUndefined();
+  });
+});

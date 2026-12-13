@@ -1,4 +1,4 @@
-import { type MatriculaUrlParts, parseMatriculaUrl, quotedCollection, recognizeSourceUrl, siteTitle } from "./urls";
+import { AROLSEN_LABEL, type MatriculaUrlParts, parseMatriculaUrl, quotedCollection, recognizeSourceUrl, siteTitle } from "./urls";
 import { decodeHtmlEntities, type DirectResponse, fetchDirect, pageTitleOf } from "../../normalize/urlMetadata";
 import {
   type BookType,
@@ -356,6 +356,34 @@ async function fetchFsArk(
   return res.text;
 }
 
+/**
+ * An Arolsen Archives page, as its server renders it. The page title names
+ * the archive unit the document sits in — `Search for documents in the
+ * Arolsen Archives | 805460009 - Entry register, prisoner numbers 028436 -
+ * 033901`: its reference code, then its title (which may hold a dash of its
+ * own). The unit's own block adds when it was created, and the path above it
+ * says what the title leaves out — an entry register does not say of which
+ * camp. A page that names no unit (a link without its `t=`, or the rendering
+ * relay's copy, which the site's script has emptied) reads as nothing.
+ */
+export function parseArolsenPage(html: string): ReshapeMeta | undefined {
+  const unit = /\|\s*(.+?)\s+-\s+(.+)$/.exec(pageTitleOf(html) ?? "");
+  if (!unit) return undefined;
+  const text = (s: string) => decodeHtmlEntities(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  // The one field of the block whose whole value is a date or a span of them.
+  const block = /<yv-its-full-details-metadata[\s\S]*?<\/yv-its-full-details-metadata>/i.exec(html)?.[0] ?? "";
+  const created = /<p[^>]*>\s*(\d{4}(?:-\d{2}-\d{2})?(?:\s*-\s*\d{4}(?:-\d{2}-\d{2})?)?)\s*<\/p>/.exec(block)?.[1];
+  const nav = /<yv-its-full-details-navigator[\s\S]*?<\/yv-its-full-details-navigator>/i.exec(html)?.[0] ?? "";
+  const path = [...nav.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => text(m[1])).filter(Boolean);
+  return {
+    title: siteTitle(unit[2], undefined, AROLSEN_LABEL),
+    agency: AROLSEN_LABEL,
+    filingNumber: unit[1],
+    dateRange: yearSpan(created),
+    note: path.join(" / ") || undefined,
+  };
+}
+
 /** Parse one fetched book/record page into source metadata — the per-site
  *  rules shared by the cleanup tool's enrichment and the Add Source dialog. */
 function parseBookMeta(site: ReshapeSite, bookUrl: string, html: string): ReshapeMeta | undefined {
@@ -645,6 +673,8 @@ function parseBookMeta(site: ReshapeSite, bookUrl: string, html: string): Reshap
         };
       }
     }
+  } else if (site === "arolsen") {
+    meta = parseArolsenPage(html);
   } else if (site === "familysearch") {
     // JSON, not a page — and the app shell a relay would return says nothing
     // ("FamilySearch.org"), so there is no title fallback here.

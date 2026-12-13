@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { familySearchPageUrl, linkKey, parseFamilySearchUrl, parseIndeksUrl, rewriteLinkLang, withMatriculaLang } from "./links";
+import {
+  canonicalArolsenUrl,
+  familySearchPageUrl,
+  linkKey,
+  parseArolsenUrl,
+  parseFamilySearchUrl,
+  parseIndeksUrl,
+  rewriteLinkLang,
+  withMatriculaLang,
+} from "./links";
 
 describe("linkKey — Croatian Genealogical Index", () => {
   it("reads its links like the Slovenian index's, as records of their own", () => {
@@ -97,6 +106,34 @@ describe("linkKey", () => {
     );
     expect(linkKey("https://www.youtube.com/watch?v=AbCdEf12345")).not.toBe(
       linkKey("https://www.youtube.com/watch?v=abcdef12345"),
+    );
+  });
+});
+
+describe("Arolsen Archives links", () => {
+  const HIT = "https://collections.arolsen-archives.org/en/search/person/130430999?s=kazimir%20cegnar&t=532946&p=0";
+
+  it("reads a person hit: the document, its archive unit and the search", () => {
+    expect(parseArolsenUrl(HIT)).toEqual({ kind: "person", lang: "en", id: "130430999", unit: "532946", search: "kazimir cegnar" });
+    expect(parseArolsenUrl("https://collections.arolsen-archives.org/de/document/10004563")).toEqual({
+      kind: "document",
+      lang: "de",
+      id: "10004563",
+    });
+    expect(parseArolsenUrl("https://collections.arolsen-archives.org/en/archive/1-1-6-1_805460009")?.kind).toBe("archive");
+    expect(parseArolsenUrl("https://arolsen-archives.org/en/search-explore/")).toBeUndefined();
+  });
+
+  it("drops the search and the page from the stored form, keeping the unit", () => {
+    expect(canonicalArolsenUrl(HIT)).toBe("https://collections.arolsen-archives.org/en/search/person/130430999?t=532946");
+  });
+
+  it("keys one page the same whatever search or language led to it", () => {
+    expect(linkKey(HIT)).toBe(
+      linkKey("https://collections.arolsen-archives.org/de/search/person/130430999?t=532946&s=cegnar&p=2"),
+    );
+    expect(linkKey(HIT)).not.toBe(
+      linkKey("https://collections.arolsen-archives.org/en/search/person/10004561?s=kazimir%20cegnar&t=2011314&p=0"),
     );
   });
 });
