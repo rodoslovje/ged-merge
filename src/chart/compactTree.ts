@@ -88,9 +88,14 @@ interface Slot {
   partners: Slot[];
   /** A spouse whose children hang from the person's line rather than their own. */
   exit?: Slot;
+  /** Which of the trunks beside the next column is this one's children's: the
+   *  person's own, or a spouse's union's. */
+  trunk?: number;
 }
 /** One family's children and the line they hang from. */
-interface Group { from: Slot; kids: Slot[]; union?: number }
+interface Group { from: Slot; kids: Slot[]; union?: number; owner: Slot }
+/** A drawn trunk: where it stands, and whose children hang from it. */
+interface Trunk { x: number; top: number; bottom: number; owner: Slot }
 
 /** A tree given its lanes and columns, before anything is drawn. */
 interface Measured {
@@ -158,8 +163,10 @@ function measure(root: TreeNode, { line: widthOf, note: noteOf }: CompactWidths,
     let cursor = lane;
     let gapDue = false;
     const family = (from: Slot, kids: TreeNode[], union?: number) => {
+      const owner = union === undefined ? slot : slot.partners[union];
+      owner.trunk = Math.min(slot.groups.length, TRUNK_MAX) * TRUNK_STEP;
       if (kids.length === 0) return;
-      const group: Group = { from, kids: [], union };
+      const group: Group = { from, kids: [], union, owner };
       // Never above the line the family hangs from.
       cursor = Math.max(cursor, from.lane);
       for (const kid of kids) {
@@ -192,7 +199,15 @@ function measure(root: TreeNode, { line: widthOf, note: noteOf }: CompactWidths,
  * leaves the root out: the half of a bowtie that hangs the ancestors off a
  * root the other half has already drawn. Its keys take the ancestors' prefix.
  */
-function draw(m: Measured, { line: widthOf, note: noteOf }: CompactWidths, ox: number, mirror: boolean, flat: Flat, notes: CompactNote[]): Placed {
+function draw(
+  m: Measured,
+  { line: widthOf, note: noteOf }: CompactWidths,
+  ox: number,
+  mirror: boolean,
+  flat: Flat,
+  notes: CompactNote[],
+  trunks?: Trunk[],
+): Placed {
   // Mirrored about the root's text start, so the first connector leaves the
   // root's line as far to its left as an ordinary one does to the right.
   const at = (x: number) => (mirror ? ox + 2 * COMPACT_STUB - x : ox + x);
@@ -234,6 +249,7 @@ function draw(m: Measured, { line: widthOf, note: noteOf }: CompactWidths, ox: n
       const childX = m.colX[slot.depth + 1];
       const trunkX = at(childX - Math.min(gi, TRUNK_MAX) * TRUNK_STEP);
       const lastY = midY(group.kids[group.kids.length - 1]);
+      trunks?.push({ x: trunkX, top: fromY, bottom: lastY, owner: group.owner });
       let d = `M${at(fromX)},${fromY} H${trunkX}`;
       if (lastY > fromY) d += ` V${lastY}`;
       for (const kid of group.kids) d += ` M${trunkX},${midY(kid)} H${at(childX + COMPACT_STUB - TEXT_GAP)}`;
@@ -295,7 +311,9 @@ export function layoutCompactBowtie(
  * their columns — a tree starts as many columns in as its top person is
  * generations below the oldest one drawn. A link is drawn as a child's
  * connector is, from the parent's line in one tree to the line the child has
- * beside their spouse in another. `trees` holds at least one.
+ * beside their spouse in another: along the trunk of their brothers and
+ * sisters, carried on — or left of every trunk, where that would run over
+ * another family's. `trees` holds at least one.
  */
 export function layoutCompactFamilies(
   trees: { tree: TreeNode; level: number }[],
@@ -314,7 +332,8 @@ export function layoutCompactFamilies(
   const cols = columns(shared.colWidth);
   const flat: Flat = { nodes: [], edges: [] };
   const notes: CompactNote[] = [];
-  const tops = measured.map((m) => draw({ ...m, ...cols }, widths, 0, false, flat, notes));
+  const trunks: Trunk[] = [];
+  const tops = measured.map((m) => draw({ ...m, ...cols }, widths, 0, false, flat, notes, trunks));
   for (const { from, to } of links) {
     const parent = shared.slots.get(from);
     const child = shared.slots.get(to);
@@ -322,9 +341,12 @@ export function layoutCompactFamilies(
     const out = parent.exit ?? parent;
     const fromX = cols.colX[out.depth] + COMPACT_STUB + widths.line(out.node) + TEXT_GAP;
     const childX = cols.colX[child.depth];
+    const [top, bottom] = [midY(out), midY(child)].sort((a, b) => a - b);
+    const own = childX - (parent.trunk ?? 0);
+    const taken = trunks.some((t) => t.owner !== parent && t.x === own && t.top <= bottom && t.bottom >= top);
     flat.edges.push({
       id: `${from}->${to}`,
-      d: `M${fromX},${midY(out)} H${childX - LINK_STEP} V${midY(child)} H${childX + COMPACT_STUB - TEXT_GAP}`,
+      d: `M${fromX},${midY(out)} H${taken ? childX - LINK_STEP : own} V${midY(child)} H${childX + COMPACT_STUB - TEXT_GAP}`,
     });
   }
   return {

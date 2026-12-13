@@ -160,10 +160,17 @@ describe("layoutCompactFamilies", () => {
     const start = col(laid, "her-father") + COMPACT_STUB + lineWidth(node("her-father")) + 3;
     expect(link.d.startsWith(`M${start},${y("her-father")} H`)).toBe(true);
     expect(link.d.endsWith(` V${y("wife")} H${col(laid, "wife") + COMPACT_STUB - 3}`)).toBe(true);
-    // It turns left of every trunk of the column it reaches.
-    const turn = Number(/ H([\d.]+) V/.exec(link.d)![1]);
-    expect(turn).toBeLessThan(col(laid, "wife") - 15);
-    expect(turn).toBeGreaterThan(start);
+    // It carries on the trunk of the child's brothers and sisters.
+    expect(link.d).toContain(` H${col(laid, "wife")} V`);
+  });
+
+  it("turns a link left of every trunk where its own would run over another family's", () => {
+    // The husband is the first child now: his parents' trunk runs past his wife's line.
+    const first = node("old", [], [node("older", [node("grandpa", [], [node("grandma", [node("husband", [], [node("wife")]), node("uncle")])])])]);
+    const l = layoutCompactFamilies([{ tree: first, level: 3 }, { tree: hers, level: 2 }], [{ from: "her-mother", to: "wife" }], "husband", width);
+    const turn = Number(/ H([\d.]+) V/.exec(l.flat.edges.find((e) => e.id === "her-mother->wife")!.d)![1]);
+    expect(turn).toBeLessThan(col(l, "wife") - 15);
+    expect(turn).toBeGreaterThan(col(l, "her-father") + COMPACT_STUB + lineWidth(node("her-father")));
   });
 });
 
