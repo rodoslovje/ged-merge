@@ -59,3 +59,53 @@ test("4 Families joins the great-grandparents' trees into one chart", async ({ p
   await expect(panels).toHaveCount(5);
   await expect(names.filter({ hasText: "Stane" })).toHaveCount(1);
 });
+
+// Its trees being joined, the chart is not cut at its branches: too big for
+// the paper, it prints over sheets laid side by side, everyone whole on one.
+test("4 Families prints over sheets laid side by side", async ({ page }) => {
+  // Capture the document handed to the hidden print iframe, as export-pdf does.
+  await page.addInitScript(() => {
+    (window as unknown as { __printDocs: string[] }).__printDocs = [];
+    const proto = HTMLIFrameElement.prototype;
+    const desc = Object.getOwnPropertyDescriptor(proto, "srcdoc")!;
+    Object.defineProperty(proto, "srcdoc", {
+      configurable: true,
+      get() {
+        return desc.get!.call(this);
+      },
+      set(v: string) {
+        (window as unknown as { __printDocs: string[] }).__printDocs.push(v);
+        desc.set!.call(this, v);
+      },
+    });
+  });
+  await page.goto("/");
+  await page
+    .locator("input.file-input")
+    .first()
+    .setInputFiles({ name: "four-families.ged", mimeType: "text/plain", buffer: Buffer.from(GEDCOM, "utf8") });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator(".edit-person").waitFor();
+  await page.locator(".charts-open-btn").click();
+  await page.locator("svg.tree-svg").waitFor();
+  await page.getByRole("tablist", { name: "Direction" }).getByRole("tab", { name: "4 Families" }).click();
+  await expect(page.locator("svg.tree-svg .tree-node-name")).toHaveCount(16);
+
+  await page.locator(".export-menu .tree-export-btn").click();
+  await page.getByRole("menuitem", { name: "PDF (print)" }).click();
+  const dialog = page.locator(".sheet-dialog");
+  await expect(dialog.locator(".confirm-dialog-body")).toContainText("laid side by side");
+  // On one sheet it prints whole; enlarged to twice its size it takes several.
+  await dialog.getByRole("button", { name: "One sheet", exact: true }).click();
+  await expect(dialog.locator(".sheet-dialog-count")).toContainText("1 sheet");
+  await dialog.getByRole("button", { name: "Large", exact: true }).click();
+  await dialog.getByRole("spinbutton").last().fill("200");
+  await expect(dialog.locator(".sheet-dialog-count")).toContainText(/[2-9] sheets/);
+  await dialog.locator(".confirm-dialog-confirm").click();
+
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __printDocs: string[] }).__printDocs.length)).toBe(1);
+  const doc = await page.evaluate(() => (window as unknown as { __printDocs: string[] }).__printDocs[0]);
+  expect(doc).toContain("Sheet 2 of ");
+  // Everyone is on some sheet.
+  for (const name of ["Praded1", "Prababica4", "Stari2", "France", "Marija", "Rok", "Sara"]) expect(doc).toContain(name);
+});

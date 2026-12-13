@@ -31,12 +31,14 @@ import {
 } from "../chart/treeLayout";
 import type { TreeNode } from "../chart/personTree";
 import { PANEL_TITLE_H, type CompleteTree } from "../chart/completeTree";
+import { flattenFamilies, layoutFamilies, type FamiliesTree } from "../chart/familiesTree";
 import { planBowtiePages, planCompletePages, type CompletePage, type PagePiece } from "../chart/completeSheets";
 import { APPROX_YEAR } from "../chart/nodeDisplay";
 import { yearsSegments } from "../gedcom/lifespan";
 import {
   fillScale,
   pageBox,
+  planTiles,
   printedPage,
   printedScale,
   scaleCap,
@@ -45,6 +47,7 @@ import {
   type PrintPaper,
   type PrintSize,
   type Sheet,
+  type Tile,
 } from "../chart/sheets";
 import {
   BADGE_BG,
@@ -82,6 +85,9 @@ export interface SheetChartSource {
   /** The descendant half, when the chart is a bowtie; `tree` is then the
    *  ancestor half, both starting from the same person. */
   bowtie?: TreeNode;
+  /** The 4 Families chart, when that is the chart: its trees are joined, so
+   *  it is not cut at its branches but printed over sheets laid side by side. */
+  families?: FamiliesTree;
 }
 
 export interface SheetPaper extends PrintPaper {
@@ -138,6 +144,9 @@ export interface PrintPlan {
   count: number;
   /** The scale the set prints at. */
   scale: number;
+  /** The chart prints over a grid of sheets laid side by side (see
+   *  {@link printTiledSheets}): how many rows and columns of them. */
+  tiles?: { rows: number; cols: number };
   /** Packed pages that print smaller than the rest. */
   smaller: number;
   /** On a roll: how much of it the print takes, in px, margins included. */
@@ -169,6 +178,17 @@ export function planPrint(
   if (!src) {
     const extents = whole ? [{ width: whole.w, height: whole.h + bandsH }] : [];
     return done(extents, extents.length ? printedScale(extents, paper) : 1, { whole: true });
+  }
+  if (src.families) {
+    const tiled = layTiles(src, src.families, paper, bandsH);
+    if (!tiled || tiled.tiles.length === 1) {
+      // It fits the sheet (or the roll): the chart as it stands.
+      const extents = tiled ? [{ width: tiled.laid.width, height: tiled.laid.height + bandsH }] : [];
+      return done(extents, extents.length ? printedScale(extents, paper) : 1, { whole: true });
+    }
+    const extents = tiled.tiles.map((t) => ({ width: t.w, height: t.h + bandsH }));
+    const last = tiled.tiles[tiled.tiles.length - 1];
+    return done(extents, printedScale(extents, paper), { tiles: { rows: last.row + 1, cols: last.col + 1 } });
   }
   if (src.bowtie && !planBowtiePages(src.tree, src.bowtie, splitOptions(src, paper, bandsH))) {
     // A bowtie that fits the sheet: the chart as it stands.
@@ -400,6 +420,97 @@ function drawPage(
     svg.appendChild(g);
   }
   return svg;
+}
+
+// ─── Sheets laid side by side ─────────────────────────────────────────────────
+
+/** The 4 Families chart laid out as on screen, and the windows of it that
+ *  print: one when it fits the paper, else a grid of them. Neighbouring windows
+ *  share a box and its margin, so everyone is whole on some sheet. */
+function layTiles(src: SheetChartSource, families: FamiliesTree, paper: SheetPaper, bandsH: number) {
+  const laid = layoutFamilies(families, src.alignment, src.nodeH, src.grid);
+  if (!laid) return undefined;
+  const tiles = planTiles(
+    { w: laid.width, h: laid.height },
+    splitOptions(src, paper, bandsH).budget,
+    { w: NODE_W + 2 * PAD, h: src.nodeH + 2 * PAD },
+  );
+  return { laid, tiles };
+}
+
+/** The box a connector's path spans: every point it names, control points
+ *  included (they bound the curve). Reads the paths `edgePath` writes. */
+export function pathBox(d: string): { x0: number; y0: number; x1: number; y1: number } {
+  let [x, y] = [0, 0];
+  const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  const mark = () => {
+    box.x0 = Math.min(box.x0, x);
+    box.x1 = Math.max(box.x1, x);
+    box.y0 = Math.min(box.y0, y);
+    box.y1 = Math.max(box.y1, y);
+  };
+  for (const [, cmd, args] of d.matchAll(/([MLCHV])([^MLCHV]*)/g)) {
+    const nums = args.split(/[\s,]+/).filter(Boolean).map(Number);
+    if (cmd === "H") for (const n of nums) { x = n; mark(); }
+    else if (cmd === "V") for (const n of nums) { y = n; mark(); }
+    else for (let i = 0; i + 1 < nums.length; i += 2) { x = nums[i]; y = nums[i + 1]; mark(); }
+  }
+  return box;
+}
+
+/**
+ * Print the 4 Families chart over sheets laid side by side. Each sheet shows
+ * its window of the chart: the people who are whole in it — someone the edge
+ * runs through is whole on the neighbouring sheet, the two sharing that strip —
+ * and every connector that crosses it, cut at the edge.
+ */
+export async function printTiledSheets(
+  canvas: HTMLElement | null,
+  src: SheetChartSource,
+  families: FamiliesTree,
+  paper: SheetPaper,
+  opts: Omit<SvgExportOptions, "subtitle"> & { subtitle: (tile: Tile, total: number) => string },
+): Promise<void> {
+  const live = canvas?.querySelector("svg.tree-svg") as SVGSVGElement | null;
+  const tiled = layTiles(src, families, paper, sheetBandsHeight(opts.legend, paper));
+  if (!live || !tiled) return;
+  const { laid, tiles } = tiled;
+  const flat = flattenFamilies(laid, src.alignment, src.grid ? "elbow" : "curve", src.nodeH, src.marriageLabel);
+  const prepared = await prepareDiagram(live);
+  const parts = liveParts(prepared);
+
+  // Positions are the layout's, inside the chart's margin; the windows count it.
+  const inside = (t: Tile, x0: number, y0: number, x1: number, y1: number) =>
+    x0 + PAD >= t.x - 0.5 && y0 + PAD >= t.y - 0.5 && x1 + PAD <= t.x + t.w + 0.5 && y1 + PAD <= t.y + t.h + 0.5;
+  const touches = (t: Tile, x0: number, y0: number, x1: number, y1: number) =>
+    x1 + PAD >= t.x && y1 + PAD >= t.y && x0 + PAD <= t.x + t.w && y0 + PAD <= t.y + t.h;
+  const boxOf = (n: { x: number; y: number }) => [n.x, n.y, n.x + NODE_W, n.y + src.nodeH] as const;
+  // A box no window holds whole (a page smaller than the overlap) is drawn
+  // wherever it shows, cut, rather than nowhere.
+  const homeless = new Set(flat.nodes.filter((n) => !tiles.some((t) => inside(t, ...boxOf(n)))).map((n) => n.key));
+  const edges = flat.edges.map((e) => ({ e, box: pathBox(e.d) }));
+
+  const built = tiles.map((tile) => {
+    const shown: Flat = {
+      nodes: flat.nodes.filter((n) => (homeless.has(n.key) ? touches(tile, ...boxOf(n)) : inside(tile, ...boxOf(n)))),
+      edges: edges.filter(({ box }) => touches(tile, box.x0, box.y0, box.x1, box.y1)).map(({ e }) => e),
+    };
+    // A nested svg is the window: it clips what runs past the sheet's edge.
+    const view = document.createElementNS(SVG_NS, "svg");
+    view.setAttribute("width", String(tile.w));
+    view.setAttribute("height", String(tile.h));
+    view.setAttribute("viewBox", `${tile.x} ${tile.y} ${tile.w} ${tile.h}`);
+    const g = document.createElementNS(SVG_NS, "g");
+    g.setAttribute("transform", `translate(${PAD},${PAD})`);
+    drawTree(g, parts, shown, src, String);
+    view.appendChild(g);
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.appendChild(view);
+    return wrapWithBands(svg, tile.w, tile.h, { ...opts, subtitle: opts.subtitle(tile, tiles.length) }, prepared.foreground);
+  });
+
+  const scale = printedScale(built, paper);
+  printSheetSet(built, printedPage(built, scale, paper), scale, opts.fileName ? `${opts.fileName}.gedmerge` : opts.title);
 }
 
 // ─── Drawing one sheet ────────────────────────────────────────────────────────

@@ -13,6 +13,7 @@ import {
   rollPapers,
   pageBox,
   paperPx,
+  planTiles,
   sheetBudget,
   sheetCount,
   splitIntoSheets,
@@ -138,6 +139,36 @@ describe("paper geometry", () => {
     const banded = sheetBudget("a4", "landscape", 86);
     expect(banded.h).toBe(plain.h - 86);
     expect(banded.w).toBe(plain.w);
+  });
+});
+
+describe("planTiles", () => {
+  it("is one tile for a chart that fits", () => {
+    expect(planTiles({ w: 900, h: 400 }, { w: 1000, h: 700 }, { w: 200, h: 60 })).toEqual([{ row: 0, col: 0, x: 0, y: 0, w: 900, h: 400 }]);
+    expect(planTiles({ w: 9000, h: 400 }, { w: Infinity, h: Infinity }, { w: 200, h: 60 })).toHaveLength(1);
+  });
+
+  it("covers a wide chart with equal tiles that share the overlap", () => {
+    const tiles = planTiles({ w: 5000, h: 400 }, { w: 1000, h: 700 }, { w: 200, h: 60 });
+    // (5000 − 200) / (1000 − 200) = 6 sheets.
+    expect(tiles).toHaveLength(6);
+    expect(tiles[0].x).toBe(0);
+    for (const [i, t] of tiles.entries()) {
+      expect(t.w).toBeLessThanOrEqual(1000);
+      expect(t.w).toBeCloseTo(tiles[0].w);
+      expect([t.row, t.col, t.y, t.h]).toEqual([0, i, 0, 400]);
+      if (i) expect(tiles[i - 1].x + tiles[i - 1].w - t.x).toBeCloseTo(200);
+    }
+    const last = tiles[tiles.length - 1];
+    expect(last.x + last.w).toBeCloseTo(5000);
+  });
+
+  it("reads a grid row by row, and shares less on a page too small for the overlap", () => {
+    const tiles = planTiles({ w: 2500, h: 1500 }, { w: 1000, h: 700 }, { w: 200, h: 60 });
+    expect(tiles.map((t) => `${t.row}.${t.col}`)).toEqual(["0.0", "0.1", "0.2", "1.0", "1.1", "1.2", "2.0", "2.1", "2.2"]);
+    const narrow = planTiles({ w: 1000, h: 100 }, { w: 300, h: 700 }, { w: 200, h: 60 });
+    expect(narrow[0].x + narrow[0].w - narrow[1].x).toBeCloseTo(100);
+    expect(narrow.every((t) => t.w <= 300)).toBe(true);
   });
 });
 

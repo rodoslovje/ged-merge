@@ -28,6 +28,7 @@ import {
   planPrint,
   printCompleteSheets,
   printChartSheets,
+  printTiledSheets,
   type SheetChartSource,
   type SheetPaper,
 } from "./sheetExport";
@@ -123,6 +124,18 @@ export function SheetPrintDialog({ source, canvasRef, opts, onClose }: Props) {
       printCanvasPdf(canvasRef.current, opts, paper);
       return;
     }
+    if (plan.tiles && source.families) {
+      const grid = plan.tiles.rows > 1 && plan.tiles.cols > 1;
+      void printTiledSheets(canvasRef.current, source, source.families, paper, {
+        ...opts,
+        subtitle: (tile, total) => {
+          const of = t("sheets.sheetOf", { n: tile.row * plan.tiles!.cols + tile.col + 1, total });
+          // One row or one column reads in order; a grid says where each sheet goes.
+          return grid ? `${of} · ${t("sheets.tile", { row: tile.row + 1, col: tile.col + 1 })}` : of;
+        },
+      });
+      return;
+    }
     if (packed) {
       void printCompleteSheets(canvasRef.current, packed, source, paper, {
         ...opts,
@@ -160,7 +173,7 @@ export function SheetPrintDialog({ source, canvasRef, opts, onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <p className="confirm-dialog-title">{t("sheets.title")}</p>
-        <p className="confirm-dialog-body">{t(source ? "sheets.intro" : "sheets.intro.one")}</p>
+        <p className="confirm-dialog-body">{t(source?.families ? "sheets.intro.tiles" : source ? "sheets.intro" : "sheets.intro.one")}</p>
 
         <PaperPicker papers={PAPER_NAMES} value={choice} orientation={orientation} roll={!!source} onChange={setChoice} />
 

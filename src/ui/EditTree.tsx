@@ -233,14 +233,18 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   const completeAll = completeAllFor === currentRootId;
   const completeTree = useMemo(() => {
     void dateDisplay;
-    return completeScope && rootPerson ? buildCompleteTree(t, rootPerson, mainDs, nameOf, completeAll ? Infinity : undefined, completeScope) : undefined;
+    return completeScope === "connected" && rootPerson ? buildCompleteTree(t, rootPerson, mainDs, nameOf, completeAll ? Infinity : undefined) : undefined;
   }, [completeScope, completeAll, t, rootPerson, mainDs, nameOf, dateDisplay]);
-  // The four families are drawn joined into one chart (`familiesTree.ts`);
-  // their numbered trees above stay what "print in sheets" lays on its pages.
+  // The four families are trees too, joined into one chart (`familiesTree.ts`).
   const familiesTree = useMemo(() => {
     void dateDisplay;
     return completeScope === "families" && rootPerson ? buildFamiliesTree(t, rootPerson, mainDs, nameOf) : undefined;
   }, [completeScope, t, rootPerson, mainDs, nameOf, dateDisplay]);
+  // The trees either of the two is made of.
+  const completeRoots = useMemo(
+    () => familiesTree?.trees.map((f) => f.tree) ?? completeTree?.panels.map((p) => p.tree) ?? [],
+    [familiesTree, completeTree],
+  );
   // Kinship can only show when there's a start person to measure against, and
   // only for a chart with someone related to them on it; gate it so the box
   // height doesn't reserve an always-empty kinship row.
@@ -249,11 +253,9 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
     if (!kinshipOn || !kinship) return false;
     // A redacted living person never shows a kinship row.
     const related = (n: TreeNode) => !!n.main && !(settings.privacyLiving && n.living) && !!kinship.label(n.main.id);
-    const roots = complete
-      ? completeTree?.panels.map((p) => p.tree) ?? []
-      : bowtie ? [shown.ancestors, shown.descendants] : [tree];
+    const roots = complete ? completeRoots : bowtie ? [shown.ancestors, shown.descendants] : [tree];
     return roots.some((root) => someTreeNode(root, related));
-  }, [kinshipOn, kinship, settings.privacyLiving, complete, completeTree, bowtie, shown, tree]);
+  }, [kinshipOn, kinship, settings.privacyLiving, complete, completeRoots, bowtie, shown, tree]);
   // An address too long for one row gives every box a second one for it. A
   // chart drawing photos measures by the narrower row beside one.
   const mediaFolder = useMediaFolder().folderName;
@@ -261,14 +263,12 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // And a chart where nobody has an address keeps no row for one.
   const addressLines = useMemo<0 | 1 | 2>(() => {
     if (!settings.showAddress) return 0;
-    const roots = complete
-      ? completeTree?.panels.map((p) => p.tree) ?? []
-      : bowtie ? [shown.ancestors, shown.descendants] : [tree];
+    const roots = complete ? completeRoots : bowtie ? [shown.ancestors, shown.descendants] : [tree];
     // A redacted living person shows no address.
     const shows = (n: TreeNode) => !!n.address && !(settings.privacyLiving && n.living);
     if (roots.some((root) => someTreeNode(root, (n) => shows(n) && addressOverflows(n.address, addressTextX)))) return 2;
     return roots.some((root) => someTreeNode(root, shows)) ? 1 : 0;
-  }, [settings.showAddress, settings.privacyLiving, addressTextX, complete, completeTree, bowtie, shown, tree]);
+  }, [settings.showAddress, settings.privacyLiving, addressTextX, complete, completeRoots, bowtie, shown, tree]);
   const display = useMemo(() => ({ ...settings, showKinship: kinshipDrawn, addressLines }), [settings, kinshipDrawn, addressLines]);
   // Box height grows per enabled detail row (lifespan / place / kinship); thread it
   // through the layout, connectors, canvas centring, minimap, and the node boxes.
@@ -356,14 +356,18 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // draws; a bowtie hands over both its halves.
   const sheetSource = useMemo(
     () =>
-      complete
+      familiesTree
+        ? familiesTree.trees.length
+          ? { tree: familiesTree.trees[0].tree, families: familiesTree, alignment, grid: isGrid, nodeH, marriageLabel, ancestors: false }
+          : undefined
+        : complete
         ? completeTree?.panels.length
           ? { tree: completeTree.panels[0].tree, complete: completeTree, alignment, grid: isGrid, nodeH, marriageLabel, ancestors: false }
           : undefined
         : !radial && !isCompact && tree && (!bowtie || shown.descendants)
           ? { tree, bowtie: bowtie ? shown.descendants : undefined, alignment, grid: isGrid, nodeH, marriageLabel, ancestors: mode === "ancestors" }
           : undefined,
-    [radial, isCompact, bowtie, complete, completeTree, tree, shown, alignment, isGrid, nodeH, marriageLabel, mode],
+    [radial, isCompact, bowtie, familiesTree, complete, completeTree, tree, shown, alignment, isGrid, nodeH, marriageLabel, mode],
   );
 
   // Everyone the Complete Tree covers, for its button — a walk over ids, not
