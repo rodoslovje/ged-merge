@@ -495,7 +495,7 @@ export async function printTiledSheets(
   const tiled = layTiles(src, families, paper, sheetBandsHeight(opts.legend, paper));
   if (!live || !tiled) return;
   const { laid, tiles } = tiled;
-  const flat = flattenFamilies(laid, src.alignment, src.grid ? "elbow" : "curve", src.nodeH, src.marriageLabel);
+  const flat = flattenFamilies(laid, src.alignment, src.nodeH, src.marriageLabel);
   const prepared = await prepareDiagram(live);
   const parts = liveParts(prepared);
 

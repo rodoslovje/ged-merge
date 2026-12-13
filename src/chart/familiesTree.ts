@@ -41,12 +41,10 @@ import {
   PAD,
   ROW_GAP,
   ROW_GAP_TB,
-  edgePath,
   flatten,
   layout,
   layoutGrid,
   type ChartAlignment,
-  type ChartConnector,
   type Flat,
   type Placed,
 } from "./treeLayout";
@@ -332,15 +330,15 @@ export function layoutFamilies(
  *  are heavier than the compact chart's hairlines. */
 const LINK_GAP = 5;
 
-/** A link's connector. A curve is the trees' own. An elbow turns a quarter of
+/** A link's connector: an elbow, as every connector of this chart is (see
+ *  `flattenFamilies`). It turns a quarter of
  *  the way into the gap between the generations rather than halfway, where it
  *  would run along the bus of the family it passes and read as part of it. It
  *  also reaches its box off the middle of the edge, on the side it comes from:
  *  the middle is where the box beside it — on the same lane, a generation
  *  older — sends the stem to its own children, and a link arriving along that
  *  stem would read as theirs. */
-function linkPath(from: Placed, to: Placed, alignment: ChartAlignment, connector: ChartConnector, nodeH: number): string {
-  if (connector !== "elbow") return edgePath(from, to, alignment, connector, nodeH);
+function linkPath(from: Placed, to: Placed, alignment: ChartAlignment, nodeH: number): string {
   if (alignment === "tb") {
     const y1 = from.y + nodeH;
     const x2 = to.x + NODE_W * (from.x > to.x ? 0.75 : 0.25);
@@ -352,20 +350,23 @@ function linkPath(from: Placed, to: Placed, alignment: ChartAlignment, connector
 }
 
 /** Flatten every family's tree into one draw list, as `flatten` does one tree,
- *  with the connectors that join them. */
+ *  with the connectors that join them.
+ *
+ *  The connectors are elbows in the Tree layout too, where the other charts
+ *  curve them: a family's children then share one trunk, which a link crosses
+ *  once — it would cross the curve to every child, each at a slant. */
 export function flattenFamilies(
   laid: FamiliesLaid,
   alignment: ChartAlignment = "lr",
-  connector: ChartConnector = "curve",
   nodeH: number = NODE_H,
   marriageLabel?: (node: TreeNode) => string | undefined,
 ): Flat {
-  const parts = laid.trees.map((t) => flatten(t, alignment, connector, nodeH, marriageLabel));
+  const parts = laid.trees.map((t) => flatten(t, alignment, "elbow", nodeH, marriageLabel));
   const edges = parts.flatMap((p) => p.edges);
   // A link breaks off where it crosses a family's line, or a link before it.
   const lines = edges.map((e) => e.d);
   for (const { from, to } of laid.links) {
-    const d = breakAtCrossings(linkPath(from, to, alignment, connector, nodeH), lines, LINK_GAP);
+    const d = breakAtCrossings(linkPath(from, to, alignment, nodeH), lines, LINK_GAP);
     edges.push({ id: `${from.key}->${to.key}`, d });
     lines.push(d);
   }

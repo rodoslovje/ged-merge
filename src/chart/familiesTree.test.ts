@@ -53,7 +53,7 @@ const build = (ds: typeof FOUR, id = "@R@") => buildFamiliesTree(tr, ds.individu
 /** Every box of a laid chart, in breadth order. */
 function boxes(ds: typeof FOUR, id = "@R@", alignment: "lr" | "tb" = "lr", grid = false) {
   const laid = layoutFamilies(build(ds, id), alignment, NODE_H, grid)!;
-  const flat = flattenFamilies(laid, alignment, grid ? "elbow" : "curve", NODE_H);
+  const flat = flattenFamilies(laid, alignment, NODE_H);
   const at = (personId: string): Placed[] => flat.nodes.filter((n) => n.main?.id === personId);
   return { laid, flat, at, one: (personId: string) => at(personId)[0] };
 }
@@ -208,7 +208,7 @@ describe("layoutFamilies", () => {
   });
 });
 
-describe("a Grid link", () => {
+describe("a link between two families", () => {
   it("reaches its box off the middle of the edge, on the side it comes from", () => {
     // The middle is where the box beside it sends the stem to its own children.
     const { laid, flat } = boxes(FOUR, "@R@", "lr", true);
