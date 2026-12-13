@@ -11,7 +11,8 @@
 // sends a connector across to the spouse's box instead (a "link").
 // A spouse with another family keeps their place, since only their own tree
 // can draw it: the couple is then drawn there, and the other one gives up
-// their copy.
+// their copy. The two trees change places, so the couple's is still the one
+// next to the middle.
 //
 // For the links to stay short the root's line hugs the middle of the chart:
 // on the father's half every ancestor is the last of their brothers and
@@ -21,9 +22,11 @@
 // connectors that cross anything are the two from the outer families.
 //
 // The compact chart (`compactTree.ts`) stands the trees one below another
-// instead, as lines of text, and asks for them `stacked`: the root's line is
-// then the last of its brothers and sisters on both halves, so that no family's
-// trunk runs past the line a connector arrives at.
+// instead, as lines of text, and asks for them `stacked`. A connector there
+// runs down the gap between two columns and crosses the line of every family
+// it passes, so the root's line hugs the middle with its whole union: where an
+// ancestor's parent married twice, the union the ancestor was born to is the
+// last of them on the father's half and the first on the mother's.
 //
 // Pure: no React, no DOM.
 
@@ -61,6 +64,9 @@ interface Line {
   side: Side;
   father?: Line;
   mother?: Line;
+  /** The parents are drawn in the tree of the one a couple does not usually
+   *  hang under (see `buildOrder`). */
+  swapped?: boolean;
 }
 
 function pedigree(root: Individual, ds: Dataset, generations: number): Line {
@@ -86,6 +92,8 @@ const parentLines = (line: Line): Line[] => [line.father, line.mother].filter((l
 /** The lines no parent is known (or drawn) above, the father's side first. */
 function topLines(line: Line): Line[] {
   const parents = parentLines(line);
+  // The tree a couple is drawn in stands on the inner side of its half.
+  if (line.swapped && line.side !== "root") parents.reverse();
   return parents.length ? parents.flatMap(topLines) : [line];
 }
 
@@ -165,14 +173,20 @@ export function buildFamiliesTree(
     return i >= 0;
   };
 
+  /** Stand `node` last (or first) of `list`. */
+  const settle = (list: TreeNode[], node: TreeNode, last: boolean): void => {
+    if (!pull(list, node)) return;
+    if (last) list.push(node);
+    else list.unshift(node);
+  };
+
   for (const line of allLines(ped)) {
     const key = built.lineKey.get(line.person.id);
     const own = key ? spots.get(key) : undefined;
     if (!own?.parent) continue;
-    // The root's line keeps to the inner edge of its half (the lower one of
-    // its tree, when they are stacked).
+    // The root's line keeps to the inner edge of its half.
     if (line.side !== "root" && pull(own.parent.children, own.node)) {
-      if (line.side === "left" || stacked) own.parent.children.push(own.node);
+      if (line.side === "left") own.parent.children.push(own.node);
       else own.parent.children.unshift(own.node);
     }
     // The couple this person hangs under: `spouse` is the parent drawn as a
@@ -184,7 +198,9 @@ export function buildFamiliesTree(
     // The spouse's own family stands before this tree on the father's half,
     // after it otherwise; the spouse box faces it.
     const before = line.side === "left";
-    if (!before && pull(person.partners, spouse)) person.partners.push(spouse);
+    // Stacked, a union's place is its children's: at the inner edge too.
+    if (stacked && line.side === "right") settle(person.partners, spouse, false);
+    else if (stacked || !before) settle(person.partners, spouse, true);
 
     // The spouse's copy in their own family's tree: given up when it holds
     // nothing but this same union.
@@ -218,11 +234,10 @@ export function buildFamiliesTree(
     links.push({ from: from.parent.key, to: twin.key });
     moved.set(person.key, twin.key);
     moved.set(spouse.key, node.key);
-    // The box faces the person's own family: after this tree on the father's
-    // half, before it otherwise.
-    pull(node.partners, twin);
-    if (before) node.partners.push(twin);
-    else node.partners.unshift(twin);
+    line.swapped = true;
+    // The box faces the person's own family, which now stands before this
+    // tree on the father's half and after it otherwise.
+    settle(node.partners, twin, stacked ? line.side !== "right" : !before);
   }
   // A repeat that pointed at a copy given up points at the box that replaced it.
   spots.forEach(({ node }) => {

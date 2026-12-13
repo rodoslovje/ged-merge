@@ -183,11 +183,13 @@ describe("layoutFamilies", () => {
     expect(flat.nodes.some((n) => n.repeat)).toBe(false);
     // The grandmother stands beside her husband, linked to her parents.
     expect(laid.links.map((l) => `${l.from.main!.id}>${l.to.main!.id}`).sort()).toEqual(["@G4@>@M@", "@Q2@>@G2@", "@Q4@>@G4@"]);
-    expect(laid.trees[0].partners[0].children.map((c) => c.main!.id)).toEqual(["@E1@", "@L1@", "@G1@"]);
+    // His tree is the couple's, so it is the one next to the middle now.
+    expect(laid.trees.map((t) => t.main!.id)).toEqual(["@P2@", "@P1@", "@P3@", "@P4@"]);
+    expect(laid.trees[1].partners[0].children.map((c) => c.main!.id)).toEqual(["@E1@", "@L1@", "@G1@"]);
     const g1 = one("@G1@");
-    expect(g1.partners.map((p) => p.main!.id)).toEqual(["@W0@", "@G2@"]);
-    expect(g1.partners[0].children.map((c) => c.main!.id)).toEqual(["@H@"]);
-    expect(g1.partners[1].children.map((c) => c.main!.id)).toEqual(["@FU@", "@F@"]);
+    expect(g1.partners.map((p) => p.main!.id)).toEqual(["@G2@", "@W0@"]);
+    expect(g1.partners[0].children.map((c) => c.main!.id)).toEqual(["@FU@", "@F@"]);
+    expect(g1.partners[1].children.map((c) => c.main!.id)).toEqual(["@H@"]);
     expect(at("@R@")).toHaveLength(1);
   });
 
@@ -225,13 +227,41 @@ describe("the compact 4 Families chart", () => {
     expect(at("@F@")[0].x).toBe(at("@M@")[0].x);
   });
 
-  it("keeps the root's line last of its brothers and sisters on both halves", () => {
-    // No trunk then runs past the spouse's line below it, where a link arrives.
-    for (const i of [2, 3]) {
-      expect(lane(`@G${i}@`)).toBeGreaterThan(lane(`@E${i}@`));
-      expect(lane(`@G${i}@`)).toBeGreaterThan(lane(`@L${i}@`));
-    }
+  it("keeps the root's line to the middle: last on the father's half, first on the mother's", () => {
+    expect(lane("@G2@")).toBeGreaterThan(lane("@L2@"));
     expect(lane("@F@")).toBeGreaterThan(lane("@FU@"));
+    expect(lane("@G3@")).toBeLessThan(lane("@E3@"));
+  });
+
+  it("moves the whole union to the middle where an ancestor's parent married twice", () => {
+    // Either great-grandfather next to the middle has a later wife and a child by her.
+    const later = (i: number) =>
+      indi(`W${i}`, `Druga${i} /Zena/`, "F", `1 FAMS @Z${i}@\n`) + indi(`X${i}`, `Pol${i} /Rod${i}/`, "M", `1 FAMC @Z${i}@\n`) + `0 @Z${i}@ FAM\n1 HUSB @P${i}@\n1 WIFE @W${i}@\n1 CHIL @X${i}@\n`;
+    const ds = dataset(
+      wrap(
+        indi("P2", "Praded2 /Rod2/", "M", "1 FAMS @A2@\n1 FAMS @Z2@\n") + indi("Q2", "Prababica2 /Tuja2/", "F", "1 FAMS @A2@\n") +
+          indi("P3", "Praded3 /Rod3/", "M", "1 FAMS @Z3@\n1 FAMS @A3@\n") + indi("Q3", "Prababica3 /Tuja3/", "F", "1 FAMS @A3@\n") +
+          indi("G2", "Stara2 /Rod2/", "F", "1 FAMC @A2@\n1 FAMS @B1@\n") + indi("G1", "Stari1 /Rod1/", "M", "1 FAMS @B1@\n") +
+          indi("G3", "Stari3 /Rod3/", "M", "1 FAMC @A3@\n1 FAMS @B2@\n") + indi("G4", "Stara4 /Rod4/", "F", "1 FAMS @B2@\n") +
+          indi("F", "France /Rod1/", "M", "1 FAMC @B1@\n1 FAMS @C@\n") + indi("M", "Marija /Rod3/", "F", "1 FAMC @B2@\n1 FAMS @C@\n") +
+          indi("R", "Rok /Rod1/", "M", "1 FAMC @C@\n") +
+          "0 @A2@ FAM\n1 HUSB @P2@\n1 WIFE @Q2@\n1 CHIL @G2@\n0 @A3@ FAM\n1 HUSB @P3@\n1 WIFE @Q3@\n1 CHIL @G3@\n" +
+          "0 @B1@ FAM\n1 HUSB @G1@\n1 WIFE @G2@\n1 CHIL @F@\n0 @B2@ FAM\n1 HUSB @G3@\n1 WIFE @G4@\n1 CHIL @M@\n" +
+          "0 @C@ FAM\n1 HUSB @F@\n1 WIFE @M@\n1 CHIL @R@\n" +
+          later(2) + later(3),
+      ),
+    );
+    const ft = buildFamiliesTree(tr, ds.individuals.get("@R@")!, ds, undefined, undefined, true);
+    const l = layoutCompactFamilies(ft.trees, ft.links, ft.rootKey, { line: (n: TreeNode) => n.name.length * 7 });
+    const y = (id: string) => l.flat.nodes.find((n) => n.main?.id === id)!.y;
+    expect(l.flat.nodes.some((n) => n.repeat)).toBe(false);
+    // Father's half: the later wife's child above, the root's line at the bottom.
+    expect(y("@X2@")).toBeLessThan(y("@G2@"));
+    // Mother's half: the root's line at the top, the earlier wife's child below.
+    expect(y("@G3@")).toBeLessThan(y("@X3@"));
+    // Nothing of either family then lies between the root's parents.
+    const between = l.flat.nodes.filter((n) => n.y > y("@M@") && n.y < y("@G3@")).map((n) => n.main!.id);
+    expect(between).toEqual([]);
   });
 
   it("joins the families with a link per couple of the root's line", () => {
