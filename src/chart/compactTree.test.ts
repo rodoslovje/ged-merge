@@ -172,6 +172,16 @@ describe("layoutCompactFamilies", () => {
     expect(turn).toBeLessThan(col(l, "wife") - 15);
     expect(turn).toBeGreaterThan(col(l, "her-father") + COMPACT_STUB + lineWidth(node("her-father")));
   });
+
+  it("breaks a link off where it crosses another family's line", () => {
+    const first = node("old", [], [node("older", [node("grandpa", [], [node("grandma", [node("husband", [], [node("wife")]), node("uncle")])])])]);
+    const l = layoutCompactFamilies([{ tree: first, level: 3 }, { tree: hers, level: 2 }], [{ from: "her-mother", to: "wife" }], "husband", width);
+    const d = l.flat.edges.find((e) => e.id === "her-mother->wife")!.d;
+    // The trunk of the husband and his brother runs past the wife's line.
+    const trunk = col(l, "wife");
+    const y = lane(l, "wife") * COMPACT_ROW_H + COMPACT_ROW_H / 2;
+    expect(d.endsWith(` H${trunk - 3} M${trunk + 3},${y} H${trunk + COMPACT_STUB - 3}`)).toBe(true);
+  });
 });
 
 describe("compactSegments", () => {

@@ -28,6 +28,8 @@ const TRUNK_MAX = 3;
 /** A link between two families turns this far left of the column it reaches:
  *  clear of every trunk there. */
 const LINK_STEP = TRUNK_MAX * TRUNK_STEP + 6;
+/** A link stops this far either side of a line it crosses. */
+const LINK_GAP = 3;
 /** Empty lanes between two families' trees. */
 const FAMILY_GAP = 2;
 
@@ -305,6 +307,58 @@ export function layoutCompactBowtie(
   };
 }
 
+interface Point { x: number; y: number }
+type Segment = [Point, Point];
+
+/** The straight pieces of a connector's path (its `M`, `H` and `V` commands). */
+function pathSegments(d: string): Segment[] {
+  const out: Segment[] = [];
+  let at: Point = { x: 0, y: 0 };
+  for (const [, cmd, a, b] of d.matchAll(/([MHV])([-\d.]+)(?:,([-\d.]+))?/g)) {
+    const to = cmd === "M" ? { x: +a, y: +b } : cmd === "H" ? { x: +a, y: at.y } : { x: at.x, y: +a };
+    if (cmd !== "M") out.push([at, to]);
+    at = to;
+  }
+  return out;
+}
+
+/** The path through `points`, each leg horizontal or vertical, broken off
+ *  {@link LINK_GAP} either side of every one of `others` a leg crosses. */
+function brokenPath(points: Point[], others: Segment[]): string {
+  let d = "";
+  let pen: Point | undefined;
+  const line = (from: Point, to: Point) => {
+    if (from.x === to.x && from.y === to.y) return;
+    if (pen?.x !== from.x || pen.y !== from.y) d += `${d ? " " : ""}M${from.x},${from.y}`;
+    d += from.y === to.y ? ` H${to.x}` : ` V${to.y}`;
+    pen = to;
+  };
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]];
+    // Along the leg runs `u`, across it `v`.
+    const flatLeg = a.y === b.y;
+    const u = (p: Point) => (flatLeg ? p.x : p.y);
+    const v = (p: Point) => (flatLeg ? p.y : p.x);
+    const [lo, hi] = [Math.min(u(a), u(b)), Math.max(u(a), u(b))];
+    const cuts = others
+      .filter(([p, q]) => u(p) === u(q) && u(p) > lo && u(p) < hi && Math.min(v(p), v(q)) < v(a) && Math.max(v(p), v(q)) > v(a))
+      .map(([p]) => u(p))
+      .sort((m, n) => (u(a) < u(b) ? m - n : n - m));
+    const dir = Math.sign(u(b) - u(a));
+    const point = (w: number): Point => (flatLeg ? { x: w, y: a.y } : { x: a.x, y: w });
+    let from = u(a);
+    for (const cut of cuts) {
+      const stop = cut - dir * LINK_GAP;
+      if ((stop - from) * dir > 0) line(point(from), point(stop));
+      const resume = cut + dir * LINK_GAP;
+      if ((resume - from) * dir > 0) from = resume;
+    }
+    if ((u(b) - from) * dir > 0) line(point(from), b);
+    else pen = undefined;
+  }
+  return d;
+}
+
 /**
  * The compact 4 Families chart (see `familiesTree.ts`): every family's tree as
  * {@link layoutCompact} draws it, one below another, the generations sharing
@@ -313,7 +367,8 @@ export function layoutCompactBowtie(
  * connector is, from the parent's line in one tree to the line the child has
  * beside their spouse in another: along the trunk of their brothers and
  * sisters, carried on — or left of every trunk, where that would run over
- * another family's. `trees` holds at least one.
+ * another family's. Where it crosses a line it breaks off, so the crossing
+ * does not read as a child hanging there. `trees` holds at least one.
  */
 export function layoutCompactFamilies(
   trees: { tree: TreeNode; level: number }[],
@@ -344,9 +399,18 @@ export function layoutCompactFamilies(
     const [top, bottom] = [midY(out), midY(child)].sort((a, b) => a - b);
     const own = childX - (parent.trunk ?? 0);
     const taken = trunks.some((t) => t.owner !== parent && t.x === own && t.top <= bottom && t.bottom >= top);
+    const turnX = taken ? childX - LINK_STEP : own;
     flat.edges.push({
       id: `${from}->${to}`,
-      d: `M${fromX},${midY(out)} H${taken ? childX - LINK_STEP : own} V${midY(child)} H${childX + COMPACT_STUB - TEXT_GAP}`,
+      d: brokenPath(
+        [
+          { x: fromX, y: midY(out) },
+          { x: turnX, y: midY(out) },
+          { x: turnX, y: midY(child) },
+          { x: childX + COMPACT_STUB - TEXT_GAP, y: midY(child) },
+        ],
+        flat.edges.flatMap((e) => pathSegments(e.d)),
+      ),
     });
   }
   return {
