@@ -130,9 +130,11 @@ function columns(colWidth: number[]): Pick<Measured, "colX" | "extent"> {
  * Give every person of `root` a lane and a column.
  *
  * A person takes a lane, each spouse the next one down. The children start on
- * the person's own lane in the next column and stack downwards; a branch that
+ * the person's own lane in the next column (a spouse's own, where the person
+ * has several) and stack downwards; a branch that
  * has children of its own is followed by an empty lane, so the families of one
- * column read apart. A later union's children hang from that spouse's line.
+ * column read apart. A later union's children hang from that spouse's line,
+ * and so do the first one's where the person has several spouses.
  * A note takes the lane above its person: a lane of its own, or the empty one
  * that already parts two branches.
  */
@@ -155,9 +157,10 @@ function measure(root: TreeNode, { line: widthOf, note: noteOf }: CompactWidths,
       if (noteW !== undefined) widen(depth, noteW);
       const note = noteW !== undefined ? next++ : undefined;
       const partner: Slot = { node: p, depth, lane: next++, note, groups: [], partners: [] };
-      // The first family leaves from the person, as a couple's children do on
-      // paper; any further one from the spouse it belongs to.
-      if (i === 0 && node.children.length === 0) partner.exit = slot;
+      // A couple's children leave from the person, as they do on paper. With
+      // more than one spouse each family leaves from the spouse it belongs
+      // to, so that none of them reads as the children of them all.
+      if (i === 0 && node.children.length === 0 && node.partners.length === 1) partner.exit = slot;
       shared?.slots.set(p.key, partner);
       return partner;
     });

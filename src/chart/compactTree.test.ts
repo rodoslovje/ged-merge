@@ -52,6 +52,25 @@ describe("layoutCompact", () => {
   });
 });
 
+describe("layoutCompact with several spouses", () => {
+  it("hangs each family from its own spouse's line", () => {
+    const tree = node("root", [], [node("first", [node("a")]), node("second", [node("b")])]);
+    const laid = layoutCompact(tree, width);
+    expect(lane(laid, "first")).toBe(1);
+    expect(lane(laid, "second")).toBe(2);
+    // The first family too: on the person's line it would read as everyone's.
+    expect(lane(laid, "a")).toBe(1);
+    expect(lane(laid, "b")).toBe(2);
+    expect(laid.flat.edges.map((e) => e.id).sort()).toEqual(["first->a", "second->b"]);
+  });
+
+  it("hangs a couple's children from the person, as on paper", () => {
+    const laid = layoutCompact(node("root", [], [node("wife", [node("a")])]), width);
+    expect(lane(laid, "a")).toBe(0);
+    expect(laid.flat.edges.map((e) => e.id)).toEqual(["root->a"]);
+  });
+});
+
 describe("layoutCompact notes", () => {
   const noted = (keys: string[], w = 30) => ({ ...width, note: (n: TreeNode) => (keys.includes(n.key) ? w : undefined) });
   const noteLane = (laid: ReturnType<typeof layoutCompact>, key: string) =>
