@@ -10,18 +10,28 @@
 // drawn in one tree only; the other tree gives up its copy of the spouse and
 // sends a connector across to the spouse's box instead (a "link").
 //
-// For the links to stay short the root's line hugs the middle of the chart:
-// on the father's half every ancestor is the last of their brothers and
-// sisters and a couple hangs in the mother's tree, on the mother's half the
-// first and in the father's. The root's parents then stand next to each other
-// between the two halves, with the root's own family below them, and the only
-// connectors that cross anything are the two from the outer families.
+// For the links to stay short the root's line hugs the middle of the chart,
+// in every layout alike: on the father's half every ancestor is the last of
+// their brothers and sisters and a couple hangs in the mother's tree, on the
+// mother's half the first and in the father's. Where an ancestor's parent
+// married more than once, the union the ancestor was born to takes the same
+// edge — the last of them on the father's half, the first on the mother's. The
+// root's parents then stand next to each other between the two halves, and
+// the root's own family lies between its father's side and its mother's.
+//
+// A spouse with another family keeps their place, since only their own tree
+// can draw it: the couple is then drawn there, and the other one gives up
+// their copy. The two trees change places, so the couple's is still the one
+// next to the middle.
+//
+// A link breaks off where it crosses another line (`pathBreaks.ts`).
 //
 // Pure: no React, no DOM.
 
 import type { Dataset, Individual } from "../gedcom/types";
 import type { Translate } from "../locales/i18n";
 import { COMPLETE_MAX_PEOPLE, FAMILY_GENERATIONS, buildPanels } from "./completeTree";
+import { breakAtCrossings } from "./pathBreaks";
 import { firstParent, type NameFormatter, type TreeNode } from "./personTree";
 import {
   COL_GAP,
@@ -31,12 +41,10 @@ import {
   PAD,
   ROW_GAP,
   ROW_GAP_TB,
-  edgePath,
   flatten,
   layout,
   layoutGrid,
   type ChartAlignment,
-  type ChartConnector,
   type Flat,
   type Placed,
 } from "./treeLayout";
@@ -53,6 +61,9 @@ interface Line {
   side: Side;
   father?: Line;
   mother?: Line;
+  /** The parents are drawn in the tree of the one a couple does not usually
+   *  hang under (see `buildOrder`). */
+  swapped?: boolean;
 }
 
 function pedigree(root: Individual, ds: Dataset, generations: number): Line {
@@ -78,6 +89,8 @@ const parentLines = (line: Line): Line[] => [line.father, line.mother].filter((l
 /** The lines no parent is known (or drawn) above, the father's side first. */
 function topLines(line: Line): Line[] {
   const parents = parentLines(line);
+  // The tree a couple is drawn in stands on the inner side of its half.
+  if (line.swapped && line.side !== "root") parents.reverse();
   return parents.length ? parents.flatMap(topLines) : [line];
 }
 
@@ -156,6 +169,13 @@ export function buildFamiliesTree(
     return i >= 0;
   };
 
+  /** Stand `node` last (or first) of `list`. */
+  const settle = (list: TreeNode[], node: TreeNode, last: boolean): void => {
+    if (!pull(list, node)) return;
+    if (last) list.push(node);
+    else list.unshift(node);
+  };
+
   for (const line of allLines(ped)) {
     const key = built.lineKey.get(line.person.id);
     const own = key ? spots.get(key) : undefined;
@@ -174,7 +194,10 @@ export function buildFamiliesTree(
     // The spouse's own family stands before this tree on the father's half,
     // after it otherwise; the spouse box faces it.
     const before = line.side === "left";
-    if (!before && pull(person.partners, spouse)) person.partners.push(spouse);
+    // The union keeps to the inner edge as its children do: the last of the
+    // person's unions, or the first on the mother's half.
+    const last = line.side !== "right";
+    settle(person.partners, spouse, last);
 
     // The spouse's copy in their own family's tree: given up when it holds
     // nothing but this same union.
@@ -182,14 +205,34 @@ export function buildFamiliesTree(
     const copy = copyKey ? spots.get(copyKey) : undefined;
     if (!copy?.parent || copy.partner) continue;
     const { node } = copy;
-    const onlyThisUnion =
-      node.children.length === 0 && node.partners.length === 1 && !!node.partners[0].repeat && node.partners[0].repeatOf === spouse.key;
-    if (!onlyThisUnion || !pull(copy.parent.children, node)) continue;
-    links.push({ from: copy.parent.key, to: spouse.key });
-    moved.set(node.key, spouse.key);
-    delete spouse.repeat;
-    delete spouse.repeatOf;
-    if (before && person.partners.length === 1) partnerFirst.add(person.key);
+    // The copy's box for this same union: the person again, as a repeat.
+    const twin = node.partners.find((p) => p.repeat && p.repeatOf === spouse.key);
+    if (!twin) continue;
+    if (node.children.length === 0 && node.partners.length === 1) {
+      if (!pull(copy.parent.children, node)) continue;
+      links.push({ from: copy.parent.key, to: spouse.key });
+      moved.set(node.key, spouse.key);
+      delete spouse.repeat;
+      delete spouse.repeatOf;
+      if (before && person.partners.length === 1) partnerFirst.add(person.key);
+      continue;
+    }
+    // The spouse has another family, which only their own tree can draw. The
+    // couple then moves there, beside it, and it is the person who gives up
+    // their place among their brothers and sisters — when they have no other
+    // family themselves.
+    const from = spots.get(person.key);
+    if (!from?.parent || from.partner || person.children.length || person.partners.length !== 1) continue;
+    if (!pull(from.parent.children, person)) continue;
+    twin.children = spouse.children;
+    for (const child of twin.children) spots.get(child.key)!.parent = twin;
+    delete twin.repeat;
+    delete twin.repeatOf;
+    links.push({ from: from.parent.key, to: twin.key });
+    moved.set(person.key, twin.key);
+    moved.set(spouse.key, node.key);
+    line.swapped = true;
+    settle(node.partners, twin, last);
   }
   // A repeat that pointed at a copy given up points at the box that replaced it.
   spots.forEach(({ node }) => {
@@ -283,35 +326,86 @@ export function layoutFamilies(
   };
 }
 
-/** A link's connector. A curve is the trees' own; an elbow turns a quarter of
+/** How far a link stops clear of a line it crosses: the boxed charts' lines
+ *  are heavier than the compact chart's hairlines. */
+const LINK_GAP = 5;
+
+/** A link's connector: an elbow, as every connector of this chart is (see
+ *  `flattenFamilies`). It turns a quarter of
  *  the way into the gap between the generations rather than halfway, where it
- *  would run along the bus of the family it passes and read as part of it. */
-function linkPath(from: Placed, to: Placed, alignment: ChartAlignment, connector: ChartConnector, nodeH: number): string {
-  if (connector !== "elbow") return edgePath(from, to, alignment, connector, nodeH);
+ *  would run along the bus of the family it passes and read as part of it. It
+ *  also reaches its box off the middle of the edge, on the side it comes from:
+ *  the middle is where the box beside it — on the same lane, a generation
+ *  older — sends the stem to its own children, and a link arriving along that
+ *  stem would read as theirs. */
+function linkPath(from: Placed, to: Placed, alignment: ChartAlignment, nodeH: number): string {
   if (alignment === "tb") {
     const y1 = from.y + nodeH;
-    return `M${from.x + NODE_W / 2},${y1} V${y1 + (to.y - y1) / 4} H${to.x + NODE_W / 2} V${to.y}`;
+    const x2 = to.x + NODE_W * (from.x > to.x ? 0.75 : 0.25);
+    return `M${from.x + NODE_W / 2},${y1} V${y1 + (to.y - y1) / 4} H${x2} V${to.y}`;
   }
   const x1 = from.x + NODE_W;
-  const y2 = to.y + nodeH / 2;
+  const y2 = to.y + nodeH * (from.y > to.y ? 0.75 : 0.25);
   return `M${x1},${from.y + nodeH / 2} H${x1 + (to.x - x1) / 4} V${y2} H${to.x}`;
 }
 
+/** How far from a corner an elbow of the Tree layout starts to turn. */
+const CORNER = 10;
+
+const num = (v: number) => Math.round(v * 100) / 100;
+
+/** An elbow connector (`M`, `H`, `V`) with its corners rounded. */
+function rounded(d: string): string {
+  if (/[LC]/.test(d)) return d;
+  const pts: [number, number][] = [];
+  for (const [, cmd, a, b] of d.matchAll(/([MHV])(-?[\d.]+)(?:,(-?[\d.]+))?/g)) {
+    const [px, py] = pts[pts.length - 1] ?? [0, 0];
+    const p: [number, number] = cmd === "M" ? [+a, +b] : cmd === "H" ? [+a, py] : [px, +a];
+    if (!pts.length || p[0] !== px || p[1] !== py) pts.push(p);
+  }
+  if (pts.length < 3) return d;
+  let out = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, p, b] = [pts[i - 1], pts[i], pts[i + 1]];
+    const [lenIn, lenOut] = [Math.hypot(p[0] - a[0], p[1] - a[1]), Math.hypot(b[0] - p[0], b[1] - p[1])];
+    // Two legs that run on in one line have no corner between them.
+    if ((p[0] - a[0]) * (b[1] - p[1]) === (p[1] - a[1]) * (b[0] - p[0])) continue;
+    // A corner takes half a leg at most: the next one may need the other half.
+    const r = Math.min(CORNER, lenIn / 2, lenOut / 2);
+    const from = [p[0] - ((p[0] - a[0]) / lenIn) * r, p[1] - ((p[1] - a[1]) / lenIn) * r];
+    const to = [p[0] + ((b[0] - p[0]) / lenOut) * r, p[1] + ((b[1] - p[1]) / lenOut) * r];
+    // The quadratic curve through the corner, written as a cubic.
+    const c1 = [from[0] + ((p[0] - from[0]) * 2) / 3, from[1] + ((p[1] - from[1]) * 2) / 3];
+    const c2 = [to[0] + ((p[0] - to[0]) * 2) / 3, to[1] + ((p[1] - to[1]) * 2) / 3];
+    out += ` L${num(from[0])},${num(from[1])} C${num(c1[0])},${num(c1[1])} ${num(c2[0])},${num(c2[1])} ${num(to[0])},${num(to[1])}`;
+  }
+  const last = pts[pts.length - 1];
+  return `${out} L${last[0]},${last[1]}`;
+}
+
 /** Flatten every family's tree into one draw list, as `flatten` does one tree,
- *  with the connectors that join them. */
+ *  with the connectors that join them.
+ *
+ *  The connectors are elbows in the Tree layout too, where the other charts
+ *  curve them: a family's children then share one trunk, which a link crosses
+ *  once — it would cross the curve to every child, each at a slant. There the
+ *  corners are rounded; `grid` keeps them square. */
 export function flattenFamilies(
   laid: FamiliesLaid,
   alignment: ChartAlignment = "lr",
-  connector: ChartConnector = "curve",
   nodeH: number = NODE_H,
   marriageLabel?: (node: TreeNode) => string | undefined,
+  grid = false,
 ): Flat {
-  const parts = laid.trees.map((t) => flatten(t, alignment, connector, nodeH, marriageLabel));
-  return {
-    nodes: parts.flatMap((p) => p.nodes),
-    edges: [
-      ...parts.flatMap((p) => p.edges),
-      ...laid.links.map(({ from, to }) => ({ id: `${from.key}->${to.key}`, d: linkPath(from, to, alignment, connector, nodeH) })),
-    ],
-  };
+  const corner = grid ? (d: string) => d : rounded;
+  const parts = laid.trees.map((t) => flatten(t, alignment, "elbow", nodeH, marriageLabel));
+  const edges = parts.flatMap((p) => p.edges).map((e) => (e.partner ? e : { ...e, d: corner(e.d) }));
+  // A link breaks off where it crosses a family's line, or a link before it.
+  const lines = edges.map((e) => e.d);
+  for (const { from, to } of laid.links) {
+    const d = breakAtCrossings(corner(linkPath(from, to, alignment, nodeH)), lines, LINK_GAP);
+    edges.push({ id: `${from.key}->${to.key}`, d });
+    lines.push(d);
+  }
+  return { nodes: parts.flatMap((p) => p.nodes), edges };
 }

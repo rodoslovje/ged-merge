@@ -58,6 +58,16 @@ test("4 Families joins the great-grandparents' trees into one chart", async ({ p
   await directions.getByRole("tab", { name: /Complete/ }).click();
   await expect(panels).toHaveCount(5);
   await expect(names.filter({ hasText: "Stane" })).toHaveCount(1);
+
+  // The compact layout writes the same chart as lines of text: the families
+  // one below another, everyone once. It has no Complete tree.
+  await directions.getByRole("tab", { name: "4 Families" }).click();
+  await page.getByRole("tablist", { name: "Layout" }).getByRole("tab", { name: "Compact" }).click();
+  const lines = page.locator("svg.compact-tree g.compact-node");
+  await expect(lines).toHaveCount(16);
+  await expect(directions.getByRole("tab", { name: "4 Families" })).toHaveAttribute("aria-selected", "true");
+  await expect(directions.getByRole("tab", { name: /Complete/ })).toHaveCount(0);
+  await expect(lines.filter({ hasText: "Stane" })).toHaveCount(0);
 });
 
 // Its trees being joined, the chart is not cut at its branches: too big for

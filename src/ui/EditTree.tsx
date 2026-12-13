@@ -152,14 +152,15 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   const radial = settings.type === "fan";
   const isGrid = !radial && settings.treeLayout === "grid";
   // The compact tree is lines of text in columns, always left to right. It
-  // has no Complete Tree: one chosen elsewhere shows as the direction here.
+  // draws the four families, but has no Complete Tree of everyone: one chosen
+  // elsewhere shows as the direction here.
   const isCompact = !radial && settings.treeLayout === "compact";
   // "Both" is the bowtie: the layered chart draws the ancestors before the
   // root and the descendants after it; the radial chart shares one circle
   // between the two, ancestors up and descendants down. `mode` is the one
   // direction the single-direction code paths still read.
   // The Complete Tree replaces the direction while chosen; the fan has none.
-  const completeScope = radial || isCompact ? null : completeChosen;
+  const completeScope = radial || (isCompact && completeChosen === "connected") ? null : completeChosen;
   const complete = completeScope !== null;
   const bowtie = direction === "both" && !complete;
   const mode: TreeMode = complete ? "descendants" : direction === "both" ? "ancestors" : direction;
@@ -301,16 +302,18 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
 
   // The compact tree, its lines written as the chart settings say.
   const compact = useMemo(() => {
-    if (!isCompact || !tree) return undefined;
+    if (!isCompact || !tree || (familiesTree && !familiesTree.trees.length)) return undefined;
     return layCompact(
       t,
       settings,
       livingNameOf,
-      bowtie && shown.ancestors && shown.descendants
+      familiesTree
+        ? { families: familiesTree }
+        : bowtie && shown.ancestors && shown.descendants
         ? { both: { ancestors: shown.ancestors, descendants: shown.descendants } }
         : { tree, mode },
     );
-  }, [isCompact, tree, mode, bowtie, shown, settings, t, livingNameOf]);
+  }, [isCompact, tree, familiesTree, mode, bowtie, shown, settings, t, livingNameOf]);
 
   const laid = useMemo<CompleteLaid | FamiliesLaid | BowtieLaid | ReturnType<typeof layout> | undefined>(
     () =>
@@ -342,7 +345,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
         : isCompact
           ? compact?.flat
         : isFamilies(laid)
-          ? flattenFamilies(laid, alignment, isGrid ? "elbow" : "curve", nodeH, marriageLabel)
+          ? flattenFamilies(laid, alignment, nodeH, marriageLabel, isGrid)
         : "panels" in laid
           ? flattenComplete(laid, alignment, isGrid ? "elbow" : "curve", nodeH, marriageLabel)
           : isBowtie(laid)
@@ -356,7 +359,9 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // draws; a bowtie hands over both its halves.
   const sheetSource = useMemo(
     () =>
-      familiesTree
+      isCompact
+        ? undefined
+        : familiesTree
         ? familiesTree.trees.length
           ? { tree: familiesTree.trees[0].tree, families: familiesTree, alignment, grid: isGrid, nodeH, marriageLabel, ancestors: false }
           : undefined
@@ -364,7 +369,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
         ? completeTree?.panels.length
           ? { tree: completeTree.panels[0].tree, complete: completeTree, alignment, grid: isGrid, nodeH, marriageLabel, ancestors: false }
           : undefined
-        : !radial && !isCompact && tree && (!bowtie || shown.descendants)
+        : !radial && tree && (!bowtie || shown.descendants)
           ? { tree, bowtie: bowtie ? shown.descendants : undefined, alignment, grid: isGrid, nodeH, marriageLabel, ancestors: mode === "ancestors" }
           : undefined,
     [radial, isCompact, bowtie, familiesTree, complete, completeTree, tree, shown, alignment, isGrid, nodeH, marriageLabel, mode],
@@ -679,12 +684,15 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
       title: t("tree.both.tooltip"),
     },
     // Layered only: the fan has no panels to lay the families out in.
-    ...(onCompleteChange && !radial && !isCompact
+    ...(onCompleteChange && !radial
       ? [{
           key: "families" as const,
           label: <>{t("tree.families")}<span className="tree-mode-count">{familiesPeople}</span></>,
           title: t("tree.families.tooltip"),
-        }, {
+        }]
+      : []),
+    ...(onCompleteChange && !radial && !isCompact
+      ? [{
           key: "complete" as const,
           label: <>{t("tree.complete")}<span className="tree-mode-count">{completeCount}</span></>,
           title: t("tree.complete.tooltip"),

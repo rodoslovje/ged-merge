@@ -97,7 +97,7 @@ describe("the 4 Families chart, printed over sheets laid side by side", () => {
 
   it("shows everyone whole on some sheet, and a connector on every sheet it crosses", () => {
     const laid = layoutFamilies(families, "tb", NODE_H)!;
-    const flat = flattenFamilies(laid, "tb", "curve", NODE_H);
+    const flat = flattenFamilies(laid, "tb", NODE_H);
     const tiles = planTiles({ w: laid.width, h: laid.height }, { w: 1500, h: 2000 }, { w: NODE_W + 2 * PAD, h: NODE_H + 2 * PAD });
     expect(tiles.length).toBeGreaterThan(5);
     const shown = tileContents(flat, tiles, NODE_H);
@@ -122,7 +122,7 @@ describe("the 4 Families chart, printed over sheets laid side by side", () => {
 
   it("draws a box no sheet can hold whole wherever it shows", () => {
     const laid = layoutFamilies(families, "tb", NODE_H)!;
-    const flat = flattenFamilies(laid, "tb", "curve", NODE_H);
+    const flat = flattenFamilies(laid, "tb", NODE_H);
     // Sheets narrower than a box.
     const tiles = planTiles({ w: laid.width, h: laid.height }, { w: NODE_W / 2, h: 2000 }, { w: NODE_W + 2 * PAD, h: 0 });
     const shown = tileContents(flat, tiles, NODE_H);

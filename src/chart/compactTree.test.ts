@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TreeNode } from "./personTree";
-import { COMPACT_ROW_H, COMPACT_STUB, compactSegments, layoutCompact, layoutCompactBowtie } from "./compactTree";
+import { COMPACT_ROW_H, COMPACT_STUB, compactSegments, layoutCompact, layoutCompactBowtie, layoutCompactFamilies } from "./compactTree";
 
 function node(key: string, children: TreeNode[] = [], partners: TreeNode[] = []): TreeNode {
   return { key, status: "main-only", name: key, years: "", living: false, sex: "U", detail: "", children, partners } as TreeNode;
@@ -49,6 +49,31 @@ describe("layoutCompact", () => {
   it("draws every person once, spouses included", () => {
     const tree = node("root", [node("k")], [node("w", [node("a"), node("b")])]);
     expect(layoutCompact(tree, width).flat.nodes.map((n) => n.key).sort()).toEqual(["a", "b", "k", "root", "w"]);
+  });
+});
+
+describe("layoutCompact with several spouses", () => {
+  it("hangs each family from its own spouse's line", () => {
+    const tree = node("root", [], [node("first", [node("a"), node("a2")]), node("second", [node("b")])]);
+    const laid = layoutCompact(tree, width);
+    expect(lane(laid, "first")).toBe(1);
+    expect(lane(laid, "second")).toBe(2);
+    // The first family starts on the person's lane, as a couple's does, and
+    // its trunk rises there from the spouse's line.
+    expect(lane(laid, "a")).toBe(0);
+    expect(lane(laid, "a2")).toBe(1);
+    // A later one is never above its spouse's line.
+    expect(lane(laid, "b")).toBe(2);
+    expect(laid.flat.edges.map((e) => e.id).sort()).toEqual(["first->a", "second->b"]);
+    const trunk = col(laid, "a");
+    const y = (l: number) => l * COMPACT_ROW_H + COMPACT_ROW_H / 2;
+    expect(laid.flat.edges.find((e) => e.id === "first->a")!.d).toContain(`H${trunk} M${trunk},${y(0)} V${y(1)} `);
+  });
+
+  it("hangs a couple's children from the person, as on paper", () => {
+    const laid = layoutCompact(node("root", [], [node("wife", [node("a")])]), width);
+    expect(lane(laid, "a")).toBe(0);
+    expect(laid.flat.edges.map((e) => e.id)).toEqual(["root->a"]);
   });
 });
 
@@ -116,6 +141,72 @@ describe("layoutCompactBowtie", () => {
     expect(at("root").y).toBe(0);
     expect(at("a:father").y).toBe(0);
     expect(at("kid").y).toBe(0);
+  });
+});
+
+describe("layoutCompactFamilies", () => {
+  // Two families: the husband's, from his grandparents down, and the wife's,
+  // whose top couple is a generation younger. The wife is drawn beside her
+  // husband, and her parents' tree sends a link there.
+  const his = node("old", [], [node("older", [node("grandpa", [], [node("grandma", [node("uncle"), node("husband", [], [node("wife", [node("kid")])])])])])]);
+  const hers = node("her-father", [], [node("her-mother", [node("her-brother-in-law")])]);
+  const laid = layoutCompactFamilies(
+    [{ tree: his, level: 3 }, { tree: hers, level: 2 }],
+    [{ from: "her-mother", to: "wife" }],
+    "kid",
+    width,
+  );
+
+  it("stands the trees one below another, two lanes apart", () => {
+    // The husband's family takes three lanes: uncle, husband, wife.
+    expect(lane(laid, "old")).toBe(0);
+    expect(lane(laid, "wife")).toBe(2);
+    expect(lane(laid, "her-father")).toBe(5);
+    expect(lane(laid, "her-mother")).toBe(6);
+    expect(laid.height).toBe(7 * COMPACT_ROW_H + 48);
+  });
+
+  it("lines the generations up across the trees", () => {
+    expect(col(laid, "old")).toBe(0);
+    expect(col(laid, "her-father")).toBe(col(laid, "grandpa"));
+    expect(col(laid, "her-brother-in-law")).toBe(col(laid, "husband"));
+    // A column is as wide as its longest line in any tree.
+    expect(col(laid, "kid")).toBe(col(laid, "husband") + COMPACT_STUB + lineWidth(node("her-brother-in-law")) + 28);
+  });
+
+  it("opens on the root", () => {
+    expect(laid.root.key).toBe("kid");
+  });
+
+  it("draws a link from the line the family hangs from to the child's line", () => {
+    const link = laid.flat.edges.find((e) => e.id === "her-mother->wife")!;
+    const y = (key: string) => lane(laid, key) * COMPACT_ROW_H + COMPACT_ROW_H / 2;
+    // The couple's children leave from the father's line, and so does the link.
+    const start = col(laid, "her-father") + COMPACT_STUB + lineWidth(node("her-father")) + 3;
+    expect(link.d.startsWith(`M${start},${y("her-father")} H`)).toBe(true);
+    expect(link.d.endsWith(` V${y("wife")} H${col(laid, "wife") + COMPACT_STUB - 3}`)).toBe(true);
+    // It carries on the trunk of the child's brothers and sisters.
+    expect(link.d).toContain(` H${col(laid, "wife")} V`);
+  });
+
+  it("turns a link left of every trunk where its own would run over another family's", () => {
+    // The husband is the first child now: his parents' trunk runs past his wife's line.
+    const first = node("old", [], [node("older", [node("grandpa", [], [node("grandma", [node("husband", [], [node("wife")]), node("uncle")])])])]);
+    const l = layoutCompactFamilies([{ tree: first, level: 3 }, { tree: hers, level: 2 }], [{ from: "her-mother", to: "wife" }], "husband", width);
+    // (The trunk it then crosses cuts the path into straight pieces.)
+    const turn = Number(/ L([\d.]+),/.exec(l.flat.edges.find((e) => e.id === "her-mother->wife")!.d)![1]);
+    expect(turn).toBeLessThan(col(l, "wife") - 15);
+    expect(turn).toBeGreaterThan(col(l, "her-father") + COMPACT_STUB + lineWidth(node("her-father")));
+  });
+
+  it("breaks a link off where it crosses another family's line", () => {
+    const first = node("old", [], [node("older", [node("grandpa", [], [node("grandma", [node("husband", [], [node("wife")]), node("uncle")])])])]);
+    const l = layoutCompactFamilies([{ tree: first, level: 3 }, { tree: hers, level: 2 }], [{ from: "her-mother", to: "wife" }], "husband", width);
+    const d = l.flat.edges.find((e) => e.id === "her-mother->wife")!.d;
+    // The trunk of the husband and his brother runs past the wife's line.
+    const trunk = col(l, "wife");
+    const y = lane(l, "wife") * COMPACT_ROW_H + COMPACT_ROW_H / 2;
+    expect(d.endsWith(` L${trunk - 3},${y} M${trunk + 3},${y} L${trunk + COMPACT_STUB - 3},${y}`)).toBe(true);
   });
 });
 
