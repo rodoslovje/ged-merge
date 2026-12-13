@@ -332,17 +332,22 @@ export function layoutFamilies(
  *  are heavier than the compact chart's hairlines. */
 const LINK_GAP = 5;
 
-/** A link's connector. A curve is the trees' own; an elbow turns a quarter of
+/** A link's connector. A curve is the trees' own. An elbow turns a quarter of
  *  the way into the gap between the generations rather than halfway, where it
- *  would run along the bus of the family it passes and read as part of it. */
+ *  would run along the bus of the family it passes and read as part of it. It
+ *  also reaches its box off the middle of the edge, on the side it comes from:
+ *  the middle is where the box beside it — on the same lane, a generation
+ *  older — sends the stem to its own children, and a link arriving along that
+ *  stem would read as theirs. */
 function linkPath(from: Placed, to: Placed, alignment: ChartAlignment, connector: ChartConnector, nodeH: number): string {
   if (connector !== "elbow") return edgePath(from, to, alignment, connector, nodeH);
   if (alignment === "tb") {
     const y1 = from.y + nodeH;
-    return `M${from.x + NODE_W / 2},${y1} V${y1 + (to.y - y1) / 4} H${to.x + NODE_W / 2} V${to.y}`;
+    const x2 = to.x + NODE_W * (from.x > to.x ? 0.75 : 0.25);
+    return `M${from.x + NODE_W / 2},${y1} V${y1 + (to.y - y1) / 4} H${x2} V${to.y}`;
   }
   const x1 = from.x + NODE_W;
-  const y2 = to.y + nodeH / 2;
+  const y2 = to.y + nodeH * (from.y > to.y ? 0.75 : 0.25);
   return `M${x1},${from.y + nodeH / 2} H${x1 + (to.x - x1) / 4} V${y2} H${to.x}`;
 }
 

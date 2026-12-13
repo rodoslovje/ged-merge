@@ -208,6 +208,19 @@ describe("layoutFamilies", () => {
   });
 });
 
+describe("a Grid link", () => {
+  it("reaches its box off the middle of the edge, on the side it comes from", () => {
+    // The middle is where the box beside it sends the stem to its own children.
+    const { laid, flat } = boxes(FOUR, "@R@", "lr", true);
+    expect(laid.links.length).toBeGreaterThan(0);
+    for (const { from, to } of laid.links) {
+      const d = flat.edges.find((e) => e.id === `${from.key}->${to.key}`)!.d;
+      const y = to.y + NODE_H * (from.y > to.y ? 0.75 : 0.25);
+      expect(d.endsWith(`${y} H${to.x}`) || d.endsWith(`L${to.x},${y}`)).toBe(true);
+    }
+  });
+});
+
 describe("the compact 4 Families chart", () => {
   const stacked = build(FOUR);
   const laid = layoutCompactFamilies(stacked.trees, stacked.links, stacked.rootKey, { line: (n: TreeNode) => n.name.length * 7 });
