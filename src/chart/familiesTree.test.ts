@@ -229,11 +229,10 @@ describe("the Tree layout's connectors", () => {
     const kids = flat.edges.filter((e) => e.id.startsWith(`${top.key}->`));
     expect(kids).toHaveLength(3);
     const trunk = top.x + NODE_W + (COL_STEP - NODE_W) / 2;
-    for (const e of kids) {
-      expect(e.d.startsWith(`M${top.x + NODE_W},${top.y + NODE_H / 2}`)).toBe(true);
-      // Straight to the trunk, or turning into it through a curve that ends on it.
-      expect(e.d.includes(` ${trunk},`) || e.d.includes(`L${trunk},`) || e.d.includes(`H${trunk}`)).toBe(true);
-    }
+    // The stem from the box is drawn once; the others turn off it or off the trunk.
+    expect(kids.filter((e) => e.d.startsWith(`M${top.x + NODE_W},${top.y + NODE_H / 2}`))).toHaveLength(1);
+    // Straight to the trunk, or turning into it through a curve that ends on it.
+    for (const e of kids) expect(e.d.includes(` ${trunk},`) || e.d.includes(`M${trunk},`) || e.d.includes(`H${trunk}`)).toBe(true);
     expect(kids.some((e) => e.d.includes(" C"))).toBe(true);
     // The Grid's corners stay square.
     expect(boxes(FOUR, "@R@", "lr", true).flat.edges.some((e) => !e.partner && e.d.includes("C"))).toBe(false);

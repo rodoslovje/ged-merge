@@ -41,6 +41,7 @@ import {
   PAD,
   ROW_GAP,
   ROW_GAP_TB,
+  elbowPath,
   flatten,
   layout,
   layoutGrid,
@@ -349,40 +350,6 @@ function linkPath(from: Placed, to: Placed, alignment: ChartAlignment, nodeH: nu
   return `M${x1},${from.y + nodeH / 2} H${x1 + (to.x - x1) / 4} V${y2} H${to.x}`;
 }
 
-/** How far from a corner an elbow of the Tree layout starts to turn. */
-const CORNER = 10;
-
-const num = (v: number) => Math.round(v * 100) / 100;
-
-/** An elbow connector (`M`, `H`, `V`) with its corners rounded. */
-function rounded(d: string): string {
-  if (/[LC]/.test(d)) return d;
-  const pts: [number, number][] = [];
-  for (const [, cmd, a, b] of d.matchAll(/([MHV])(-?[\d.]+)(?:,(-?[\d.]+))?/g)) {
-    const [px, py] = pts[pts.length - 1] ?? [0, 0];
-    const p: [number, number] = cmd === "M" ? [+a, +b] : cmd === "H" ? [+a, py] : [px, +a];
-    if (!pts.length || p[0] !== px || p[1] !== py) pts.push(p);
-  }
-  if (pts.length < 3) return d;
-  let out = `M${pts[0][0]},${pts[0][1]}`;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const [a, p, b] = [pts[i - 1], pts[i], pts[i + 1]];
-    const [lenIn, lenOut] = [Math.hypot(p[0] - a[0], p[1] - a[1]), Math.hypot(b[0] - p[0], b[1] - p[1])];
-    // Two legs that run on in one line have no corner between them.
-    if ((p[0] - a[0]) * (b[1] - p[1]) === (p[1] - a[1]) * (b[0] - p[0])) continue;
-    // A corner takes half a leg at most: the next one may need the other half.
-    const r = Math.min(CORNER, lenIn / 2, lenOut / 2);
-    const from = [p[0] - ((p[0] - a[0]) / lenIn) * r, p[1] - ((p[1] - a[1]) / lenIn) * r];
-    const to = [p[0] + ((b[0] - p[0]) / lenOut) * r, p[1] + ((b[1] - p[1]) / lenOut) * r];
-    // The quadratic curve through the corner, written as a cubic.
-    const c1 = [from[0] + ((p[0] - from[0]) * 2) / 3, from[1] + ((p[1] - from[1]) * 2) / 3];
-    const c2 = [to[0] + ((p[0] - to[0]) * 2) / 3, to[1] + ((p[1] - to[1]) * 2) / 3];
-    out += ` L${num(from[0])},${num(from[1])} C${num(c1[0])},${num(c1[1])} ${num(c2[0])},${num(c2[1])} ${num(to[0])},${num(to[1])}`;
-  }
-  const last = pts[pts.length - 1];
-  return `${out} L${last[0]},${last[1]}`;
-}
-
 /** Flatten every family's tree into one draw list, as `flatten` does one tree,
  *  with the connectors that join them.
  *
@@ -397,13 +364,12 @@ export function flattenFamilies(
   marriageLabel?: (node: TreeNode) => string | undefined,
   grid = false,
 ): Flat {
-  const corner = grid ? (d: string) => d : rounded;
-  const parts = laid.trees.map((t) => flatten(t, alignment, "elbow", nodeH, marriageLabel));
-  const edges = parts.flatMap((p) => p.edges).map((e) => (e.partner ? e : { ...e, d: corner(e.d) }));
+  const parts = laid.trees.map((t) => flatten(t, alignment, grid ? "elbow" : "rounded", nodeH, marriageLabel));
+  const edges = parts.flatMap((p) => p.edges);
   // A link breaks off where it crosses a family's line, or a link before it.
   const lines = edges.map((e) => e.d);
   for (const { from, to } of laid.links) {
-    const d = breakAtCrossings(corner(linkPath(from, to, alignment, nodeH)), lines, LINK_GAP);
+    const d = breakAtCrossings(elbowPath(linkPath(from, to, alignment, nodeH), 0, !grid), lines, LINK_GAP);
     edges.push({ id: `${from.key}->${to.key}`, d });
     lines.push(d);
   }
