@@ -459,6 +459,26 @@ export function pathBox(d: string): { x0: number; y0: number; x1: number; y1: nu
 }
 
 /**
+ * What each window of a laid chart shows: the boxes that are whole in it, and
+ * every connector that crosses it. A box no window holds whole (a page smaller
+ * than the overlap) is drawn wherever it shows, cut, rather than nowhere.
+ */
+export function tileContents(flat: Flat, tiles: Tile[], nodeH: number): Flat[] {
+  // Positions are the layout's, inside the chart's margin; the windows count it.
+  const inside = (t: Tile, x0: number, y0: number, x1: number, y1: number) =>
+    x0 + PAD >= t.x - 0.5 && y0 + PAD >= t.y - 0.5 && x1 + PAD <= t.x + t.w + 0.5 && y1 + PAD <= t.y + t.h + 0.5;
+  const touches = (t: Tile, x0: number, y0: number, x1: number, y1: number) =>
+    x1 + PAD >= t.x && y1 + PAD >= t.y && x0 + PAD <= t.x + t.w && y0 + PAD <= t.y + t.h;
+  const boxOf = (n: { x: number; y: number }) => [n.x, n.y, n.x + NODE_W, n.y + nodeH] as const;
+  const homeless = new Set(flat.nodes.filter((n) => !tiles.some((t) => inside(t, ...boxOf(n)))).map((n) => n.key));
+  const edges = flat.edges.map((e) => ({ e, box: pathBox(e.d) }));
+  return tiles.map((tile) => ({
+    nodes: flat.nodes.filter((n) => (homeless.has(n.key) ? touches(tile, ...boxOf(n)) : inside(tile, ...boxOf(n)))),
+    edges: edges.filter(({ box }) => touches(tile, box.x0, box.y0, box.x1, box.y1)).map(({ e }) => e),
+  }));
+}
+
+/**
  * Print the 4 Families chart over sheets laid side by side. Each sheet shows
  * its window of the chart: the people who are whole in it — someone the edge
  * runs through is whole on the neighbouring sheet, the two sharing that strip —
@@ -479,22 +499,10 @@ export async function printTiledSheets(
   const prepared = await prepareDiagram(live);
   const parts = liveParts(prepared);
 
-  // Positions are the layout's, inside the chart's margin; the windows count it.
-  const inside = (t: Tile, x0: number, y0: number, x1: number, y1: number) =>
-    x0 + PAD >= t.x - 0.5 && y0 + PAD >= t.y - 0.5 && x1 + PAD <= t.x + t.w + 0.5 && y1 + PAD <= t.y + t.h + 0.5;
-  const touches = (t: Tile, x0: number, y0: number, x1: number, y1: number) =>
-    x1 + PAD >= t.x && y1 + PAD >= t.y && x0 + PAD <= t.x + t.w && y0 + PAD <= t.y + t.h;
-  const boxOf = (n: { x: number; y: number }) => [n.x, n.y, n.x + NODE_W, n.y + src.nodeH] as const;
-  // A box no window holds whole (a page smaller than the overlap) is drawn
-  // wherever it shows, cut, rather than nowhere.
-  const homeless = new Set(flat.nodes.filter((n) => !tiles.some((t) => inside(t, ...boxOf(n)))).map((n) => n.key));
-  const edges = flat.edges.map((e) => ({ e, box: pathBox(e.d) }));
+  const shownOn = tileContents(flat, tiles, src.nodeH);
 
-  const built = tiles.map((tile) => {
-    const shown: Flat = {
-      nodes: flat.nodes.filter((n) => (homeless.has(n.key) ? touches(tile, ...boxOf(n)) : inside(tile, ...boxOf(n)))),
-      edges: edges.filter(({ box }) => touches(tile, box.x0, box.y0, box.x1, box.y1)).map(({ e }) => e),
-    };
+  const built = tiles.map((tile, i) => {
+    const shown = shownOn[i];
     // A nested svg is the window: it clips what runs past the sheet's edge.
     const view = document.createElementNS(SVG_NS, "svg");
     view.setAttribute("width", String(tile.w));
