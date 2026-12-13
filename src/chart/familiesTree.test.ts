@@ -187,9 +187,10 @@ describe("layoutFamilies", () => {
     expect(laid.trees.map((t) => t.main!.id)).toEqual(["@P2@", "@P1@", "@P3@", "@P4@"]);
     expect(laid.trees[1].partners[0].children.map((c) => c.main!.id)).toEqual(["@E1@", "@L1@", "@G1@"]);
     const g1 = one("@G1@");
-    expect(g1.partners.map((p) => p.main!.id)).toEqual(["@G2@", "@W0@"]);
-    expect(g1.partners[0].children.map((c) => c.main!.id)).toEqual(["@FU@", "@F@"]);
-    expect(g1.partners[1].children.map((c) => c.main!.id)).toEqual(["@H@"]);
+    // The union the root descends from is the one next to the middle.
+    expect(g1.partners.map((p) => p.main!.id)).toEqual(["@W0@", "@G2@"]);
+    expect(g1.partners[0].children.map((c) => c.main!.id)).toEqual(["@H@"]);
+    expect(g1.partners[1].children.map((c) => c.main!.id)).toEqual(["@FU@", "@F@"]);
     expect(at("@R@")).toHaveLength(1);
   });
 
@@ -208,7 +209,7 @@ describe("layoutFamilies", () => {
 });
 
 describe("the compact 4 Families chart", () => {
-  const stacked = buildFamiliesTree(tr, FOUR.individuals.get("@R@")!, FOUR, undefined, undefined, true);
+  const stacked = build(FOUR);
   const laid = layoutCompactFamilies(stacked.trees, stacked.links, stacked.rootKey, { line: (n: TreeNode) => n.name.length * 7 });
   const at = (id: string) => laid.flat.nodes.filter((n) => n.main?.id === id);
   const lane = (id: string) => at(id)[0].y / COMPACT_ROW_H;
@@ -251,7 +252,7 @@ describe("the compact 4 Families chart", () => {
           later(2) + later(3),
       ),
     );
-    const ft = buildFamiliesTree(tr, ds.individuals.get("@R@")!, ds, undefined, undefined, true);
+    const ft = build(ds);
     const l = layoutCompactFamilies(ft.trees, ft.links, ft.rootKey, { line: (n: TreeNode) => n.name.length * 7 });
     const y = (id: string) => l.flat.nodes.find((n) => n.main?.id === id)!.y;
     expect(l.flat.nodes.some((n) => n.repeat)).toBe(false);
@@ -262,6 +263,12 @@ describe("the compact 4 Families chart", () => {
     // Nothing of either family then lies between the root's parents.
     const between = l.flat.nodes.filter((n) => n.y > y("@M@") && n.y < y("@G3@")).map((n) => n.main!.id);
     expect(between).toEqual([]);
+    // The boxed layouts order the families the same way.
+    for (const grid of [false, true]) {
+      const b = boxes(ds, "@R@", "lr", grid);
+      expect(b.one("@X2@").y).toBeLessThan(b.one("@G2@").y);
+      expect(b.one("@G3@").y).toBeLessThan(b.one("@X3@").y);
+    }
   });
 
   it("joins the families with a link per couple of the root's line", () => {

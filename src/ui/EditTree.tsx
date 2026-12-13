@@ -239,8 +239,8 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // The four families are trees too, joined into one chart (`familiesTree.ts`).
   const familiesTree = useMemo(() => {
     void dateDisplay;
-    return completeScope === "families" && rootPerson ? buildFamiliesTree(t, rootPerson, mainDs, nameOf, undefined, isCompact) : undefined;
-  }, [completeScope, isCompact, t, rootPerson, mainDs, nameOf, dateDisplay]);
+    return completeScope === "families" && rootPerson ? buildFamiliesTree(t, rootPerson, mainDs, nameOf) : undefined;
+  }, [completeScope, t, rootPerson, mainDs, nameOf, dateDisplay]);
   // The trees either of the two is made of.
   const completeRoots = useMemo(
     () => familiesTree?.trees.map((f) => f.tree) ?? completeTree?.panels.map((p) => p.tree) ?? [],

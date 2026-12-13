@@ -9,30 +9,29 @@
 // Where two of them meet in a marriage of the root's ancestors, the couple is
 // drawn in one tree only; the other tree gives up its copy of the spouse and
 // sends a connector across to the spouse's box instead (a "link").
+//
+// For the links to stay short the root's line hugs the middle of the chart,
+// in every layout alike: on the father's half every ancestor is the last of
+// their brothers and sisters and a couple hangs in the mother's tree, on the
+// mother's half the first and in the father's. Where an ancestor's parent
+// married more than once, the union the ancestor was born to takes the same
+// edge — the last of them on the father's half, the first on the mother's. The
+// root's parents then stand next to each other between the two halves, and
+// the root's own family lies between its father's side and its mother's.
+//
 // A spouse with another family keeps their place, since only their own tree
 // can draw it: the couple is then drawn there, and the other one gives up
 // their copy. The two trees change places, so the couple's is still the one
 // next to the middle.
 //
-// For the links to stay short the root's line hugs the middle of the chart:
-// on the father's half every ancestor is the last of their brothers and
-// sisters and a couple hangs in the mother's tree, on the mother's half the
-// first and in the father's. The root's parents then stand next to each other
-// between the two halves, with the root's own family below them, and the only
-// connectors that cross anything are the two from the outer families.
-//
-// The compact chart (`compactTree.ts`) stands the trees one below another
-// instead, as lines of text, and asks for them `stacked`. A connector there
-// runs down the gap between two columns and crosses the line of every family
-// it passes, so the root's line hugs the middle with its whole union: where an
-// ancestor's parent married twice, the union the ancestor was born to is the
-// last of them on the father's half and the first on the mother's.
+// A link breaks off where it crosses another line (`pathBreaks.ts`).
 //
 // Pure: no React, no DOM.
 
 import type { Dataset, Individual } from "../gedcom/types";
 import type { Translate } from "../locales/i18n";
 import { COMPLETE_MAX_PEOPLE, FAMILY_GENERATIONS, buildPanels } from "./completeTree";
+import { breakAtCrossings } from "./pathBreaks";
 import { firstParent, type NameFormatter, type TreeNode } from "./personTree";
 import {
   COL_GAP,
@@ -145,7 +144,6 @@ export function buildFamiliesTree(
   ds: Dataset,
   nameOf?: NameFormatter,
   maxPeople = COMPLETE_MAX_PEOPLE,
-  stacked = false,
 ): FamiliesTree {
   const ped = pedigree(root, ds, FAMILY_GENERATIONS);
   const built = buildPanels(t, root, ds, nameOf, maxPeople, buildOrder(ped).map((l) => l.person));
@@ -198,9 +196,10 @@ export function buildFamiliesTree(
     // The spouse's own family stands before this tree on the father's half,
     // after it otherwise; the spouse box faces it.
     const before = line.side === "left";
-    // Stacked, a union's place is its children's: at the inner edge too.
-    if (stacked && line.side === "right") settle(person.partners, spouse, false);
-    else if (stacked || !before) settle(person.partners, spouse, true);
+    // The union keeps to the inner edge as its children do: the last of the
+    // person's unions, or the first on the mother's half.
+    const last = line.side !== "right";
+    settle(person.partners, spouse, last);
 
     // The spouse's copy in their own family's tree: given up when it holds
     // nothing but this same union.
@@ -235,9 +234,7 @@ export function buildFamiliesTree(
     moved.set(person.key, twin.key);
     moved.set(spouse.key, node.key);
     line.swapped = true;
-    // The box faces the person's own family, which now stands before this
-    // tree on the father's half and after it otherwise.
-    settle(node.partners, twin, stacked ? line.side !== "right" : !before);
+    settle(node.partners, twin, last);
   }
   // A repeat that pointed at a copy given up points at the box that replaced it.
   spots.forEach(({ node }) => {
@@ -355,11 +352,13 @@ export function flattenFamilies(
   marriageLabel?: (node: TreeNode) => string | undefined,
 ): Flat {
   const parts = laid.trees.map((t) => flatten(t, alignment, connector, nodeH, marriageLabel));
-  return {
-    nodes: parts.flatMap((p) => p.nodes),
-    edges: [
-      ...parts.flatMap((p) => p.edges),
-      ...laid.links.map(({ from, to }) => ({ id: `${from.key}->${to.key}`, d: linkPath(from, to, alignment, connector, nodeH) })),
-    ],
-  };
+  const edges = parts.flatMap((p) => p.edges);
+  // A link breaks off where it crosses a family's line, or a link before it.
+  const lines = edges.map((e) => e.d);
+  for (const { from, to } of laid.links) {
+    const d = breakAtCrossings(linkPath(from, to, alignment, connector, nodeH), lines);
+    edges.push({ id: `${from.key}->${to.key}`, d });
+    lines.push(d);
+  }
+  return { nodes: parts.flatMap((p) => p.nodes), edges };
 }
