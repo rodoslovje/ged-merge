@@ -1602,6 +1602,7 @@ export const en = {
   "tools.sources.reshapeSite.biografija": "Slovenska biografija",
   "tools.sources.reshapeSite.obrazi": "Obrazi slovenskih pokrajin",
   "tools.sources.reshapeSite.sistory": "SIstory.si war victims",
+  "tools.sources.reshapeSite.arolsen": "Arolsen Archives",
   "tools.sources.reshapeSite.billiongraves": "BillionGraves",
   "tools.sources.reshapeSite.dlib": "dLib.si",
   "tools.sources.reshapeSite.googlebooks": "Google Books",

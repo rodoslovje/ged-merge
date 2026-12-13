@@ -7,6 +7,8 @@ import {
   indeksPersonUrl,
   indeksSearchName,
   linkKey,
+  canonicalArolsenUrl,
+  parseArolsenUrl,
   parseFamilySearchUrl,
   parseIndeksUrl,
 } from "../../normalize/links";
@@ -184,6 +186,9 @@ const SISTORY_WW_RE = /^https?:\/\/(?:\w+\.)?sistory\.si\/(ww[12])\/([0-9a-f-]+)
 /** The WW1 victims portal variant: zv1.sistory.si/zrtev?id={n}-{Surname}-{Given}-{birthyear}
  *  — the same record as /ww1/{n}, with the person's name encoded in the id. */
 const SISTORY_ZV1_RE = /^https?:\/\/zv1\.sistory\.si\/zrtev\?id=([^&#\s]+)/i;
+
+/** The Arolsen Archives' name, as the source titles and agency carry it. */
+export const AROLSEN_LABEL = "Arolsen Archives";
 
 // The FamilySearch URL reading lives in `normalize/links` (the reuse scan in
 // `gedcom/source` needs it too); kept exported here for its existing callers.
@@ -599,6 +604,36 @@ export function recognize(rawUrl: string, contextText: string | undefined, sites
     };
   }
 
+  const arolsen = parseArolsenUrl(url);
+  if (arolsen) {
+    if (!sites.has("arolsen")) return undefined;
+    const bookUrl = canonicalArolsenUrl(url);
+    if (arolsen.kind === "person" && arolsen.unit) {
+      // The archive unit (`t=`) is the source — an entry register many people
+      // are listed in, or one person's file — so every hit in it shares the
+      // group. Its name is on the page only; offline the search the link was
+      // found by stands in, which is the person's name more often than not.
+      const who = arolsen.search && /^\p{L}[\p{L}\s.'-]*$/u.test(arolsen.search) ? prettySlug(arolsen.search) : undefined;
+      return {
+        site: "arolsen",
+        groupKey: `ar:t:${arolsen.unit}`,
+        bookUrl,
+        proposed: { title: siteTitle(who, who ? undefined : arolsen.unit, AROLSEN_LABEL), agency: AROLSEN_LABEL },
+        titleRank: who ? 1 : 0,
+      };
+    }
+    // A document or an archive unit by its own address — or a person hit that
+    // lost its unit, which opens nothing but still names the document.
+    const id = arolsen.kind === "archive" ? arolsen.id : `DocID ${arolsen.id}`;
+    return {
+      site: "arolsen",
+      groupKey: `ar:${arolsen.kind === "archive" ? "a" : "d"}:${arolsen.id.toLowerCase()}`,
+      bookUrl,
+      proposed: { title: siteTitle(undefined, id, AROLSEN_LABEL), agency: AROLSEN_LABEL },
+      titleRank: 0,
+    };
+  }
+
   const fs = parseFamilySearchUrl(url);
   if (fs && fs.kind !== "tree") {
     if (!sites.has("familysearch")) return undefined;
@@ -727,6 +762,7 @@ export const SITE_ICON: Record<ReshapeSite, string> = {
   legacy: "📰",
   newspapers: "🗞️",
   sistory: "🎖️",
+  arolsen: "🗄️",
   dlib: "📚",
   googlebooks: "📖",
   youtube: "🎬",
@@ -750,6 +786,8 @@ export const SITE_ICON: Record<ReshapeSite, string> = {
 const SITE_QUAY: Partial<Record<ReshapeSite, string>> = {
   // A photograph of the parish register itself.
   matricula: "3",
+  // A scan of the camp's or agency's own document.
+  arolsen: "3",
   // The stone and the page that transcribes it: the burial was recorded after
   // the death, and by whoever raised the marker.
   findagrave: "2",

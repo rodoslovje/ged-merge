@@ -193,6 +193,53 @@ export function indeksPersonUrl(p: IndeksUrlParts): string {
   return `${GEN_INDEX[p.index].site}?${query}`;
 }
 
+/**
+ * A page of the Arolsen Archives online collection. A person hit copied from
+ * its search — `/{lang}/search/person/{id}?s={search}&t={unit}&p={n}` — names
+ * two things: the document (`id`) and the archive unit it sits in (`t`), an
+ * entry register or one person's file. The page needs both to open; `s` and
+ * `p` are the search the reader ran to get there. A document
+ * (`/document/{id}`) and an archive unit (`/archive/{path}`) have pages of
+ * their own.
+ */
+export interface ArolsenUrlParts {
+  kind: "person" | "document" | "archive";
+  /** The UI-language path segment the link was copied with. */
+  lang: string;
+  /** The document id, or an archive unit's path ("1-1-6-1_805460009"). */
+  id: string;
+  /** `t=` — the archive unit a person hit belongs to: the *book* of the page. */
+  unit?: string;
+  /** `s=` — what the reader searched for, usually the person's name. */
+  search?: string;
+}
+
+const AROLSEN_HOST = "https://collections.arolsen-archives.org";
+const AROLSEN_RE =
+  /^https?:\/\/collections\.arolsen-archives\.org\/([a-z]{2})\/(search\/person|document|archive)\/([^/?#\s]+)\/?(?:\?([^#\s]*))?/i;
+
+export function parseArolsenUrl(url: string): ArolsenUrlParts | undefined {
+  const m = AROLSEN_RE.exec(url.trim());
+  if (!m) return undefined;
+  const lang = m[1].toLowerCase();
+  const kind = m[2].toLowerCase();
+  if (kind !== "search/person") return { kind: kind as "document" | "archive", lang, id: m[3] };
+  const query = (m[4] ?? "").replace(/&amp;/gi, "&");
+  const unit = /(?:^|&)t=(\d+)/i.exec(query)?.[1];
+  const search = /(?:^|&)s=([^&]*)/i.exec(query)?.[1];
+  return { kind: "person", lang, id: m[3], unit, search: (search && queryValue(search)) || undefined };
+}
+
+/** An Arolsen link stripped to what identifies the page — the search that
+ *  led to it dropped, the language as given. Any other URL is returned unchanged. */
+export function canonicalArolsenUrl(url: string, lang?: string): string {
+  const a = parseArolsenUrl(url);
+  if (!a) return url;
+  const base = `${AROLSEN_HOST}/${lang ?? a.lang}`;
+  if (a.kind === "person") return `${base}/search/person/${a.id}${a.unit ? `?t=${a.unit}` : ""}`;
+  return `${base}/${a.kind}/${a.id}`;
+}
+
 /** An id that is case-sensitive on its own site — a YouTube video, a Google
  *  Books volume. Case-folding these would make two different resources
  *  compare equal, so the key carries the id as written. */
@@ -209,10 +256,13 @@ const CASE_SENSITIVE_ID_RE =
  * (YouTube, Google Books) survives the fold, so ids differing only by case
  * stay distinct. A Slovenian or Croatian Genealogical Index person link reduces to the
  * record it names (contributor + id), whatever view or search hints it carries.
+ * An Arolsen Archives link likewise drops its UI language and the search it
+ * was found by.
  */
 export function linkKey(url: string): string {
   const indeks = parseIndeksUrl(url);
   if (indeks) return `${GEN_INDEX[indeks.index].site}?c=${indeks.contributor.toLowerCase()}&id=${indeks.id.toLowerCase()}`;
+  if (parseArolsenUrl(url)) return canonicalArolsenUrl(url, "xx").toLowerCase();
   const caseId = CASE_SENSITIVE_ID_RE.exec(url.trim())?.[1];
   const key = canonicalFamilySearchUrl(url.trim().toLowerCase())
     .replace(/^http:\/\//, "https://")

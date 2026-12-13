@@ -854,6 +854,7 @@ export const SITE_REPO: Partial<Record<ReshapeSite, { hostRe: RegExp; name: stri
   legacy: { hostRe: /legacy\.com/i, name: "Legacy.com", www: "https://www.legacy.com/" },
   newspapers: { hostRe: /newspapers\.com/i, name: "Newspapers.com", www: "https://www.newspapers.com/" },
   sistory: { hostRe: /sistory\.si/i, name: "SIstory.si", www: "https://www.sistory.si/" },
+  arolsen: { hostRe: /arolsen-archives\.org/i, name: "Arolsen Archives", www: "https://collections.arolsen-archives.org/" },
   dlib: { hostRe: /dlib\.si/i, name: "dLib.si — Digitalna knjižnica Slovenije", www: "https://www.dlib.si/" },
   googlebooks: { hostRe: /books\.google\./i, name: "Google Books", www: "https://books.google.com/" },
   youtube: { hostRe: /youtube\.com|youtu\.be/i, name: "YouTube", www: "https://www.youtube.com/" },
