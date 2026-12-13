@@ -21,6 +21,15 @@ describe("breakAtCrossings", () => {
     expect(breakAtCrossings(d, ["M20,20 H50", "M0,0 V30", "M10,0 H30"])).toBe(d);
   });
 
+  it("does not break a connector that turns off a line it ran along", () => {
+    // A child's connector leaves its parents along the stem its brothers and
+    // sisters share, and turns off before the stem does.
+    const d = "M0,50 H10 V0 H40";
+    expect(breakAtCrossings(d, ["M0,50 H20 V80 H40"])).toBe(d);
+    // Nor one that a line's corner only touches.
+    expect(breakAtCrossings("M0,0 V40", ["M10,10 H0 H10"])).toBe("M0,0 V40");
+  });
+
   it("counts a crossing at the corner of the other line once", () => {
     expect(breakAtCrossings("M0,10 H40", ["M20,0 V10 V20"])).toBe("M0,10 L17,10 M23,10 L40,10");
   });
@@ -30,10 +39,26 @@ describe("breakAtCrossings", () => {
     const d = breakAtCrossings("M0,0 C50,0 50,100 100,100", ["M0,100 C50,100 50,0 100,0"]);
     const pieces = d.split(" M");
     expect(pieces).toHaveLength(2);
-    // They meet in the middle; the gap lies around it.
+    // They meet in the middle, at a slant: the break is longer than across a
+    // line met square, and as long on either side.
     const end = pieces[0].split(" L").pop()!.split(",").map(Number);
     const start = pieces[1].split(" L")[0].split(",").map(Number);
-    expect(Math.hypot(end[0] - 50, end[1] - 50)).toBeCloseTo(3, 0);
-    expect(Math.hypot(start[0] - 50, start[1] - 50)).toBeCloseTo(3, 0);
+    const before = Math.hypot(end[0] - 50, end[1] - 50);
+    expect(before).toBeGreaterThan(3);
+    expect(before).toBeLessThan(6);
+    expect(Math.hypot(start[0] - 50, start[1] - 50)).toBeCloseTo(before, 0);
+  });
+
+  it("breaks off longer where the crossing is shallow, to stand as clear of the line", () => {
+    // A line 1 in 10 off the connector's own direction.
+    const d = breakAtCrossings("M0,0 H200", ["M50,-5 L150,5"]);
+    const [x1, x2] = [Number(/L([\d.]+),0 M/.exec(d)![1]), Number(/ M([\d.]+),0/.exec(d)![1])];
+    expect(100 - x1).toBeCloseTo(30.1, 0);
+    expect(x2 - 100).toBeCloseTo(30.1, 0);
+  });
+
+  it("caps the break of a crossing that is all but parallel", () => {
+    const d = breakAtCrossings("M0,0 H400", ["M0,-1 L400,1"]);
+    expect(d).toBe("M0,0 L164,0 M236,0 L400,0");
   });
 });

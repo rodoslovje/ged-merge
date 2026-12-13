@@ -7,8 +7,11 @@
 
 interface Point { x: number; y: number }
 
-/** A connector stops this far either side of a line it crosses. */
+/** A connector stops this far clear of a line it crosses — measured square to
+ *  that line, so a crossing at a shallow angle gets a longer break. */
 export const CROSSING_GAP = 3;
+/** The longest break either side of a crossing, however shallow. */
+const MAX_BREAK = 36;
 /** Straight pieces a curve is read as: of the connector being cut, and of the
  *  lines it may cross. */
 const CUT_STEPS = 96;
@@ -47,21 +50,26 @@ function polylines(d: string, steps: number): Point[][] {
 
 /** Where along `a→b` (0…1) the segment `c→d` crosses it, and where along
  *  `c→d`; nothing for parallel segments. */
-function crossing(a: Point, b: Point, c: Point, d: Point): { t: number; u: number } | undefined {
+function crossing(a: Point, b: Point, c: Point, d: Point): { t: number; u: number; sin: number } | undefined {
   const [rx, ry, sx, sy] = [b.x - a.x, b.y - a.y, d.x - c.x, d.y - c.y];
   const den = rx * sy - ry * sx;
   if (Math.abs(den) < EPS) return undefined;
   const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / den;
   const u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / den;
-  return { t, u };
+  return { t, u, sin: Math.abs(den) / (Math.hypot(rx, ry) * Math.hypot(sx, sy)) };
 }
+
+/** Which side of the line through `a` and `b` the point `p` lies on: its sign. */
+const side = (a: Point, b: Point, p: Point) => Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
 
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /**
- * `d` with a break of `gap` either side of every place it crosses one of
- * `others`; `d` itself when it crosses none. A line that only touches the
- * connector — ends on it, or leaves from its end — is not a crossing. A cut
+ * `d` with a break either side of every place it crosses one of `others`,
+ * wide enough to stand `gap` clear of the line crossed; `d` itself when it
+ * crosses none. A line that only touches the
+ * connector — ends on it, leaves from its end, or runs along it until one of
+ * them turns away — is not a crossing. A cut
  * path comes back as straight pieces, its curves included.
  */
 export function breakAtCrossings(d: string, others: readonly string[], gap: number = CROSSING_GAP): string {
@@ -73,7 +81,7 @@ export function breakAtCrossings(d: string, others: readonly string[], gap: numb
   for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
   const total = along[along.length - 1];
 
-  const cuts: number[] = [];
+  const cuts: { at: number; half: number }[] = [];
   for (const other of others) {
     if (other === d) continue;
     const lines = polylines(other, OTHER_STEPS);
@@ -95,14 +103,19 @@ export function breakAtCrossings(d: string, others: readonly string[], gap: numb
           const lo = j === 1 ? EPS : 0;
           const hi = j === line.length - 1 ? 1 - EPS : 1;
           if (hit.u < lo || hit.u >= hi) continue;
+          // At a corner — the connector's or the line's — the two cross only
+          // if one really passes to the other side: a connector that turns
+          // off a line it ran along has not crossed it.
+          if (hit.t < EPS && i > 1 && side(line[j - 1], line[j], pts[i - 2]) * side(line[j - 1], line[j], b) >= 0) continue;
+          if (hit.u < EPS && j > 1 && side(a, b, line[j - 2]) * side(a, b, line[j]) >= 0) continue;
           const at = along[i - 1] + hit.t * (along[i] - along[i - 1]);
-          if (at > gap && at < total - gap) cuts.push(at);
+          if (at > gap && at < total - gap) cuts.push({ at, half: Math.min(gap / hit.sin, MAX_BREAK) });
         }
       }
     }
   }
   if (cuts.length === 0) return d;
-  cuts.sort((m, n) => m - n);
+  cuts.sort((m, n) => m.at - n.at);
 
   /** The point `s` along the connector. */
   const pointAt = (s: number): Point => {
@@ -118,9 +131,9 @@ export function breakAtCrossings(d: string, others: readonly string[], gap: numb
   };
   const pieces: string[] = [];
   let from = 0;
-  for (const cut of cuts) {
-    if (cut - gap > from) pieces.push(piece(from, cut - gap));
-    from = Math.max(from, cut + gap);
+  for (const { at, half } of cuts) {
+    if (at - half > from) pieces.push(piece(from, at - half));
+    from = Math.max(from, at + half);
   }
   if (from < total) pieces.push(piece(from, total));
   return pieces.join(" ");

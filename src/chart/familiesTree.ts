@@ -328,6 +328,10 @@ export function layoutFamilies(
   };
 }
 
+/** How far a link stops clear of a line it crosses: the boxed charts' lines
+ *  are heavier than the compact chart's hairlines. */
+const LINK_GAP = 5;
+
 /** A link's connector. A curve is the trees' own; an elbow turns a quarter of
  *  the way into the gap between the generations rather than halfway, where it
  *  would run along the bus of the family it passes and read as part of it. */
@@ -356,7 +360,7 @@ export function flattenFamilies(
   // A link breaks off where it crosses a family's line, or a link before it.
   const lines = edges.map((e) => e.d);
   for (const { from, to } of laid.links) {
-    const d = breakAtCrossings(linkPath(from, to, alignment, connector, nodeH), lines);
+    const d = breakAtCrossings(linkPath(from, to, alignment, connector, nodeH), lines, LINK_GAP);
     edges.push({ id: `${from.key}->${to.key}`, d });
     lines.push(d);
   }
