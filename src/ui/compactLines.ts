@@ -1,6 +1,7 @@
 import type { TreeNode } from "../chart/personTree";
 import { ANCESTOR_KEY_PREFIX } from "../chart/treeLayout";
-import { layoutCompact, layoutCompactBowtie, type CompactLaid, type CompactLine, type CompactNote, type CompactWidths } from "../chart/compactTree";
+import type { FamiliesTree } from "../chart/familiesTree";
+import { layoutCompact, layoutCompactBowtie, layoutCompactFamilies, type CompactLaid, type CompactLine, type CompactNote, type CompactWidths } from "../chart/compactTree";
 import { ageStandalone, formatMarriage, lifespanLine, MARRIAGE_SYMBOL } from "../chart/nodeDisplay";
 import type { Translate } from "../locales/i18n";
 import { compactLineWidth, compactNoteWidth } from "./CompactTreeSvg";
@@ -21,10 +22,13 @@ export interface CompactDisplay {
   privacyLiving: boolean;
 }
 
-/** What is drawn: one direction's tree, or both from the same root. */
+/** What is drawn: one direction's tree, both from the same root, or the
+ *  root's four families. */
 export type CompactSource =
   | { tree: TreeNode; mode: "ancestors" | "descendants" }
-  | { both: { ancestors: TreeNode; descendants: TreeNode } };
+  | { both: { ancestors: TreeNode; descendants: TreeNode } }
+  /** The 4 Families chart, of at least one tree. */
+  | { families: FamiliesTree };
 
 /** A laid-out compact tree with the line of each drawn position, by its key. */
 export type CompactChart = Omit<CompactLaid, "notes"> & {
@@ -107,6 +111,11 @@ export function layCompact(
     ancestral = true;
     walk(ancestors);
     return chart(layoutCompactBowtie(ancestors, descendants, widthOf));
+  }
+  if ("families" in source) {
+    const { trees, links, rootKey } = source.families;
+    trees.forEach((f) => walk(f.tree));
+    return chart(layoutCompactFamilies(trees, links, rootKey, widthOf));
   }
   ancestral = source.mode === "ancestors";
   walk(source.tree);

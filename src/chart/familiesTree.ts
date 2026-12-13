@@ -17,6 +17,11 @@
 // between the two halves, with the root's own family below them, and the only
 // connectors that cross anything are the two from the outer families.
 //
+// The compact chart (`compactTree.ts`) stands the trees one below another
+// instead, as lines of text, and asks for them `stacked`: the root's line is
+// then the last of its brothers and sisters on both halves, so that no family's
+// trunk runs past the line a connector arrives at.
+//
 // Pure: no React, no DOM.
 
 import type { Dataset, Individual } from "../gedcom/types";
@@ -129,6 +134,7 @@ export function buildFamiliesTree(
   ds: Dataset,
   nameOf?: NameFormatter,
   maxPeople = COMPLETE_MAX_PEOPLE,
+  stacked = false,
 ): FamiliesTree {
   const ped = pedigree(root, ds, FAMILY_GENERATIONS);
   const built = buildPanels(t, root, ds, nameOf, maxPeople, buildOrder(ped).map((l) => l.person));
@@ -160,9 +166,10 @@ export function buildFamiliesTree(
     const key = built.lineKey.get(line.person.id);
     const own = key ? spots.get(key) : undefined;
     if (!own?.parent) continue;
-    // The root's line keeps to the inner edge of its half.
+    // The root's line keeps to the inner edge of its half (the lower one of
+    // its tree, when they are stacked).
     if (line.side !== "root" && pull(own.parent.children, own.node)) {
-      if (line.side === "left") own.parent.children.push(own.node);
+      if (line.side === "left" || stacked) own.parent.children.push(own.node);
       else own.parent.children.unshift(own.node);
     }
     // The couple this person hangs under: `spouse` is the parent drawn as a

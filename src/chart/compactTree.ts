@@ -25,6 +25,11 @@ const TEXT_GAP = 3;
  *  families of one person never share a line. */
 const TRUNK_STEP = 5;
 const TRUNK_MAX = 3;
+/** A link between two families turns this far left of the column it reaches:
+ *  clear of every trunk there. */
+const LINK_STEP = TRUNK_MAX * TRUNK_STEP + 6;
+/** Empty lanes between two families' trees. */
+const FAMILY_GAP = 2;
 
 /** One line of the compact tree, as text: the marriage ahead of a spouse's
  *  name, the name, the lifespan (`approx` — which of its years are not exact),
@@ -74,7 +79,16 @@ export interface CompactLaid {
   notes: CompactNote[];
 }
 
-interface Slot { node: TreeNode; depth: number; lane: number; note?: number; groups: Group[]; partners: Slot[] }
+interface Slot {
+  node: TreeNode;
+  depth: number;
+  lane: number;
+  note?: number;
+  groups: Group[];
+  partners: Slot[];
+  /** A spouse whose children hang from the person's line rather than their own. */
+  exit?: Slot;
+}
 /** One family's children and the line they hang from. */
 interface Group { from: Slot; kids: Slot[]; union?: number }
 
@@ -89,6 +103,23 @@ interface Measured {
   extent: number;
 }
 
+/** Where a tree starts, when it is one of several on a chart: its top
+ *  person's column and lane, the column widths the trees share, and every
+ *  slot by its node's key. */
+interface Shared { depth: number; lane: number; colWidth: number[]; slots: Map<string, Slot> }
+
+const midY = (s: Slot) => s.lane * COMPACT_ROW_H + COMPACT_ROW_H / 2;
+
+/** Each column's trunk, the first at 0, and how far the columns reach. */
+function columns(colWidth: number[]): Pick<Measured, "colX" | "extent"> {
+  const colX: number[] = [];
+  for (let d = 0; d < colWidth.length; d++) {
+    colX[d] = d === 0 ? 0 : colX[d - 1] + COMPACT_STUB + (colWidth[d - 1] ?? 0) + COL_GAP;
+  }
+  const last = colWidth.length - 1;
+  return { colX, extent: colX[last] + COMPACT_STUB + (colWidth[last] ?? 0) };
+}
+
 /**
  * Give every person of `root` a lane and a column.
  *
@@ -99,8 +130,8 @@ interface Measured {
  * A note takes the lane above its person: a lane of its own, or the empty one
  * that already parts two branches.
  */
-function measure(root: TreeNode, { line: widthOf, note: noteOf }: CompactWidths): Measured {
-  const colWidth: number[] = [];
+function measure(root: TreeNode, { line: widthOf, note: noteOf }: CompactWidths, shared?: Shared): Measured {
+  const colWidth = shared?.colWidth ?? [];
   const widen = (depth: number, width: number) => {
     colWidth[depth] = Math.max(colWidth[depth] ?? 0, width);
   };
@@ -110,13 +141,19 @@ function measure(root: TreeNode, { line: widthOf, note: noteOf }: CompactWidths)
   const place = (node: TreeNode, depth: number, lane: number): { slot: Slot; bottom: number } => {
     widen(depth, widthOf(node));
     const slot: Slot = { node, depth, lane, groups: [], partners: [] };
+    shared?.slots.set(node.key, slot);
     let next = lane + 1;
-    slot.partners = node.partners.map((p) => {
+    slot.partners = node.partners.map((p, i) => {
       widen(depth, widthOf(p));
       const noteW = noteOf?.(p);
       if (noteW !== undefined) widen(depth, noteW);
       const note = noteW !== undefined ? next++ : undefined;
-      return { node: p, depth, lane: next++, note, groups: [], partners: [] };
+      const partner: Slot = { node: p, depth, lane: next++, note, groups: [], partners: [] };
+      // The first family leaves from the person, as a couple's children do on
+      // paper; any further one from the spouse it belongs to.
+      if (i === 0 && node.children.length === 0) partner.exit = slot;
+      shared?.slots.set(p.key, partner);
+      return partner;
     });
     let cursor = lane;
     let gapDue = false;
@@ -140,23 +177,13 @@ function measure(root: TreeNode, { line: widthOf, note: noteOf }: CompactWidths)
       slot.groups.push(group);
     };
     family(slot, node.children);
-    node.partners.forEach((p, i) => {
-      // The first family leaves from the person, as a couple's children do on
-      // paper; any further one from the spouse it belongs to.
-      family(slot.groups.length === 0 && i === 0 ? slot : slot.partners[i], p.children, i);
-    });
+    node.partners.forEach((p, i) => family(slot.partners[i].exit ?? slot.partners[i], p.children, i));
     const bottom = Math.max(next, cursor);
     lanes = Math.max(lanes, bottom);
     return { slot, bottom };
   };
-  const top = place(root, 0, 0).slot;
-
-  const colX: number[] = [];
-  for (let d = 0; d < colWidth.length; d++) {
-    colX[d] = d === 0 ? 0 : colX[d - 1] + COMPACT_STUB + colWidth[d - 1] + COL_GAP;
-  }
-  const last = colWidth.length - 1;
-  return { top, colX, colWidth, lanes, extent: colX[last] + COMPACT_STUB + colWidth[last] };
+  const top = place(root, shared?.depth ?? 0, shared?.lane ?? 0).slot;
+  return { top, colWidth, lanes, ...columns(colWidth) };
 }
 
 /**
@@ -170,7 +197,6 @@ function draw(m: Measured, { line: widthOf, note: noteOf }: CompactWidths, ox: n
   // root's line as far to its left as an ordinary one does to the right.
   const at = (x: number) => (mirror ? ox + 2 * COMPACT_STUB - x : ox + x);
   const prefix = mirror ? ANCESTOR_KEY_PREFIX : "";
-  const midY = (s: Slot) => s.lane * COMPACT_ROW_H + COMPACT_ROW_H / 2;
   const placeNode = (s: Slot): Placed => {
     const colX = m.colX[s.depth];
     const placed: Placed = {
@@ -258,6 +284,53 @@ export function layoutCompactBowtie(
     root,
     width: ox + d.extent + PAD * 2,
     height: Math.max(a.lanes, d.lanes) * COMPACT_ROW_H + PAD * 2,
+    flat,
+    notes,
+  };
+}
+
+/**
+ * The compact 4 Families chart (see `familiesTree.ts`): every family's tree as
+ * {@link layoutCompact} draws it, one below another, the generations sharing
+ * their columns — a tree starts as many columns in as its top person is
+ * generations below the oldest one drawn. A link is drawn as a child's
+ * connector is, from the parent's line in one tree to the line the child has
+ * beside their spouse in another. `trees` holds at least one.
+ */
+export function layoutCompactFamilies(
+  trees: { tree: TreeNode; level: number }[],
+  links: { from: string; to: string }[],
+  rootKey: string | undefined,
+  widths: CompactWidths,
+): CompactLaid {
+  const oldest = Math.max(...trees.map((f) => f.level));
+  const shared = { colWidth: [] as number[], slots: new Map<string, Slot>() };
+  let lane = 0;
+  const measured = trees.map(({ tree, level }) => {
+    const m = measure(tree, widths, { ...shared, depth: oldest - level, lane });
+    lane = m.lanes + FAMILY_GAP;
+    return m;
+  });
+  const cols = columns(shared.colWidth);
+  const flat: Flat = { nodes: [], edges: [] };
+  const notes: CompactNote[] = [];
+  const tops = measured.map((m) => draw({ ...m, ...cols }, widths, 0, false, flat, notes));
+  for (const { from, to } of links) {
+    const parent = shared.slots.get(from);
+    const child = shared.slots.get(to);
+    if (!parent || !child) continue;
+    const out = parent.exit ?? parent;
+    const fromX = cols.colX[out.depth] + COMPACT_STUB + widths.line(out.node) + TEXT_GAP;
+    const childX = cols.colX[child.depth];
+    flat.edges.push({
+      id: `${from}->${to}`,
+      d: `M${fromX},${midY(out)} H${childX - LINK_STEP} V${midY(child)} H${childX + COMPACT_STUB - TEXT_GAP}`,
+    });
+  }
+  return {
+    root: (rootKey ? flat.nodes.find((n) => n.key === rootKey) : undefined) ?? tops[0],
+    width: cols.extent + PAD * 2,
+    height: (lane - FAMILY_GAP) * COMPACT_ROW_H + PAD * 2,
     flat,
     notes,
   };

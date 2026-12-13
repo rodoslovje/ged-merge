@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TreeNode } from "./personTree";
-import { COMPACT_ROW_H, COMPACT_STUB, compactSegments, layoutCompact, layoutCompactBowtie } from "./compactTree";
+import { COMPACT_ROW_H, COMPACT_STUB, compactSegments, layoutCompact, layoutCompactBowtie, layoutCompactFamilies } from "./compactTree";
 
 function node(key: string, children: TreeNode[] = [], partners: TreeNode[] = []): TreeNode {
   return { key, status: "main-only", name: key, years: "", living: false, sex: "U", detail: "", children, partners } as TreeNode;
@@ -116,6 +116,54 @@ describe("layoutCompactBowtie", () => {
     expect(at("root").y).toBe(0);
     expect(at("a:father").y).toBe(0);
     expect(at("kid").y).toBe(0);
+  });
+});
+
+describe("layoutCompactFamilies", () => {
+  // Two families: the husband's, from his grandparents down, and the wife's,
+  // whose top couple is a generation younger. The wife is drawn beside her
+  // husband, and her parents' tree sends a link there.
+  const his = node("old", [], [node("older", [node("grandpa", [], [node("grandma", [node("uncle"), node("husband", [], [node("wife", [node("kid")])])])])])]);
+  const hers = node("her-father", [], [node("her-mother", [node("her-brother-in-law")])]);
+  const laid = layoutCompactFamilies(
+    [{ tree: his, level: 3 }, { tree: hers, level: 2 }],
+    [{ from: "her-mother", to: "wife" }],
+    "kid",
+    width,
+  );
+
+  it("stands the trees one below another, two lanes apart", () => {
+    // The husband's family takes three lanes: uncle, husband, wife.
+    expect(lane(laid, "old")).toBe(0);
+    expect(lane(laid, "wife")).toBe(2);
+    expect(lane(laid, "her-father")).toBe(5);
+    expect(lane(laid, "her-mother")).toBe(6);
+    expect(laid.height).toBe(7 * COMPACT_ROW_H + 48);
+  });
+
+  it("lines the generations up across the trees", () => {
+    expect(col(laid, "old")).toBe(0);
+    expect(col(laid, "her-father")).toBe(col(laid, "grandpa"));
+    expect(col(laid, "her-brother-in-law")).toBe(col(laid, "husband"));
+    // A column is as wide as its longest line in any tree.
+    expect(col(laid, "kid")).toBe(col(laid, "husband") + COMPACT_STUB + lineWidth(node("her-brother-in-law")) + 28);
+  });
+
+  it("opens on the root", () => {
+    expect(laid.root.key).toBe("kid");
+  });
+
+  it("draws a link from the line the family hangs from to the child's line", () => {
+    const link = laid.flat.edges.find((e) => e.id === "her-mother->wife")!;
+    const y = (key: string) => lane(laid, key) * COMPACT_ROW_H + COMPACT_ROW_H / 2;
+    // The couple's children leave from the father's line, and so does the link.
+    const start = col(laid, "her-father") + COMPACT_STUB + lineWidth(node("her-father")) + 3;
+    expect(link.d.startsWith(`M${start},${y("her-father")} H`)).toBe(true);
+    expect(link.d.endsWith(` V${y("wife")} H${col(laid, "wife") + COMPACT_STUB - 3}`)).toBe(true);
+    // It turns left of every trunk of the column it reaches.
+    const turn = Number(/ H([\d.]+) V/.exec(link.d)![1]);
+    expect(turn).toBeLessThan(col(laid, "wife") - 15);
+    expect(turn).toBeGreaterThan(start);
   });
 });
 

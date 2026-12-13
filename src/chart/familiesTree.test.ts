@@ -4,6 +4,8 @@ import { parseGedcom } from "../gedcom/parser";
 import { familiesCount } from "./completeTree";
 import { buildFamiliesTree, flattenFamilies, layoutFamilies } from "./familiesTree";
 import { COL_STEP, NODE_H, ROW_GAP, type Placed } from "./treeLayout";
+import { COMPACT_ROW_H, layoutCompactFamilies } from "./compactTree";
+import type { TreeNode } from "./personTree";
 
 const tr = (key: string) => key;
 const wrap = (body: string) => `0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n${body}0 TRLR\n`;
@@ -180,5 +182,41 @@ describe("layoutFamilies", () => {
     expect(repeats.map((n) => n.main!.id).sort()).toEqual(["@G1@", "@G2@"]);
     const keys = new Set(flat.nodes.map((n) => n.key));
     for (const n of repeats) expect(keys.has(n.repeatOf!)).toBe(true);
+  });
+});
+
+describe("the compact 4 Families chart", () => {
+  const stacked = buildFamiliesTree(tr, FOUR.individuals.get("@R@")!, FOUR, undefined, undefined, true);
+  const laid = layoutCompactFamilies(stacked.trees, stacked.links, stacked.rootKey, { line: (n: TreeNode) => n.name.length * 7 });
+  const at = (id: string) => laid.flat.nodes.filter((n) => n.main?.id === id);
+  const lane = (id: string) => at(id)[0].y / COMPACT_ROW_H;
+
+  it("draws each person once and opens on the root", () => {
+    for (const id of ["@G1@", "@G2@", "@G3@", "@G4@", "@F@", "@M@", "@R@"]) expect(at(id)).toHaveLength(1);
+    expect(laid.flat.nodes.some((n) => n.repeat)).toBe(false);
+    expect(laid.root.main?.id).toBe("@R@");
+  });
+
+  it("stands the four families one below another, the generations in columns", () => {
+    const tops = ["@P1@", "@P2@", "@P3@", "@P4@"];
+    expect(tops.map(lane)).toEqual([...tops.map(lane)].sort((a, b) => a - b));
+    expect(new Set(tops.map((id) => at(id)[0].x)).size).toBe(1);
+    expect(at("@G1@")[0].x).toBe(at("@G4@")[0].x);
+    expect(at("@F@")[0].x).toBe(at("@M@")[0].x);
+  });
+
+  it("keeps the root's line last of its brothers and sisters on both halves", () => {
+    // No trunk then runs past the spouse's line below it, where a link arrives.
+    for (const i of [2, 3]) {
+      expect(lane(`@G${i}@`)).toBeGreaterThan(lane(`@E${i}@`));
+      expect(lane(`@G${i}@`)).toBeGreaterThan(lane(`@L${i}@`));
+    }
+    expect(lane("@F@")).toBeGreaterThan(lane("@FU@"));
+  });
+
+  it("joins the families with a link per couple of the root's line", () => {
+    const linked = stacked.links.map((l) => laid.flat.nodes.find((n) => n.key === l.to)?.main?.id).sort();
+    expect(linked).toEqual(["@G1@", "@G4@", "@M@"]);
+    for (const l of stacked.links) expect(laid.flat.edges.some((e) => e.id === `${l.from}->${l.to}`)).toBe(true);
   });
 });
