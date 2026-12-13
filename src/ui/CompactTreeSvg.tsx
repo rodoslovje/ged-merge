@@ -73,7 +73,7 @@ export const CompactTreeSvg = memo(function CompactTreeSvg({
     <svg className="tree-svg compact-tree" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img">
       <g transform={`translate(${PAD},${PAD})`}>
         {flat.edges.map((e) => (
-          <path key={e.id} className="tree-edge compact-edge" d={e.d} />
+          <path key={e.id} className={`tree-edge compact-edge${e.link ? " compact-link" : ""}`} d={e.d} />
         ))}
         {notes?.map((note) => (
           <text key={note.key} className="compact-line compact-note" x={note.x + COMPACT_STUB} y={note.y + COMPACT_ROW_H / 2} dominantBaseline="central">
