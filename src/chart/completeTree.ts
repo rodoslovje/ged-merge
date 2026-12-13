@@ -220,6 +220,31 @@ export function connectedCount(ds: Dataset, rootId: string): number {
   return seen.size;
 }
 
+/** How many people the families scope draws for `rootId`, uncapped: the
+ *  descendants of each family's top person and the people they married. A walk
+ *  over the ids, like {@link connectedCount}. */
+export function familiesCount(ds: Dataset, rootId: string): number {
+  const root = ds.individuals.get(rootId);
+  if (!root) return 0;
+  const seen = new Set<string>();
+  const walked = new Set<string>();
+  const stack = familyTops(root, ds, FAMILY_GENERATIONS).map((p) => p.id);
+  while (stack.length) {
+    const id = stack.pop()!;
+    const p = ds.individuals.get(id);
+    if (!p || walked.has(id)) continue;
+    walked.add(id);
+    seen.add(id);
+    for (const famId of p.spouseOf) {
+      const fam = ds.families.get(famId);
+      if (!fam) continue;
+      for (const spouse of [fam.husband, fam.wife]) if (spouse && ds.individuals.has(spouse)) seen.add(spouse);
+      stack.push(...fam.children);
+    }
+  }
+  return seen.size;
+}
+
 // ─── Layout ───────────────────────────────────────────────────────────────────
 
 /** Height of a panel's title band, above its tree. */

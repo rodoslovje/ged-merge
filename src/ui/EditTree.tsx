@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Dataset } from "../gedcom/types";
 import { emptyDataset } from "../gedcom/builder";
 import { buildPersonTree, countTreePeople, pruneTree, someTreeNode, treeDepth, type TreeMode, type TreeNode } from "../chart/personTree";
-import { buildCompleteTree, connectedCount, flattenComplete, layoutComplete, type CompleteLaid, type CompleteScope } from "../chart/completeTree";
+import { buildCompleteTree, connectedCount, familiesCount, flattenComplete, layoutComplete, type CompleteLaid, type CompleteScope } from "../chart/completeTree";
 import { buildFamilyGraph, graphBranches } from "../chart/familyGraph";
 import {
   TEXT_X_PHOTO,
@@ -361,6 +361,10 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
     () => (onCompleteChange ? connectedCount(mainDs, currentRootId) : 0),
     [onCompleteChange, mainDs, currentRootId],
   );
+  const familiesPeople = useMemo(
+    () => (onCompleteChange ? familiesCount(mainDs, currentRootId) : 0),
+    [onCompleteChange, mainDs, currentRootId],
+  );
 
   // Ancestor / descendant head-counts for both directions, shown on the mode
   // buttons so the user can tell at a glance whether either way is worth opening.
@@ -661,9 +665,8 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
     // Layered only: the fan has no panels to lay the families out in.
     ...(onCompleteChange && !radial && !isCompact
       ? [{
-          // No head-count: it would take building the four trees to know it.
           key: "families" as const,
-          label: t("tree.families"),
+          label: <>{t("tree.families")}<span className="tree-mode-count">{familiesPeople}</span></>,
           title: t("tree.families.tooltip"),
         }, {
           key: "complete" as const,

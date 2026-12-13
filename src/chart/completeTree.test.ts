@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildDataset } from "../gedcom/builder";
 import { parseGedcom } from "../gedcom/parser";
 import type { TreeNode } from "./personTree";
-import { buildCompleteTree, connectedCount, layoutComplete, packSkyline } from "./completeTree";
+import { buildCompleteTree, connectedCount, familiesCount, layoutComplete, packSkyline } from "./completeTree";
 
 const tr = (key: string) => key;
 const wrap = (body: string) => `0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n${body}0 TRLR\n`;
@@ -202,6 +202,14 @@ describe("buildCompleteTree, families scope", () => {
     expect(t.panels.map((p) => p.tree.main?.id)).toEqual(["@P@"]);
     const lines = t.panels.flatMap((p) => nodes(p.tree)).filter((x) => !x.partner && !x.n.repeat).map((x) => x.n.main!.id);
     expect(new Set(lines).size).toBe(lines.length);
+    expect(familiesCount(cousins, "@Z@")).toBe(t.people);
+  });
+
+  it("is counted by familiesCount without building it", () => {
+    expect(familiesCount(FOUR, "@R@")).toBe(tree.people);
+    expect(familiesCount(FOUR, "@F@")).toBe(build(FOUR, "@F@").people);
+    expect(familiesCount(DS, "@R@")).toBe(build(DS, "@R@").people);
+    expect(familiesCount(DS, "@nobody@")).toBe(0);
   });
 });
 
