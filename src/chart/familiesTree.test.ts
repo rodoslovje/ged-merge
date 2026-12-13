@@ -16,7 +16,7 @@ const indi = (id: string, name: string, sex: string, links = "") => `0 @${id}@ I
 // grandparent G and two more children, one born before G (E) and one after
 // (L). Rok has an uncle on either side (FU, MU) and a wife whose father is on
 // file. `extra` adds people and families for a case of its own.
-const four = (extra = "", g1Links = "") =>
+const four = (extra = "", g1Links = "", g2Links = "") =>
   dataset(
     wrap(
       [1, 2, 3, 4]
@@ -25,7 +25,7 @@ const four = (extra = "", g1Links = "") =>
             indi(`P${i}`, `Praded${i} /Rod${i}/`, "M", `1 FAMS @A${i}@\n`) +
             indi(`Q${i}`, `Prababica${i} /Tuja${i}/`, "F", `1 FAMS @A${i}@\n`) +
             indi(`E${i}`, `Starejsi${i} /Rod${i}/`, "M", `1 FAMC @A${i}@\n`) +
-            indi(`G${i}`, `Stari${i} /Rod${i}/`, i % 2 ? "M" : "F", `1 FAMC @A${i}@\n1 FAMS @B${i < 3 ? 1 : 2}@\n${i === 1 ? g1Links : ""}`) +
+            indi(`G${i}`, `Stari${i} /Rod${i}/`, i % 2 ? "M" : "F", `1 FAMC @A${i}@\n1 FAMS @B${i < 3 ? 1 : 2}@\n${i === 1 ? g1Links : i === 2 ? g2Links : ""}`) +
             indi(`L${i}`, `Mlajsi${i} /Rod${i}/`, "F", `1 FAMC @A${i}@\n`) +
             `0 @A${i}@ FAM\n1 HUSB @P${i}@\n1 WIFE @Q${i}@\n1 CHIL @E${i}@\n1 CHIL @G${i}@\n1 CHIL @L${i}@\n`,
         )
@@ -168,16 +168,36 @@ describe("layoutFamilies", () => {
     expect(s.one("@GF@").x).toBe(s.one("@GM@").x);
   });
 
-  it("keeps a spouse's copy that carries another marriage, as a repeat", () => {
-    // Rok's father's father married twice; his first family stays in his own tree.
-    const twice = four(
-      indi("W0", "Prva /Zena/", "F", "1 FAMS @B0@\n") + indi("H", "Polbrat /Rod1/", "M", "1 FAMC @B0@\n") + "0 @B0@ FAM\n1 HUSB @G1@\n1 WIFE @W0@\n1 CHIL @H@\n",
+  // Rok's father's father married twice; only his own tree can draw his first family.
+  const twice = (g2Links = "", extra = "") =>
+    four(
+      indi("W0", "Prva /Zena/", "F", "1 FAMS @B0@\n") + indi("H", "Polbrat /Rod1/", "M", "1 FAMC @B0@\n") + "0 @B0@ FAM\n1 HUSB @G1@\n1 WIFE @W0@\n1 CHIL @H@\n" + extra,
       "1 FAMS @B0@\n",
+      g2Links,
     );
-    const { flat, at, laid } = boxes(twice);
+
+  it("draws a couple in the tree of the spouse who married twice, everyone once", () => {
+    const { flat, at, one, laid } = boxes(twice());
+    const ids = flat.nodes.map((n) => n.main!.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(flat.nodes.some((n) => n.repeat)).toBe(false);
+    // The grandmother stands beside her husband, linked to her parents.
+    expect(laid.links.map((l) => `${l.from.main!.id}>${l.to.main!.id}`).sort()).toEqual(["@G4@>@M@", "@Q2@>@G2@", "@Q4@>@G4@"]);
+    expect(laid.trees[0].partners[0].children.map((c) => c.main!.id)).toEqual(["@E1@", "@L1@", "@G1@"]);
+    const g1 = one("@G1@");
+    expect(g1.partners.map((p) => p.main!.id)).toEqual(["@W0@", "@G2@"]);
+    expect(g1.partners[0].children.map((c) => c.main!.id)).toEqual(["@H@"]);
+    expect(g1.partners[1].children.map((c) => c.main!.id)).toEqual(["@FU@", "@F@"]);
+    expect(at("@R@")).toHaveLength(1);
+  });
+
+  it("keeps a repeat only where both of a couple married twice", () => {
+    const both = twice(
+      "1 FAMS @B9@\n",
+      indi("H9", "Drugi /Moz/", "M", "1 FAMS @B9@\n") + "0 @B9@ FAM\n1 HUSB @H9@\n1 WIFE @G2@\n",
+    );
+    const { flat, at } = boxes(both);
     expect(at("@G1@")).toHaveLength(2);
-    expect(at("@H@")).toHaveLength(1);
-    expect(laid.links.map((l) => l.to.main!.id).sort()).toEqual(["@G4@", "@M@"]);
     const repeats = flat.nodes.filter((n) => n.repeat);
     expect(repeats.map((n) => n.main!.id).sort()).toEqual(["@G1@", "@G2@"]);
     const keys = new Set(flat.nodes.map((n) => n.key));

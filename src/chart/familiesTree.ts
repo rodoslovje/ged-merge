@@ -9,6 +9,9 @@
 // Where two of them meet in a marriage of the root's ancestors, the couple is
 // drawn in one tree only; the other tree gives up its copy of the spouse and
 // sends a connector across to the spouse's box instead (a "link").
+// A spouse with another family keeps their place, since only their own tree
+// can draw it: the couple is then drawn there, and the other one gives up
+// their copy.
 //
 // For the links to stay short the root's line hugs the middle of the chart:
 // on the father's half every ancestor is the last of their brothers and
@@ -189,14 +192,37 @@ export function buildFamiliesTree(
     const copy = copyKey ? spots.get(copyKey) : undefined;
     if (!copy?.parent || copy.partner) continue;
     const { node } = copy;
-    const onlyThisUnion =
-      node.children.length === 0 && node.partners.length === 1 && !!node.partners[0].repeat && node.partners[0].repeatOf === spouse.key;
-    if (!onlyThisUnion || !pull(copy.parent.children, node)) continue;
-    links.push({ from: copy.parent.key, to: spouse.key });
-    moved.set(node.key, spouse.key);
-    delete spouse.repeat;
-    delete spouse.repeatOf;
-    if (before && person.partners.length === 1) partnerFirst.add(person.key);
+    // The copy's box for this same union: the person again, as a repeat.
+    const twin = node.partners.find((p) => p.repeat && p.repeatOf === spouse.key);
+    if (!twin) continue;
+    if (node.children.length === 0 && node.partners.length === 1) {
+      if (!pull(copy.parent.children, node)) continue;
+      links.push({ from: copy.parent.key, to: spouse.key });
+      moved.set(node.key, spouse.key);
+      delete spouse.repeat;
+      delete spouse.repeatOf;
+      if (before && person.partners.length === 1) partnerFirst.add(person.key);
+      continue;
+    }
+    // The spouse has another family, which only their own tree can draw. The
+    // couple then moves there, beside it, and it is the person who gives up
+    // their place among their brothers and sisters — when they have no other
+    // family themselves.
+    const from = spots.get(person.key);
+    if (!from?.parent || from.partner || person.children.length || person.partners.length !== 1) continue;
+    if (!pull(from.parent.children, person)) continue;
+    twin.children = spouse.children;
+    for (const child of twin.children) spots.get(child.key)!.parent = twin;
+    delete twin.repeat;
+    delete twin.repeatOf;
+    links.push({ from: from.parent.key, to: twin.key });
+    moved.set(person.key, twin.key);
+    moved.set(spouse.key, node.key);
+    // The box faces the person's own family: after this tree on the father's
+    // half, before it otherwise.
+    pull(node.partners, twin);
+    if (before) node.partners.push(twin);
+    else node.partners.unshift(twin);
   }
   // A repeat that pointed at a copy given up points at the box that replaced it.
   spots.forEach(({ node }) => {
