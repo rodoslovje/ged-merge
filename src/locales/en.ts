@@ -2423,6 +2423,8 @@ export const en = {
   "tree.both.tooltip": "Ancestors on one side of the person, descendants on the other",
   "tree.complete": "Complete",
   "tree.complete.tooltip": "Everyone connected to the person — blood relatives, their spouses and the spouses' families — in numbered trees, each family line drawn once",
+  "tree.families": "4 Families",
+  "tree.families.tooltip": "The families the person descends from — one numbered tree for each pair of great-grandparents, with all their descendants; the families of those who married in are left out",
   "tree.complete.truncated": "{{n}} people shown, the rest left out",
   "tree.complete.showAll": "Show all {{n}}",
   "tree.complete.showAll.tooltip": "Draw everyone connected to the person — on a large file the chart then takes several seconds to open and pans less smoothly",

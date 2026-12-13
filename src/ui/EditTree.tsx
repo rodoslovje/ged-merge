@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Dataset } from "../gedcom/types";
 import { emptyDataset } from "../gedcom/builder";
 import { buildPersonTree, countTreePeople, pruneTree, someTreeNode, treeDepth, type TreeMode, type TreeNode } from "../chart/personTree";
-import { buildCompleteTree, connectedCount, flattenComplete, layoutComplete, type CompleteLaid } from "../chart/completeTree";
+import { buildCompleteTree, connectedCount, flattenComplete, layoutComplete, type CompleteLaid, type CompleteScope } from "../chart/completeTree";
 import { buildFamilyGraph, graphBranches } from "../chart/familyGraph";
 import {
   TEXT_X_PHOTO,
@@ -91,8 +91,9 @@ const EMPTY_MAPS = {
   compareToMain: new Map<string, string>(),
 };
 
-/** The direction row's choices: a direction, or the Complete Tree. */
-type DirectionChoice = ChartDirection | "complete";
+/** The direction row's choices: a direction, or the Complete Tree in one of
+ *  its scopes (the root's four families, or everyone). */
+type DirectionChoice = ChartDirection | "families" | "complete";
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -113,11 +114,11 @@ interface Props {
    *  (including a round-trip through the relationship diagram). */
   direction: ChartDirection;
   onDirectionChange: (direction: ChartDirection) => void;
-  /** Draw the Complete Tree (everyone connected, see `completeTree.ts`) in place
-   *  of the direction — the layered chart only. Offered when the host can keep
-   *  the choice (`onCompleteChange`). */
-  complete?: boolean;
-  onCompleteChange?: (complete: boolean) => void;
+  /** Draw the Complete Tree (see `completeTree.ts`) in place of the direction,
+   *  for everyone connected or for the root's four families — the layered
+   *  chart only. Offered when the host can keep the choice (`onCompleteChange`). */
+  complete?: CompleteScope | null;
+  onCompleteChange?: (complete: CompleteScope | null) => void;
   /** The Charts-hub kind switcher, rendered in the controls row. */
   kindSwitcher?: React.ReactNode;
   /** Re-root on another person. The hub owns the root (and records it in browser
@@ -125,14 +126,14 @@ interface Props {
   onRootChange: (id: string) => void;
 }
 
-export function EditTree({ mainDs, rootId: currentRootId, startId, changedPersonIds, decisions, backLabel, onBack, onNavigate, direction, onDirectionChange, complete: completeChosen = false, onCompleteChange, kindSwitcher, onRootChange }: Props) {
+export function EditTree({ mainDs, rootId: currentRootId, startId, changedPersonIds, decisions, backLabel, onBack, onNavigate, direction, onDirectionChange, complete: completeChosen = null, onCompleteChange, kindSwitcher, onRootChange }: Props) {
   const { t } = useTranslation();
   // Identity-stable, so the memoized card contexts and the find box below don't
   // rebuild every render just because App passes a fresh callback.
   const changeRoot = useStableHandler(onRootChange);
   // A direction (button or A/D key) leaves the Complete Tree.
   const chooseDirection = useStableHandler((d: ChartDirection) => {
-    onCompleteChange?.(false);
+    onCompleteChange?.(null);
     onDirectionChange(d);
   });
 
@@ -157,7 +158,8 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // between the two, ancestors up and descendants down. `mode` is the one
   // direction the single-direction code paths still read.
   // The Complete Tree replaces the direction while chosen; the fan has none.
-  const complete = completeChosen && !radial && !isCompact;
+  const completeScope = radial || isCompact ? null : completeChosen;
+  const complete = completeScope !== null;
   const bowtie = direction === "both" && !complete;
   const mode: TreeMode = complete ? "descendants" : direction === "both" ? "ancestors" : direction;
   // The radial bowtie is a full circle whatever the shape setting says.
@@ -230,8 +232,8 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   const completeAll = completeAllFor === currentRootId;
   const completeTree = useMemo(() => {
     void dateDisplay;
-    return complete && rootPerson ? buildCompleteTree(t, rootPerson, mainDs, nameOf, completeAll ? Infinity : undefined) : undefined;
-  }, [complete, completeAll, t, rootPerson, mainDs, nameOf, dateDisplay]);
+    return completeScope && rootPerson ? buildCompleteTree(t, rootPerson, mainDs, nameOf, completeAll ? Infinity : undefined, completeScope) : undefined;
+  }, [completeScope, completeAll, t, rootPerson, mainDs, nameOf, dateDisplay]);
   // Kinship can only show when there's a start person to measure against, and
   // only for a chart with someone related to them on it; gate it so the box
   // height doesn't reserve an always-empty kinship row.
@@ -487,7 +489,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
 
   // Viewport, grab-to-pan, zoom, root re-centring, and node selection.
   const { canvasRef, zoomLayerRef, viewport, panning, scrollTo, scrollBy, canvasProps, selectedKey, setSelectedKey, selectNode, revealNode, zoom, zoomIn, zoomOut, resetZoom, setZoomTo, fitToScreen } =
-    useTreeCanvas(activeLaid, activeNodes, alignment, radial, nodeH, `${currentRootId}:${complete ? "complete" : bowtie ? "both" : mode}:${variant}:${alignment}`, bowtie || complete);
+    useTreeCanvas(activeLaid, activeNodes, alignment, radial, nodeH, `${currentRootId}:${completeScope ?? (bowtie ? "both" : mode)}:${variant}:${alignment}`, bowtie || complete);
 
   // Find-in-chart: every drawn position, in layout order (a shared ancestor is
   // drawn once per line of descent, so the same person yields several).
@@ -633,7 +635,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // or "Bowtie — Tree", plus "4 of 9 generations" while the limit is cutting —
   // on the page and in every export header, so a partial chart never passes
   // for a whole one.
-  const directionLabel = t(complete ? "tree.complete" : bowtie ? "tree.bowtie" : `tree.${mode}`);
+  const directionLabel = t(completeScope === "families" ? "tree.families" : complete ? "tree.complete" : bowtie ? "tree.bowtie" : `tree.${mode}`);
   const chartKind =
     `${directionLabel} — ${t(`tree.kind.${variant}`)}` +
     (limited ? ` · ${t("tree.gen.shown", { n: limit, of: shownDepth })}` : "") +
@@ -659,6 +661,11 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
     // Layered only: the fan has no panels to lay the families out in.
     ...(onCompleteChange && !radial && !isCompact
       ? [{
+          // No head-count: it would take building the four trees to know it.
+          key: "families" as const,
+          label: t("tree.families"),
+          title: t("tree.families.tooltip"),
+        }, {
           key: "complete" as const,
           label: <>{t("tree.complete")}<span className="tree-mode-count">{completeCount}</span></>,
           title: t("tree.complete.tooltip"),
@@ -729,8 +736,10 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
           <PedigreeVariantTabs hideShape={bowtie} compact />
           <Segmented
             label={t("tree.direction")}
-            value={complete ? "complete" : bowtie ? "both" : mode}
-            onChange={(k) => (k === "complete" ? onCompleteChange?.(true) : chooseDirection(k))}
+            value={completeScope === "families" ? "families" : complete ? "complete" : bowtie ? "both" : mode}
+            onChange={(k) =>
+              k === "complete" ? onCompleteChange?.("connected") : k === "families" ? onCompleteChange?.("families") : chooseDirection(k)
+            }
             items={directions}
           />
           {bowtie && radial && <FanSiblingsToggle />}
@@ -738,7 +747,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
       }
       controlsRight={
         <>
-          {completeTree?.truncated && (
+          {completeTree?.truncated && completeScope === "connected" && (
             <button
               className="nav-btn"
               onClick={() => setCompleteAllFor(currentRootId)}

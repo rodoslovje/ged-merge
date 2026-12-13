@@ -2531,6 +2531,8 @@ export const hr = {
   "tree.both.tooltip": "Preci s jedne strane osobe, potomci s druge",
   "tree.complete": "Cjelovito",
   "tree.complete.tooltip": "Svi koji su povezani s osobom: krvni srodnici, njihovi bračni drugovi i obitelji bračnih drugova. Prikazani su u numeriranim stablima, a svaka je loza nacrtana samo jednom.",
+  "tree.families": "4 obitelji",
+  "tree.families.tooltip": "Obitelji iz kojih osoba potječe: za svaki par pradjedova i prabaka nacrtano je jedno numerirano stablo sa svim potomcima tog para. Obitelji osoba koje su u njih ušle brakom izostavljene su.",
   "tree.complete.truncated": "prikazane osobe: {{n}}, ostale su izostavljene",
   "tree.complete.showAll": "Prikaži sve ({{n}})",
   "tree.complete.showAll.tooltip": "Nacrtaj sve koji su povezani s osobom. Kod velike datoteke dijagram se tada otvara nekoliko sekundi i pomiče se manje glatko.",

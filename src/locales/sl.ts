@@ -2697,6 +2697,8 @@ export const sl = {
   "tree.both.tooltip": "Predniki na eni strani osebe, potomci na drugi",
   "tree.complete": "Celotno",
   "tree.complete.tooltip": "Vsi, ki so povezani z osebo: krvni sorodniki, njihovi zakonci in družine zakoncev. Prikazani so v oštevilčenih drevesih, vsaka rodbina pa je izrisana le enkrat.",
+  "tree.families": "4 rodbine",
+  "tree.families.tooltip": "Rodbine, iz katerih izhaja oseba: za vsak par prastaršev je izrisano eno oštevilčeno drevo z vsemi potomci tega para. Rodbine priženjenih in primoženih oseb so izpuščene.",
   "tree.complete.truncated": "prikazanih oseb: {{n}}, ostale so izpuščene",
   "tree.complete.showAll": "Pokaži vse ({{n}})",
   "tree.complete.showAll.tooltip": "Izriši vse, ki so povezani z osebo. Pri veliki datoteki se diagram potem odpira nekaj sekund in se premika manj tekoče.",
