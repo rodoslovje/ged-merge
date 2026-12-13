@@ -252,6 +252,25 @@ describe("grid layout", () => {
     expect([P2.y, e.y, f.y]).toEqual([2 * ROW_STEP, 2 * ROW_STEP, 3 * ROW_STEP]);
   });
 
+  it("keeps a childless spouse beside the person, whatever the children's lanes", () => {
+    // A's own child c has a spouse S and a child g, taking lanes 0–1 in the
+    // next columns; the childless wife W still sits right below A, and a
+    // second childless spouse V below her.
+    const c = node("c", [], [node("S", [node("g")])]);
+    const root = node("A", [c, node("d")], [node("W"), node("V")]);
+    const { root: placed, height } = layoutGrid(root, "lr");
+    const [W, V] = placed.partners;
+    const [placedC, d] = placed.children;
+    expect([placed.y, W.y, V.y]).toEqual([0, ROW_STEP, 2 * ROW_STEP]);
+    expect([placedC.y, placedC.partners[0].y, d.y]).toEqual([0, ROW_STEP, 2 * ROW_STEP]);
+    expect([W.x, V.x]).toEqual([placed.x, placed.x]);
+    expect(height).toBe(2 * ROW_STEP + NODE_H + 2 * PAD);
+
+    // After a union with children, a childless spouse follows that union's spouse.
+    const two = layoutGrid(node("A", [], [node("P1", [node("a"), node("b"), node("e")]), node("W")]), "lr").root;
+    expect(two.partners.map((p) => p.y)).toEqual([ROW_STEP, 2 * ROW_STEP]);
+  });
+
   it("transposes to top→bottom: depth runs down, lanes run across", () => {
     const root = node("child", [node("father"), node("mother")]);
     const tb = layoutGrid(root, "tb").root;

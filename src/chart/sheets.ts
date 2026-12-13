@@ -256,6 +256,46 @@ export function sheetBudget(
   return { w: box.w / scale, h: box.h / scale - bandsH };
 }
 
+// ─── Tiles ────────────────────────────────────────────────────────────────────
+
+/** One sheet of a chart printed as a grid of sheets laid side by side: the
+ *  window of the diagram it shows (canvas px), and its place in the grid. */
+export interface Tile {
+  row: number;
+  col: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The windows that cover `extent` with pieces no longer than `budget`, each
+ *  sharing `overlap` with the one before: as few as do it, all the same length. */
+function tileSpans(extent: number, budget: number, overlap: number): { start: number; length: number }[] {
+  if (extent <= budget) return [{ start: 0, length: extent }];
+  // A page too small to share that much shares what it can spare.
+  const shared = Math.min(overlap, budget / 3);
+  const count = Math.ceil((extent - shared) / (budget - shared));
+  const length = (extent + (count - 1) * shared) / count;
+  return Array.from({ length: count }, (_, i) => ({ start: i * (length - shared), length }));
+}
+
+/**
+ * A chart that cannot be cut at its branches — one whose lines join across it —
+ * printed over several sheets instead: a grid of windows `budget` big at most,
+ * read row by row. Neighbours share an `overlap`, so a box that the edge of one
+ * sheet runs through is whole on the next. One tile when the chart fits.
+ */
+export function planTiles(
+  size: { w: number; h: number },
+  budget: { w: number; h: number },
+  overlap: { w: number; h: number },
+): Tile[] {
+  const cols = tileSpans(size.w, budget.w, overlap.w);
+  const rows = tileSpans(size.h, budget.h, overlap.h);
+  return rows.flatMap((r, row) => cols.map((c, col) => ({ row, col, x: c.start, y: r.start, w: c.length, h: r.length })));
+}
+
 // ─── Split plan ───────────────────────────────────────────────────────────────
 
 export interface SheetSplitOptions {

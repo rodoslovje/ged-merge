@@ -52,6 +52,35 @@ export interface CompleteTree {
   truncated: boolean;
 }
 
+/** What the chart draws: everyone connected to the root, or only the families
+ *  the root descends from — one descendant tree for each couple of ancestors
+ *  {@link FAMILY_GENERATIONS} generations up (the "4 family" chart of paper
+ *  genealogy), with no panel for a family someone merely married into. */
+export type CompleteScope = "connected" | "families";
+
+/** How far up the families scope starts its trees: 3 = the great-grandparents,
+ *  four couples when every line is known that far. */
+export const FAMILY_GENERATIONS = 3;
+
+/** The people the families scope hangs its trees from, the father's side
+ *  first: one of each ancestor couple `generations` up, or the last ancestor
+ *  known where a line ends sooner. */
+function familyTops(root: Individual, ds: Dataset, generations: number): Individual[] {
+  const seen = new Set<string>();
+  const walk = (p: Individual, depth: number): Individual[] => {
+    if (seen.has(p.id)) return [];
+    seen.add(p.id);
+    const parents = (["husband", "wife"] as const)
+      .map((role) => firstParent(p, ds, role))
+      .filter((x): x is Individual => !!x);
+    if (depth >= generations || !parents.length) return [p];
+    // The couple at the top is one tree, hung from the first of the two.
+    if (depth + 1 === generations) return walk(parents[0], depth + 1);
+    return parents.flatMap((x) => walk(x, depth + 1));
+  };
+  return walk(root, 0);
+}
+
 /** Past this many people no further panel starts — an SVG of tens of thousands
  *  of boxes is past what a browser pans smoothly, and past what anyone reads. */
 export const COMPLETE_MAX_PEOPLE = 5000;
@@ -80,7 +109,24 @@ export function buildCompleteTree(
   ds: Dataset,
   nameOf?: NameFormatter,
   maxPeople = COMPLETE_MAX_PEOPLE,
+  scope: CompleteScope = "connected",
 ): CompleteTree {
+  return buildPanels(t, root, ds, nameOf, maxPeople, scope === "families" ? familyTops(root, ds, FAMILY_GENERATIONS) : undefined);
+}
+
+/** {@link buildCompleteTree}'s walk. With `tops` it draws those people's trees
+ *  alone, in that order, and follows no spouse into a family of their own —
+ *  the families scope; a tree built earlier claims a union both reach. Also
+ *  hands back where each person's line is drawn. */
+export function buildPanels(
+  t: Translate,
+  root: Individual,
+  ds: Dataset,
+  nameOf: NameFormatter | undefined,
+  maxPeople: number,
+  tops?: Individual[],
+): CompleteTree & { lineKey: ReadonlyMap<string, string> } {
+  const families = !!tops;
   const b = treeBuilder(t, ds, EMPTY_DS, EMPTY_MAPS, undefined, nameOf);
   const drawn = (p: Individual) => b.expanded.has(nodeKey(p, undefined));
 
@@ -107,12 +153,12 @@ export function buildCompleteTree(
   /** Node key → its panel number; person id → their line's key. */
   const panelOf = new Map<string, number>();
   const lineKey = new Map<string, string>();
-  const queue: Individual[] = [root];
+  const queue: Individual[] = tops ? [...tops] : [root];
   let people = 0;
   let truncated = false;
 
   for (let i = 0; i < queue.length; i++) {
-    const top = topOf(queue[i]);
+    const top = families ? queue[i] : topOf(queue[i]);
     // The root's own panel is drawn whatever it holds, even the root alone.
     if (i > 0 && !worthAPanel(top)) continue;
     if (people >= maxPeople) {
@@ -127,8 +173,9 @@ export function buildCompleteTree(
       panelOf.set(n.key, number);
       if (!n.main) return;
       if (partner) {
-        // A spouse: their own family is somewhere else — queue it.
-        if (!lineKey.has(n.main.id)) queue.push(n.main);
+        // A spouse: their own family is somewhere else — queue it. (The
+        // families scope draws the root's own lines only.)
+        if (!families && !lineKey.has(n.main.id)) queue.push(n.main);
       } else if (!n.repeat && !lineKey.has(n.main.id)) {
         lineKey.set(n.main.id, n.key);
         people++;
@@ -159,7 +206,7 @@ export function buildCompleteTree(
     });
   }
 
-  return { panels, rootKey: lineKey.get(root.id), people: people + spousesOnly.size, truncated };
+  return { panels, rootKey: lineKey.get(root.id), people: people + spousesOnly.size, truncated, lineKey };
 }
 
 /** How many people the Complete Tree of `rootId` covers uncapped: everyone
@@ -183,6 +230,31 @@ export function connectedCount(ds: Dataset, rootId: string): number {
       visit(fam.husband);
       visit(fam.wife);
       fam.children.forEach(visit);
+    }
+  }
+  return seen.size;
+}
+
+/** How many people the families scope draws for `rootId`, uncapped: the
+ *  descendants of each family's top person and the people they married. A walk
+ *  over the ids, like {@link connectedCount}. */
+export function familiesCount(ds: Dataset, rootId: string): number {
+  const root = ds.individuals.get(rootId);
+  if (!root) return 0;
+  const seen = new Set<string>();
+  const walked = new Set<string>();
+  const stack = familyTops(root, ds, FAMILY_GENERATIONS).map((p) => p.id);
+  while (stack.length) {
+    const id = stack.pop()!;
+    const p = ds.individuals.get(id);
+    if (!p || walked.has(id)) continue;
+    walked.add(id);
+    seen.add(id);
+    for (const famId of p.spouseOf) {
+      const fam = ds.families.get(famId);
+      if (!fam) continue;
+      for (const spouse of [fam.husband, fam.wife]) if (spouse && ds.individuals.has(spouse)) seen.add(spouse);
+      stack.push(...fam.children);
     }
   }
   return seen.size;

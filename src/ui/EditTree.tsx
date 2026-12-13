@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { buildFamiliesTree, flattenFamilies, isFamilies, layoutFamilies, type FamiliesLaid } from "../chart/familiesTree";
 import type { Dataset } from "../gedcom/types";
 import { emptyDataset } from "../gedcom/builder";
 import { buildPersonTree, countTreePeople, pruneTree, someTreeNode, treeDepth, type TreeMode, type TreeNode } from "../chart/personTree";
-import { buildCompleteTree, connectedCount, flattenComplete, layoutComplete, type CompleteLaid } from "../chart/completeTree";
+import { buildCompleteTree, connectedCount, familiesCount, flattenComplete, layoutComplete, type CompleteLaid, type CompleteScope } from "../chart/completeTree";
 import { buildFamilyGraph, graphBranches } from "../chart/familyGraph";
 import {
   TEXT_X_PHOTO,
@@ -91,8 +92,9 @@ const EMPTY_MAPS = {
   compareToMain: new Map<string, string>(),
 };
 
-/** The direction row's choices: a direction, or the Complete Tree. */
-type DirectionChoice = ChartDirection | "complete";
+/** The direction row's choices: a direction, or the Complete Tree in one of
+ *  its scopes (the root's four families, or everyone). */
+type DirectionChoice = ChartDirection | "families" | "complete";
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -113,11 +115,11 @@ interface Props {
    *  (including a round-trip through the relationship diagram). */
   direction: ChartDirection;
   onDirectionChange: (direction: ChartDirection) => void;
-  /** Draw the Complete Tree (everyone connected, see `completeTree.ts`) in place
-   *  of the direction — the layered chart only. Offered when the host can keep
-   *  the choice (`onCompleteChange`). */
-  complete?: boolean;
-  onCompleteChange?: (complete: boolean) => void;
+  /** Draw the Complete Tree (see `completeTree.ts`) in place of the direction,
+   *  for everyone connected or for the root's four families — the layered
+   *  chart only. Offered when the host can keep the choice (`onCompleteChange`). */
+  complete?: CompleteScope | null;
+  onCompleteChange?: (complete: CompleteScope | null) => void;
   /** The Charts-hub kind switcher, rendered in the controls row. */
   kindSwitcher?: React.ReactNode;
   /** Re-root on another person. The hub owns the root (and records it in browser
@@ -125,14 +127,14 @@ interface Props {
   onRootChange: (id: string) => void;
 }
 
-export function EditTree({ mainDs, rootId: currentRootId, startId, changedPersonIds, decisions, backLabel, onBack, onNavigate, direction, onDirectionChange, complete: completeChosen = false, onCompleteChange, kindSwitcher, onRootChange }: Props) {
+export function EditTree({ mainDs, rootId: currentRootId, startId, changedPersonIds, decisions, backLabel, onBack, onNavigate, direction, onDirectionChange, complete: completeChosen = null, onCompleteChange, kindSwitcher, onRootChange }: Props) {
   const { t } = useTranslation();
   // Identity-stable, so the memoized card contexts and the find box below don't
   // rebuild every render just because App passes a fresh callback.
   const changeRoot = useStableHandler(onRootChange);
   // A direction (button or A/D key) leaves the Complete Tree.
   const chooseDirection = useStableHandler((d: ChartDirection) => {
-    onCompleteChange?.(false);
+    onCompleteChange?.(null);
     onDirectionChange(d);
   });
 
@@ -157,7 +159,8 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // between the two, ancestors up and descendants down. `mode` is the one
   // direction the single-direction code paths still read.
   // The Complete Tree replaces the direction while chosen; the fan has none.
-  const complete = completeChosen && !radial && !isCompact;
+  const completeScope = radial || isCompact ? null : completeChosen;
+  const complete = completeScope !== null;
   const bowtie = direction === "both" && !complete;
   const mode: TreeMode = complete ? "descendants" : direction === "both" ? "ancestors" : direction;
   // The radial bowtie is a full circle whatever the shape setting says.
@@ -230,8 +233,18 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   const completeAll = completeAllFor === currentRootId;
   const completeTree = useMemo(() => {
     void dateDisplay;
-    return complete && rootPerson ? buildCompleteTree(t, rootPerson, mainDs, nameOf, completeAll ? Infinity : undefined) : undefined;
-  }, [complete, completeAll, t, rootPerson, mainDs, nameOf, dateDisplay]);
+    return completeScope === "connected" && rootPerson ? buildCompleteTree(t, rootPerson, mainDs, nameOf, completeAll ? Infinity : undefined) : undefined;
+  }, [completeScope, completeAll, t, rootPerson, mainDs, nameOf, dateDisplay]);
+  // The four families are trees too, joined into one chart (`familiesTree.ts`).
+  const familiesTree = useMemo(() => {
+    void dateDisplay;
+    return completeScope === "families" && rootPerson ? buildFamiliesTree(t, rootPerson, mainDs, nameOf) : undefined;
+  }, [completeScope, t, rootPerson, mainDs, nameOf, dateDisplay]);
+  // The trees either of the two is made of.
+  const completeRoots = useMemo(
+    () => familiesTree?.trees.map((f) => f.tree) ?? completeTree?.panels.map((p) => p.tree) ?? [],
+    [familiesTree, completeTree],
+  );
   // Kinship can only show when there's a start person to measure against, and
   // only for a chart with someone related to them on it; gate it so the box
   // height doesn't reserve an always-empty kinship row.
@@ -240,11 +253,9 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
     if (!kinshipOn || !kinship) return false;
     // A redacted living person never shows a kinship row.
     const related = (n: TreeNode) => !!n.main && !(settings.privacyLiving && n.living) && !!kinship.label(n.main.id);
-    const roots = complete
-      ? completeTree?.panels.map((p) => p.tree) ?? []
-      : bowtie ? [shown.ancestors, shown.descendants] : [tree];
+    const roots = complete ? completeRoots : bowtie ? [shown.ancestors, shown.descendants] : [tree];
     return roots.some((root) => someTreeNode(root, related));
-  }, [kinshipOn, kinship, settings.privacyLiving, complete, completeTree, bowtie, shown, tree]);
+  }, [kinshipOn, kinship, settings.privacyLiving, complete, completeRoots, bowtie, shown, tree]);
   // An address too long for one row gives every box a second one for it. A
   // chart drawing photos measures by the narrower row beside one.
   const mediaFolder = useMediaFolder().folderName;
@@ -252,14 +263,12 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // And a chart where nobody has an address keeps no row for one.
   const addressLines = useMemo<0 | 1 | 2>(() => {
     if (!settings.showAddress) return 0;
-    const roots = complete
-      ? completeTree?.panels.map((p) => p.tree) ?? []
-      : bowtie ? [shown.ancestors, shown.descendants] : [tree];
+    const roots = complete ? completeRoots : bowtie ? [shown.ancestors, shown.descendants] : [tree];
     // A redacted living person shows no address.
     const shows = (n: TreeNode) => !!n.address && !(settings.privacyLiving && n.living);
     if (roots.some((root) => someTreeNode(root, (n) => shows(n) && addressOverflows(n.address, addressTextX)))) return 2;
     return roots.some((root) => someTreeNode(root, shows)) ? 1 : 0;
-  }, [settings.showAddress, settings.privacyLiving, addressTextX, complete, completeTree, bowtie, shown, tree]);
+  }, [settings.showAddress, settings.privacyLiving, addressTextX, complete, completeRoots, bowtie, shown, tree]);
   const display = useMemo(() => ({ ...settings, showKinship: kinshipDrawn, addressLines }), [settings, kinshipDrawn, addressLines]);
   // Box height grows per enabled detail row (lifespan / place / kinship); thread it
   // through the layout, connectors, canvas centring, minimap, and the node boxes.
@@ -303,10 +312,12 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
     );
   }, [isCompact, tree, mode, bowtie, shown, settings, t, livingNameOf]);
 
-  const laid = useMemo<CompleteLaid | BowtieLaid | ReturnType<typeof layout> | undefined>(
+  const laid = useMemo<CompleteLaid | FamiliesLaid | BowtieLaid | ReturnType<typeof layout> | undefined>(
     () =>
       isCompact
         ? compact
+        : familiesTree
+        ? layoutFamilies(familiesTree, alignment, nodeH, isGrid)
         : complete
         ? completeTree && layoutComplete(completeTree, alignment, nodeH, isGrid)
         : bowtie && shown.ancestors && shown.descendants
@@ -314,7 +325,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
           : tree
             ? isGrid ? layoutGrid(tree, alignment, nodeH) : layout(tree, alignment, nodeH)
             : undefined,
-    [isCompact, compact, complete, completeTree, bowtie, shown, tree, alignment, isGrid, nodeH],
+    [isCompact, compact, familiesTree, complete, completeTree, bowtie, shown, tree, alignment, isGrid, nodeH],
   );
   const panels = laid && "panels" in laid ? laid.panels : undefined;
   const marriageLabel = useMemo(() => {
@@ -330,6 +341,8 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
         ? undefined
         : isCompact
           ? compact?.flat
+        : isFamilies(laid)
+          ? flattenFamilies(laid, alignment, isGrid ? "elbow" : "curve", nodeH, marriageLabel)
         : "panels" in laid
           ? flattenComplete(laid, alignment, isGrid ? "elbow" : "curve", nodeH, marriageLabel)
           : isBowtie(laid)
@@ -343,20 +356,28 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // draws; a bowtie hands over both its halves.
   const sheetSource = useMemo(
     () =>
-      complete
+      familiesTree
+        ? familiesTree.trees.length
+          ? { tree: familiesTree.trees[0].tree, families: familiesTree, alignment, grid: isGrid, nodeH, marriageLabel, ancestors: false }
+          : undefined
+        : complete
         ? completeTree?.panels.length
           ? { tree: completeTree.panels[0].tree, complete: completeTree, alignment, grid: isGrid, nodeH, marriageLabel, ancestors: false }
           : undefined
         : !radial && !isCompact && tree && (!bowtie || shown.descendants)
           ? { tree, bowtie: bowtie ? shown.descendants : undefined, alignment, grid: isGrid, nodeH, marriageLabel, ancestors: mode === "ancestors" }
           : undefined,
-    [radial, isCompact, bowtie, complete, completeTree, tree, shown, alignment, isGrid, nodeH, marriageLabel, mode],
+    [radial, isCompact, bowtie, familiesTree, complete, completeTree, tree, shown, alignment, isGrid, nodeH, marriageLabel, mode],
   );
 
   // Everyone the Complete Tree covers, for its button — a walk over ids, not
   // the chart itself, so offering the button costs next to nothing.
   const completeCount = useMemo(
     () => (onCompleteChange ? connectedCount(mainDs, currentRootId) : 0),
+    [onCompleteChange, mainDs, currentRootId],
+  );
+  const familiesPeople = useMemo(
+    () => (onCompleteChange ? familiesCount(mainDs, currentRootId) : 0),
     [onCompleteChange, mainDs, currentRootId],
   );
 
@@ -487,7 +508,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
 
   // Viewport, grab-to-pan, zoom, root re-centring, and node selection.
   const { canvasRef, zoomLayerRef, viewport, panning, scrollTo, scrollBy, canvasProps, selectedKey, setSelectedKey, selectNode, revealNode, zoom, zoomIn, zoomOut, resetZoom, setZoomTo, fitToScreen } =
-    useTreeCanvas(activeLaid, activeNodes, alignment, radial, nodeH, `${currentRootId}:${complete ? "complete" : bowtie ? "both" : mode}:${variant}:${alignment}`, bowtie || complete);
+    useTreeCanvas(activeLaid, activeNodes, alignment, radial, nodeH, `${currentRootId}:${completeScope ?? (bowtie ? "both" : mode)}:${variant}:${alignment}`, bowtie || complete);
 
   // Find-in-chart: every drawn position, in layout order (a shared ancestor is
   // drawn once per line of descent, so the same person yields several).
@@ -633,11 +654,12 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
   // or "Bowtie — Tree", plus "4 of 9 generations" while the limit is cutting —
   // on the page and in every export header, so a partial chart never passes
   // for a whole one.
-  const directionLabel = t(complete ? "tree.complete" : bowtie ? "tree.bowtie" : `tree.${mode}`);
+  const directionLabel = t(completeScope === "families" ? "tree.families" : complete ? "tree.complete" : bowtie ? "tree.bowtie" : `tree.${mode}`);
+  const drawnTree = familiesTree ?? completeTree;
   const chartKind =
     `${directionLabel} — ${t(`tree.kind.${variant}`)}` +
     (limited ? ` · ${t("tree.gen.shown", { n: limit, of: shownDepth })}` : "") +
-    (completeTree?.truncated ? ` · ${t("tree.complete.truncated", { n: completeTree.people })}` : "");
+    (drawnTree?.truncated ? ` · ${t("tree.complete.truncated", { n: drawnTree.people })}` : "");
   // The direction row: the two directions with their head-counts, and both at
   // once.
   const directions: SegmentedItem<DirectionChoice>[] = [
@@ -659,6 +681,10 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
     // Layered only: the fan has no panels to lay the families out in.
     ...(onCompleteChange && !radial && !isCompact
       ? [{
+          key: "families" as const,
+          label: <>{t("tree.families")}<span className="tree-mode-count">{familiesPeople}</span></>,
+          title: t("tree.families.tooltip"),
+        }, {
           key: "complete" as const,
           label: <>{t("tree.complete")}<span className="tree-mode-count">{completeCount}</span></>,
           title: t("tree.complete.tooltip"),
@@ -729,8 +755,10 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
           <PedigreeVariantTabs hideShape={bowtie} compact />
           <Segmented
             label={t("tree.direction")}
-            value={complete ? "complete" : bowtie ? "both" : mode}
-            onChange={(k) => (k === "complete" ? onCompleteChange?.(true) : chooseDirection(k))}
+            value={completeScope === "families" ? "families" : complete ? "complete" : bowtie ? "both" : mode}
+            onChange={(k) =>
+              k === "complete" ? onCompleteChange?.("connected") : k === "families" ? onCompleteChange?.("families") : chooseDirection(k)
+            }
             items={directions}
           />
           {bowtie && radial && <FanSiblingsToggle />}
@@ -738,7 +766,7 @@ export function EditTree({ mainDs, rootId: currentRootId, startId, changedPerson
       }
       controlsRight={
         <>
-          {completeTree?.truncated && (
+          {completeTree?.truncated && completeScope === "connected" && (
             <button
               className="nav-btn"
               onClick={() => setCompleteAllFor(currentRootId)}

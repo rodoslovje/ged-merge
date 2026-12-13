@@ -415,7 +415,7 @@ export function flattenBowtie(
  *  In `"elbow"` mode it's instead a right-angle path that drops down a shared
  *  trunk just inside the parent and turns into each child — the indented-tree look
  *  that keeps the grid legible when children sit many lanes below their parent. */
-function edgePath(
+export function edgePath(
   parent: Placed,
   child: Placed,
   alignment: ChartAlignment,
@@ -679,6 +679,10 @@ export function layoutGrid(
 
     // Spouses share the person's column, so each takes a fresh lane below; a
     // spouse in turn shares its lane with its own first child.
+    // The last lane this column holds one of the couple on. A spouse with no
+    // children takes the one after it, beside the couple, however many lanes
+    // the children placed so far run to — those are all in later columns.
+    let beside = myLane;
     const partners: Placed[] = node.partners.map((p, pi) => {
       // The first union's first child rises onto the person's still-free lane,
       // so the direct line runs straight across and the union spends no lane on
@@ -693,9 +697,16 @@ export function layoutGrid(
           return place(c, depth + 1);
         });
         lane = Math.max(lane, pLane); // the spouse's lane is spent either way
+        beside = pLane;
         return { ...p, x, y: pLane * breadthStep, children: [first, ...rest], partners: [] };
       }
+      if (p.children.length === 0) {
+        beside++;
+        lane = Math.max(lane, beside);
+        return { ...p, x, y: beside * breadthStep, children: [], partners: [] };
+      }
       const pLane = ++lane;
+      beside = pLane;
       let pClaimed = false;
       const pChildren = p.children.map((c) => {
         if (pClaimed) lane++;

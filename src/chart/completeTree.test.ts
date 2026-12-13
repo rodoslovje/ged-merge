@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildDataset } from "../gedcom/builder";
 import { parseGedcom } from "../gedcom/parser";
 import type { TreeNode } from "./personTree";
-import { buildCompleteTree, connectedCount, layoutComplete, packSkyline } from "./completeTree";
+import { buildCompleteTree, connectedCount, familiesCount, layoutComplete, packSkyline } from "./completeTree";
 
 const tr = (key: string) => key;
 const wrap = (body: string) => `0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n${body}0 TRLR\n`;
@@ -101,6 +101,115 @@ describe("buildCompleteTree", () => {
     const t = buildCompleteTree(tr, lone.individuals.get("@L@")!, lone);
     expect(t.panels).toHaveLength(1);
     expect(t.people).toBe(1);
+  });
+});
+
+describe("buildCompleteTree, families scope", () => {
+  // Rok's four great-grandparent couples (P1+Q1 … P4+Q4), a grandparent in
+  // each (G1 … G4), a great-uncle U with a wife from another family, and Rok's
+  // own wife with a father on file.
+  const FOUR = dataset(
+    wrap(
+      [1, 2, 3, 4].map((i) =>
+        indi(`P${i}`, `Praded${i} /Rod${i}/`, "M", `1 FAMS @A${i}@\n`) +
+        indi(`Q${i}`, `Prababica${i} /Tuja${i}/`, "F", `1 FAMS @A${i}@\n`) +
+        indi(`G${i}`, `Stari${i} /Rod${i}/`, i % 2 ? "M" : "F", `1 FAMC @A${i}@\n1 FAMS @B${i < 3 ? 1 : 2}@\n`),
+      ).join("") +
+        indi("U", "Urban /Rod2/", "M", "1 FAMC @A2@\n1 FAMS @UF@\n") +
+        indi("UW", "Urša /Drugam/", "F", "1 FAMC @UWF@\n1 FAMS @UF@\n") +
+        indi("UWP", "Oče /Drugam/", "M", "1 FAMS @UWF@\n") +
+        indi("F", "France /Rod1/", "M", "1 FAMC @B1@\n1 FAMS @C@\n") +
+        indi("M", "Marija /Rod3/", "F", "1 FAMC @B2@\n1 FAMS @C@\n") +
+        indi("R", "Rok /Rod1/", "M", "1 FAMC @C@\n1 FAMS @D@\n") +
+        indi("S", "Sara /Golob/", "F", "1 FAMC @SFam@\n1 FAMS @D@\n") +
+        indi("SF", "Stane /Golob/", "M", "1 FAMS @SFam@\n") +
+        indi("K", "Klara /Rod1/", "F", "1 FAMC @D@\n") +
+        [1, 2, 3, 4].map((i) => `0 @A${i}@ FAM\n1 HUSB @P${i}@\n1 WIFE @Q${i}@\n1 CHIL @G${i}@\n${i === 2 ? "1 CHIL @U@\n" : ""}`).join("") +
+        "0 @B1@ FAM\n1 HUSB @G1@\n1 WIFE @G2@\n1 CHIL @F@\n" +
+        "0 @B2@ FAM\n1 HUSB @G3@\n1 WIFE @G4@\n1 CHIL @M@\n" +
+        "0 @C@ FAM\n1 HUSB @F@\n1 WIFE @M@\n1 CHIL @R@\n" +
+        "0 @D@ FAM\n1 HUSB @R@\n1 WIFE @S@\n1 CHIL @K@\n" +
+        "0 @UF@ FAM\n1 HUSB @U@\n1 WIFE @UW@\n" +
+        "0 @UWF@ FAM\n1 HUSB @UWP@\n1 CHIL @UW@\n" +
+        "0 @SFam@ FAM\n1 HUSB @SF@\n1 CHIL @S@\n",
+    ),
+  );
+  const build = (ds: typeof FOUR, id: string) => buildCompleteTree(tr, ds.individuals.get(id)!, ds, undefined, undefined, "families");
+  const tree = build(FOUR, "@R@");
+  const inPanel = (n: number) => nodes(tree.panels[n - 1].tree);
+  const spouse = (panel: number, id: string) => inPanel(panel).find((x) => x.partner && x.n.main?.id === id)!.n;
+
+  it("hangs one tree from each great-grandparent couple, the father's side first", () => {
+    expect(tree.panels.map((p) => p.tree.main?.id)).toEqual(["@P1@", "@P2@", "@P3@", "@P4@"]);
+    expect(tree.truncated).toBe(false);
+  });
+
+  it("carries the root and their descendants in the first tree", () => {
+    expect(tree.rootKey).toBe("@R@|");
+    expect(inPanel(1).some((x) => !x.partner && x.n.main?.id === "@K@")).toBe(true);
+  });
+
+  it("numbers the spouses whose family is another of the trees", () => {
+    expect(spouse(1, "@G2@").continuesOn).toBe(2);
+    expect(spouse(1, "@M@").continuesOn).toBe(3);
+    expect(spouse(2, "@G1@").continuesOn).toBe(1);
+    expect(spouse(3, "@G4@").continuesOn).toBe(4);
+    expect(spouse(3, "@F@").continuesOn).toBe(1);
+    expect(spouse(4, "@G3@").continuesOn).toBe(3);
+  });
+
+  it("draws no tree for a family someone married into", () => {
+    const drawn = new Set(tree.panels.flatMap((p) => nodes(p.tree)).map((x) => x.n.main?.id));
+    expect(drawn.has("@UW@")).toBe(true);
+    expect(drawn.has("@UWP@")).toBe(false);
+    expect(drawn.has("@SF@")).toBe(false);
+    expect(spouse(2, "@UW@").continuesOn).toBeUndefined();
+    expect(spouse(1, "@S@").continuesOn).toBeUndefined();
+    // Everyone but the two in-laws' fathers, each counted once.
+    expect(tree.people).toBe(FOUR.individuals.size - 2);
+  });
+
+  it("starts a line that ends sooner from its last known ancestor", () => {
+    // Seen from Rok's father, the lines are one generation shorter.
+    expect(build(FOUR, "@F@").panels.map((p) => p.tree.main?.id)).toEqual(["@P1@", "@P2@"]);
+    // The shared fixture: the father's line and the mother's, one up each.
+    expect(build(DS, "@R@").panels.map((p) => p.tree.main?.id)).toEqual(["@GF@", "@MF@"]);
+    const lone = dataset(wrap(indi("L", "Luka /Sam/", "M")));
+    expect(build(lone, "@L@").panels).toHaveLength(1);
+  });
+
+  it("draws a couple reached down two lines once", () => {
+    // Zala's parents are cousins: both descend from Peter and Polona.
+    const cousins = dataset(
+      wrap(
+        indi("P", "Peter /Vrh/", "M", "1 FAMS @T@\n") +
+          indi("Q", "Polona /Dol/", "F", "1 FAMS @T@\n") +
+          indi("X", "Xaver /Vrh/", "M", "1 FAMC @T@\n1 FAMS @X1@\n") +
+          indi("Y", "Yvona /Vrh/", "F", "1 FAMC @T@\n1 FAMS @Y1@\n") +
+          indi("XS", "Ema /Breg/", "F", "1 FAMS @X1@\n") +
+          indi("YS", "Ivo /Log/", "M", "1 FAMS @Y1@\n") +
+          indi("A", "Anže /Vrh/", "M", "1 FAMC @X1@\n1 FAMS @Z1@\n") +
+          indi("B", "Bara /Log/", "F", "1 FAMC @Y1@\n1 FAMS @Z1@\n") +
+          indi("Z", "Zala /Vrh/", "F", "1 FAMC @Z1@\n") +
+          "0 @T@ FAM\n1 HUSB @P@\n1 WIFE @Q@\n1 CHIL @X@\n1 CHIL @Y@\n" +
+          "0 @X1@ FAM\n1 HUSB @X@\n1 WIFE @XS@\n1 CHIL @A@\n" +
+          "0 @Y1@ FAM\n1 HUSB @YS@\n1 WIFE @Y@\n1 CHIL @B@\n" +
+          "0 @Z1@ FAM\n1 HUSB @A@\n1 WIFE @B@\n1 CHIL @Z@\n",
+      ),
+    );
+    const t = build(cousins, "@Z@");
+    // Bara's father has no family above him: he is a spouse box in the one tree.
+    expect(t.panels.map((p) => p.tree.main?.id)).toEqual(["@P@"]);
+    const lines = t.panels.flatMap((p) => nodes(p.tree)).filter((x) => !x.partner && !x.n.repeat).map((x) => x.n.main!.id);
+    expect(new Set(lines).size).toBe(lines.length);
+    expect(familiesCount(cousins, "@Z@")).toBe(t.people);
+  });
+
+  it("is counted by familiesCount without building it", () => {
+    expect(familiesCount(FOUR, "@R@")).toBe(tree.people);
+    expect(familiesCount(FOUR, "@F@")).toBe(build(FOUR, "@F@").people);
+    expect(familiesCount(DS, "@R@")).toBe(build(DS, "@R@").people);
+    expect(familiesCount(DS, "@nobody@")).toBe(0);
   });
 });
 

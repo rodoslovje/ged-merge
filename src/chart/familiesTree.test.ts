@@ -1,0 +1,184 @@
+import { describe, expect, it } from "vitest";
+import { buildDataset } from "../gedcom/builder";
+import { parseGedcom } from "../gedcom/parser";
+import { familiesCount } from "./completeTree";
+import { buildFamiliesTree, flattenFamilies, layoutFamilies } from "./familiesTree";
+import { COL_STEP, NODE_H, ROW_GAP, type Placed } from "./treeLayout";
+
+const tr = (key: string) => key;
+const wrap = (body: string) => `0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n${body}0 TRLR\n`;
+const dataset = (text: string) => buildDataset(parseGedcom(new TextEncoder().encode(text).buffer));
+const indi = (id: string, name: string, sex: string, links = "") => `0 @${id}@ INDI\n1 NAME ${name}\n1 SEX ${sex}\n${links}`;
+
+// Rok's four great-grandparent couples (P1+Q1 … P4+Q4). Each has the
+// grandparent G and two more children, one born before G (E) and one after
+// (L). Rok has an uncle on either side (FU, MU) and a wife whose father is on
+// file. `extra` adds people and families for a case of its own.
+const four = (extra = "", g1Links = "") =>
+  dataset(
+    wrap(
+      [1, 2, 3, 4]
+        .map(
+          (i) =>
+            indi(`P${i}`, `Praded${i} /Rod${i}/`, "M", `1 FAMS @A${i}@\n`) +
+            indi(`Q${i}`, `Prababica${i} /Tuja${i}/`, "F", `1 FAMS @A${i}@\n`) +
+            indi(`E${i}`, `Starejsi${i} /Rod${i}/`, "M", `1 FAMC @A${i}@\n`) +
+            indi(`G${i}`, `Stari${i} /Rod${i}/`, i % 2 ? "M" : "F", `1 FAMC @A${i}@\n1 FAMS @B${i < 3 ? 1 : 2}@\n${i === 1 ? g1Links : ""}`) +
+            indi(`L${i}`, `Mlajsi${i} /Rod${i}/`, "F", `1 FAMC @A${i}@\n`) +
+            `0 @A${i}@ FAM\n1 HUSB @P${i}@\n1 WIFE @Q${i}@\n1 CHIL @E${i}@\n1 CHIL @G${i}@\n1 CHIL @L${i}@\n`,
+        )
+        .join("") +
+        indi("F", "France /Rod1/", "M", "1 FAMC @B1@\n1 FAMS @C@\n") +
+        indi("FU", "Filip /Rod1/", "M", "1 FAMC @B1@\n") +
+        indi("MU", "Miha /Rod3/", "M", "1 FAMC @B2@\n") +
+        indi("M", "Marija /Rod3/", "F", "1 FAMC @B2@\n1 FAMS @C@\n") +
+        indi("R", "Rok /Rod1/", "M", "1 FAMC @C@\n1 FAMS @D@\n") +
+        indi("S", "Sara /Golob/", "F", "1 FAMC @SF@\n1 FAMS @D@\n") +
+        indi("ST", "Stane /Golob/", "M", "1 FAMS @SF@\n") +
+        indi("K", "Klara /Rod1/", "F", "1 FAMC @D@\n") +
+        "0 @B1@ FAM\n1 HUSB @G1@\n1 WIFE @G2@\n1 CHIL @F@\n1 CHIL @FU@\n" +
+        "0 @B2@ FAM\n1 HUSB @G3@\n1 WIFE @G4@\n1 CHIL @MU@\n1 CHIL @M@\n" +
+        "0 @C@ FAM\n1 HUSB @F@\n1 WIFE @M@\n1 CHIL @R@\n" +
+        "0 @D@ FAM\n1 HUSB @R@\n1 WIFE @S@\n1 CHIL @K@\n" +
+        "0 @SF@ FAM\n1 HUSB @ST@\n1 CHIL @S@\n" +
+        extra,
+    ),
+  );
+
+const FOUR = four();
+const build = (ds: typeof FOUR, id = "@R@") => buildFamiliesTree(tr, ds.individuals.get(id)!, ds);
+
+/** Every box of a laid chart, in breadth order. */
+function boxes(ds: typeof FOUR, id = "@R@", alignment: "lr" | "tb" = "lr", grid = false) {
+  const laid = layoutFamilies(build(ds, id), alignment, NODE_H, grid)!;
+  const flat = flattenFamilies(laid, alignment, grid ? "elbow" : "curve", NODE_H);
+  const at = (personId: string): Placed[] => flat.nodes.filter((n) => n.main?.id === personId);
+  return { laid, flat, at, one: (personId: string) => at(personId)[0] };
+}
+
+describe("buildFamiliesTree", () => {
+  const tree = build(FOUR);
+
+  it("stands the four families in pedigree order, the generations in line", () => {
+    expect(tree.trees.map((f) => f.tree.main?.id)).toEqual(["@P1@", "@P2@", "@P3@", "@P4@"]);
+    expect(tree.trees.map((f) => f.level)).toEqual([3, 3, 3, 3]);
+    expect(tree.truncated).toBe(false);
+  });
+
+  it("draws every person once, with no repeat left", () => {
+    const { flat } = boxes(FOUR);
+    const ids = flat.nodes.map((n) => n.main!.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(flat.nodes.some((n) => n.repeat || n.continuesOn !== undefined)).toBe(false);
+    expect(ids).toHaveLength(tree.people);
+    expect(tree.people).toBe(familiesCount(FOUR, "@R@"));
+    // The wife's father is of no family of Rok's.
+    expect(ids).not.toContain("@ST@");
+  });
+
+  it("links each spouse's box to their parents in the family beside", () => {
+    const { laid } = boxes(FOUR);
+    const pairs = laid.links.map((l) => `${l.from.main!.id}>${l.to.main!.id}`).sort();
+    expect(pairs).toEqual(["@G4@>@M@", "@Q1@>@G1@", "@Q4@>@G4@"]);
+    expect(tree.rootKey).toBe("@R@|");
+  });
+});
+
+describe("layoutFamilies", () => {
+  it("keeps the root's line to the middle: the parents side by side, their families outwards", () => {
+    const { one } = boxes(FOUR);
+    const y = (id: string) => one(id).y;
+    // Left to right along the breadth: family 1, family 2 ending in the
+    // grandparents and the father; then the mother, her parents, families 3 and 4.
+    expect(y("@E1@")).toBeLessThan(y("@L1@"));
+    expect(y("@L1@")).toBeLessThan(y("@E2@"));
+    expect(y("@L2@")).toBeLessThan(y("@G1@"));
+    expect(y("@G1@")).toBeLessThan(y("@G2@"));
+    expect(y("@FU@")).toBeLessThan(y("@F@"));
+    expect(y("@F@")).toBeLessThan(y("@M@"));
+    expect(y("@M@")).toBeLessThan(y("@MU@"));
+    expect(y("@G3@")).toBeLessThan(y("@G4@"));
+    expect(y("@G4@")).toBeLessThan(y("@E3@"));
+    expect(y("@L3@")).toBeLessThan(y("@E4@"));
+    // The couples stand together.
+    expect(y("@M@") - y("@F@")).toBe(NODE_H + ROW_GAP);
+    expect(y("@G2@") - y("@G1@")).toBe(NODE_H + ROW_GAP);
+    expect(y("@G4@") - y("@G3@")).toBe(NODE_H + ROW_GAP);
+  });
+
+  it("puts each generation in one column", () => {
+    const { one } = boxes(FOUR);
+    const col = (id: string) => one(id).x / COL_STEP;
+    expect(["@P1@", "@Q2@", "@P4@"].map(col)).toEqual([0, 0, 0]);
+    expect(["@G1@", "@G2@", "@G3@", "@G4@", "@L4@"].map(col)).toEqual([1, 1, 1, 1, 1]);
+    expect(["@F@", "@M@", "@MU@"].map(col)).toEqual([2, 2, 2]);
+    expect(["@R@", "@S@"].map(col)).toEqual([3, 3]);
+    expect(col("@K@")).toBe(4);
+  });
+
+  it("overlaps no two boxes, in either direction or layout", () => {
+    for (const alignment of ["lr", "tb"] as const) {
+      for (const grid of [false, true]) {
+        const { flat, laid } = boxes(FOUR, "@R@", alignment, grid);
+        const seen = new Set<string>();
+        for (const n of flat.nodes) {
+          const spot = `${n.x},${n.y}`;
+          expect(seen.has(spot)).toBe(false);
+          seen.add(spot);
+          expect(n.x).toBeGreaterThanOrEqual(0);
+          expect(n.y).toBeGreaterThanOrEqual(0);
+          expect(n.x).toBeLessThan(laid.width);
+          expect(n.y).toBeLessThan(laid.height);
+        }
+        expect(flat.edges.filter((e) => !e.partner)).toHaveLength(
+          // Every box but the four tops and the spouses hangs from one
+          // connector, and so do the three spouses a link reaches.
+          flat.nodes.length - 4 - flat.edges.filter((e) => e.partner).length + laid.links.length,
+        );
+      }
+    }
+  });
+
+  it("starts a shorter line lower, level with its generation", () => {
+    // Seen from Rok's father: two families, a generation less. On his
+    // father's half a couple hangs in the wife's tree — here from her alone.
+    const { laid, one } = boxes(FOUR, "@F@");
+    expect(laid.trees.map((t) => t.main?.id)).toEqual(["@Q1@", "@P2@"]);
+    expect(one("@G1@").x).toBe(one("@G2@").x);
+
+    // No parents on file for the father's father: his wife's family carries him.
+    const short = dataset(
+      wrap(
+        indi("GF", "Gregor /Kos/", "M", "1 FAMS @B@\n") +
+          indi("P", "Peter /Vrh/", "M", "1 FAMS @A@\n") +
+          indi("GM", "Greta /Vrh/", "F", "1 FAMC @A@\n1 FAMS @B@\n") +
+          indi("F", "France /Kos/", "M", "1 FAMC @B@\n1 FAMS @C@\n") +
+          indi("M", "Marija /Novak/", "F", "1 FAMS @C@\n") +
+          indi("R", "Rok /Kos/", "M", "1 FAMC @C@\n") +
+          "0 @A@ FAM\n1 HUSB @P@\n1 CHIL @GM@\n" +
+          "0 @B@ FAM\n1 HUSB @GF@\n1 WIFE @GM@\n1 CHIL @F@\n" +
+          "0 @C@ FAM\n1 HUSB @F@\n1 WIFE @M@\n1 CHIL @R@\n",
+      ),
+    );
+    const s = boxes(short);
+    expect(s.laid.trees.map((t) => t.main?.id)).toEqual(["@P@"]);
+    expect(s.flat.nodes.map((n) => n.main!.id).sort()).toEqual(["@F@", "@GF@", "@GM@", "@M@", "@P@", "@R@"]);
+    expect(s.one("@GF@").x).toBe(s.one("@GM@").x);
+  });
+
+  it("keeps a spouse's copy that carries another marriage, as a repeat", () => {
+    // Rok's father's father married twice; his first family stays in his own tree.
+    const twice = four(
+      indi("W0", "Prva /Zena/", "F", "1 FAMS @B0@\n") + indi("H", "Polbrat /Rod1/", "M", "1 FAMC @B0@\n") + "0 @B0@ FAM\n1 HUSB @G1@\n1 WIFE @W0@\n1 CHIL @H@\n",
+      "1 FAMS @B0@\n",
+    );
+    const { flat, at, laid } = boxes(twice);
+    expect(at("@G1@")).toHaveLength(2);
+    expect(at("@H@")).toHaveLength(1);
+    expect(laid.links.map((l) => l.to.main!.id).sort()).toEqual(["@G4@", "@M@"]);
+    const repeats = flat.nodes.filter((n) => n.repeat);
+    expect(repeats.map((n) => n.main!.id).sort()).toEqual(["@G1@", "@G2@"]);
+    const keys = new Set(flat.nodes.map((n) => n.key));
+    for (const n of repeats) expect(keys.has(n.repeatOf!)).toBe(true);
+  });
+});

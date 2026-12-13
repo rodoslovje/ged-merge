@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Dataset } from "../gedcom/types";
 import type { ChartDirection } from "../chart/treeLayout";
+import type { CompleteScope } from "../chart/completeTree";
 import type { CandidateDecision } from "../review/types";
 import { useChartSettings, type ChartKind } from "./ChartSettingsContext";
 import { ChartKindTabs, PEDIGREE_KINDS } from "./ChartKindTabs";
@@ -93,7 +94,8 @@ export function ChartsHub({ mainDs, rootId, onRootChange, startId, relationFromI
   // everyone connected. Kept here beside the direction, but not handed to the
   // other kinds — none of them has a "complete" of its own — and not offered
   // on the family website, whose address carries the direction alone.
-  const [complete, setComplete] = useState(false);
+  // It comes in two scopes: everyone, or the root's four families alone.
+  const [complete, setComplete] = useState<CompleteScope | null>(null);
 
   // Digits 1–8 switch the kind (the chart-level keys — zoom, A/D, Esc — are
   // registered by whichever chart the hub is showing). Esc is handled here only
@@ -271,7 +273,7 @@ export function ChartsHub({ mainDs, rootId, onRootChange, startId, relationFromI
       onNavigate={onNavigate}
       direction={direction}
       onDirectionChange={setDirection}
-      complete={complete && !hostDirection}
+      complete={hostDirection ? null : complete}
       onCompleteChange={hostDirection ? undefined : setComplete}
       onRootChange={onRootChange}
       kindSwitcher={kindSwitcher}
