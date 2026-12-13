@@ -346,7 +346,6 @@ export function layoutCompactFamilies(
     const taken = trunks.some((t) => t.owner !== parent && t.x === own && t.top <= bottom && t.bottom >= top);
     flat.edges.push({
       id: `${from}->${to}`,
-      link: true,
       d: `M${fromX},${midY(out)} H${taken ? childX - LINK_STEP : own} V${midY(child)} H${childX + COMPACT_STUB - TEXT_GAP}`,
     });
   }

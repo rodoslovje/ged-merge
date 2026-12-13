@@ -6371,10 +6371,6 @@ input.tree-zoom-pct:focus { outline: none; color: var(--text); background: var(-
   stroke: var(--muted);
   stroke-width: 1;
 }
-/* A connector between two families: it crosses the families' own lines. */
-.compact-link {
-  stroke-dasharray: 4 3;
-}
 .compact-hit {
   fill: transparent;
 }

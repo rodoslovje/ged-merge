@@ -110,8 +110,6 @@ export interface Flat {
     id: string;
     d: string;
     partner?: boolean;
-    /** A connector between two families of the compact 4 Families chart. */
-    link?: boolean;
     /** Marriage label centred on a partner connector (when enabled + recorded),
      *  wrapped into `lines` that fit between the two boxes. `approxLine` — the
      *  line whose year is not exact, set in italics (see `marriageApprox`). */
