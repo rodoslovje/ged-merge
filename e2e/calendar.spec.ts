@@ -188,6 +188,33 @@ test("the calendar's work and own photos survive a switch to another chart", asy
   await expect(page.locator(".cal-photo-picker .cal-thumb.active img")).toHaveAttribute("src", /^blob:/);
 });
 
+// A damaged archive says so: its directory pointing past the end of the file
+// used to throw out of sight, and the button seemed to do nothing.
+test("a damaged calendar archive says it cannot be read", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("input.file-input").first().setInputFiles(FAMILY);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator(".edit-person").waitFor();
+  await page.locator(".charts-open-btn").click();
+  await page.getByRole("tab", { name: "Calendar" }).click();
+  // One central-directory entry whose local header lies far past the file.
+  const name = Buffer.from("calendar.json");
+  const cd = Buffer.alloc(46);
+  cd.writeUInt32LE(0x02014b50, 0);
+  cd.writeUInt16LE(name.length, 28);
+  cd.writeUInt32LE(0xfffffff0, 42);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(cd.length + name.length, 12);
+  eocd.writeUInt32LE(0, 16);
+  await page.locator('.cal-archive-row input[type="file"]').setInputFiles({
+    name: "calendar.zip", mimeType: "application/zip", buffer: Buffer.concat([cd, name, eocd]),
+  });
+  await expect(page.getByRole("alert")).toHaveText("This file is not a saved GED Merge calendar.");
+});
+
 test("without a kept workspace the wizard says how to keep the work", async ({ page }) => {
   await page.goto("/");
   await page.locator("input.file-input").first().setInputFiles(FAMILY);

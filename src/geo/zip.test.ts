@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { crc32, deflateRawSync } from "node:zlib";
-import { extractZipTxt } from "./zip";
+import { extractZipTxt, zipEntries, zipEntryBytes } from "./zip";
 
 /**
  * Build a ZIP the way GeoNames does: streaming mode (general-purpose bit 3
@@ -113,5 +113,28 @@ describe("extractZipTxt", () => {
   it("returns undefined for a non-zip buffer", async () => {
     const buf = new TextEncoder().encode("not a zip at all").buffer;
     expect(await extractZipTxt(buf as ArrayBuffer)).toBeUndefined();
+  });
+});
+
+describe("zipEntries on a damaged directory", () => {
+  it("leaves out an entry whose local header lies past the buffer", () => {
+    const buf = buildStreamingZip([{ name: "a.txt", content: "a" }, { name: "b.txt", content: "b" }]);
+    const view = new DataView(buf);
+    const cdOff = view.getUint32(buf.byteLength - 22 + 16, true);
+    view.setUint32(cdOff + 42, 0xfffffff0, true); // the first entry's local header offset
+    expect(zipEntries(buf).map((e) => e.name)).toEqual(["b.txt"]);
+  });
+});
+
+describe("zipEntryBytes", () => {
+  it("reads an entry within its cap", async () => {
+    const buf = buildStreamingZip([{ name: "a.txt", content: "hello" }]);
+    expect(new TextDecoder().decode(await zipEntryBytes(buf, zipEntries(buf)[0], 100))).toBe("hello");
+  });
+
+  it("refuses an entry that inflates past its cap, whatever its directory claims", async () => {
+    const buf = buildStreamingZip([{ name: "a.txt", content: "a".repeat(1000) }]);
+    const entry = { ...zipEntries(buf)[0], uncompressedSize: 1 };
+    await expect(zipEntryBytes(buf, entry, 100)).rejects.toThrow(/too large/);
   });
 });

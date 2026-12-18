@@ -4696,6 +4696,8 @@ export const sl = {
   "calendar.archive.save": "Shrani koledar…",
   "calendar.archive.load": "Naloži koledar…",
   "calendar.archive.invalid": "Ta datoteka ni shranjen koledar GED Merge.",
+  "calendar.archive.saveFailed": "Koledarja ni bilo mogoče shraniti. Morda je bila katera od slik, izbranih z računalnika, medtem premaknjena ali izbrisana. Sliko izberite znova in koledar shranite še enkrat.",
+  "calendar.printFailed": "Koledarja ni bilo mogoče pripraviti za tisk. Poskusite znova.",
   "calendar.showList": "Seznam oseb meseca pod mesecem",
   "calendar.showFacts": "Dogodki iz družinske zgodovine",
   "calendar.step.back": "Zadnja stran",

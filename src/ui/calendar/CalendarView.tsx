@@ -508,9 +508,19 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   }, [referencedFileIds]);
 
   const archiveInputRef = useRef<HTMLInputElement>(null);
-  const [archiveError, setArchiveError] = useState(false);
+  // What went wrong with the last archive or print, shown under the buttons
+  // rather than lost as an unhandled rejection.
+  const [archiveError, setArchiveError] = useState<"calendar.archive.invalid" | "calendar.archive.saveFailed" | "calendar.printFailed">();
   const saveArchive = async () => {
-    setArchiveError(false);
+    setArchiveError(undefined);
+    try {
+      await writeArchive();
+    } catch (err) {
+      console.error("[ged-merge] calendar save failed:", err);
+      setArchiveError("calendar.archive.saveFailed");
+    }
+  };
+  const writeArchive = async () => {
     const photos = new Map<string, StoredPhoto>();
     for (const id of referencedFileIds) {
       const stored = ownBlobsRef.current.get(id) ?? (await getCalendarPhoto(id));
@@ -525,9 +535,15 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
   const loadArchive = async (file: File) => {
-    setArchiveError(false);
-    const unpacked = await unpackCalendarArchive(await file.arrayBuffer());
-    if (!unpacked) { setArchiveError(true); return; }
+    setArchiveError(undefined);
+    let unpacked: Awaited<ReturnType<typeof unpackCalendarArchive>>;
+    try {
+      unpacked = await unpackCalendarArchive(await file.arrayBuffer());
+    } catch (err) {
+      console.error("[ged-merge] calendar load failed:", err);
+      unpacked = undefined;
+    }
+    if (!unpacked) { setArchiveError("calendar.archive.invalid"); return; }
     const addedUrls: [string, string][] = [];
     for (const [id, stored] of unpacked.photos) {
       ownBlobsRef.current.set(id, stored);
@@ -1169,10 +1185,14 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     const el = reviewRef.current;
     if (!el || printing) return;
     setPrinting(true);
+    setArchiveError(undefined);
     try {
       await afterPaint();
       const doc = await printSource(el, paper);
       await new Promise<void>((opened) => printDocument(doc, opened));
+    } catch (err) {
+      console.error("[ged-merge] calendar print failed:", err);
+      setArchiveError("calendar.printFailed");
     } finally {
       setPrinting(false);
     }
@@ -1565,7 +1585,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
               }}
             />
           </div>
-          {archiveError && <p className="settings-hint cal-tight" role="alert">{t("calendar.archive.invalid")}</p>}
+          {archiveError && <p className="settings-hint cal-tight" role="alert">{t(archiveError)}</p>}
           {tight.days && <p className="settings-hint cal-tight" role="status">{t("calendar.overflow.days")}</p>}
           {tight.page && <p className="settings-hint cal-tight" role="status">{t("calendar.overflow.page")}</p>}
           {!persistWorkspace && <p className="settings-hint">{t("calendar.notKept")}</p>}

@@ -160,7 +160,9 @@ function sheetRows(xml: string, shared: string[], dates?: DateCells): string[][]
       const attrs = cell[1] ?? "";
       const ref = attribute(attrs, "r");
       const at = ref ? columnOf(ref) : previous + 1;
-      if (at < 0) continue;
+      // Past Excel's last column (XFD) no real sheet goes; `r="ZZZZZZZZ"`
+      // would pad the row toward 2e11 empty cells.
+      if (at < 0 || at > MAX_COLUMN) continue;
       previous = at;
       while (cells.length <= at) cells.push("");
       cells[at] = cellText(attrs, cell[2] ?? "", shared, dates);
@@ -169,6 +171,9 @@ function sheetRows(xml: string, shared: string[], dates?: DateCells): string[][]
   }
   return rows;
 }
+
+/** Excel's last column, XFD. */
+const MAX_COLUMN = 16383;
 
 /** The column a cell reference names: "A" → 0, "B" → 1, … "AA" → 26. */
 function columnOf(ref: string): number {

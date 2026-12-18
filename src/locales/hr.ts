@@ -4420,6 +4420,8 @@ export const hr = {
   "calendar.archive.save": "Spremi kalendar…",
   "calendar.archive.load": "Učitaj kalendar…",
   "calendar.archive.invalid": "Ova datoteka nije spremljeni kalendar GED Mergea.",
+  "calendar.archive.saveFailed": "Kalendar nije bilo moguće spremiti. Možda je neka od slika odabranih s računala u međuvremenu premještena ili izbrisana. Sliku odaberite ponovno, a zatim još jednom spremite kalendar.",
+  "calendar.printFailed": "Kalendar nije bilo moguće pripremiti za ispis. Pokušajte ponovno.",
   "calendar.showList": "Popis osoba mjeseca ispod mjeseca",
   "calendar.showFacts": "Događaji iz obiteljske povijesti",
   "calendar.step.back": "Zadnja stranica",
