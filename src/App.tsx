@@ -27,6 +27,7 @@ import { outputOptions, ownVersion, prepareDownload, type OutputVersion } from "
 import { formatReport, INDI_HANDLED, mergePlaceFormat, type ImportBranchRequest, type WholeFileImport } from "./merge/merge";
 import { branchImportRecords } from "./merge/branchSize";
 import { wholeFileSummary } from "./merge/wholeFile";
+import { unionSize } from "./state/unionSize";
 import { materializeAdds, refreshJoins } from "./merge/materialize";
 import { pendingBookLookups } from "./merge/linkPlacement";
 import { eventOrderSignature, stampConfirmedDecision } from "./merge/applyFields";
@@ -2146,12 +2147,25 @@ function AppContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [importRequests, mainDataset, compareDataset, decisions, matches, editVersion],
   );
-  const importRecordCount = wholeFileState ? new Set([...importRecords, ...wholeFileState.records]).size : importRecords.size;
-  // The incoming people those branches add — Merge marks them as added.
-  const branchAddIds = useMemo(
-    () => new Set([...importRecords, ...(wholeFileState?.records ?? [])].filter((k) => k.startsWith("I:")).map((k) => k.slice(2))),
-    [importRecords, wholeFileState],
+  const importRecordCount = useMemo(() => {
+    if (!wholeFileState) return importRecords.size;
+    let count = wholeFileState.added;
+    for (const key of importRecords) if (!wholeFileState.adds(key)) count++;
+    return count;
+  }, [importRecords, wholeFileState]);
+  // The Save badge: every record the save changes or adds, counted once —
+  // summed over the sets, not by copying them all into one on each render.
+  const savedRecordCount = useMemo(
+    () => unionSize(changedPersonIds, changedFamilyIds, changedRecordIds, confirmedMainIds),
+    [changedPersonIds, changedFamilyIds, changedRecordIds, confirmedMainIds],
   );
+  const saveCount = savedRecordCount + importRecordCount;
+  // The incoming people those branches add — Merge marks them as added.
+  const branchAddIds = useMemo((): Pick<ReadonlySet<string>, "has"> => {
+    const fromBranches = new Set([...importRecords].filter((k) => k.startsWith("I:")).map((k) => k.slice(2)));
+    if (!wholeFileState) return fromBranches;
+    return { has: (id) => fromBranches.has(id) || wholeFileState.adds(`I:${id}`) };
+  }, [importRecords, wholeFileState]);
 
   hasUnsavedChangesRef.current = changedCount > 0 || confirmedCount > 0 || importCount > 0;
 
@@ -2756,7 +2770,7 @@ function AppContent() {
             <>
               <span className="export-btn-label-full">{t("save.gedcom")}</span>
               <span className="export-btn-label-short">{t("save")}</span>
-              {hasSaveAction && <>{" "}({new Set([...changedPersonIds, ...changedFamilyIds, ...changedRecordIds, ...confirmedMainIds]).size + importRecordCount})</>}
+              {hasSaveAction && <>{" "}({saveCount})</>}
             </>
           )}
         </button>

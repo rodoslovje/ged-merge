@@ -6,10 +6,14 @@ import { applyFamilyStructure, copyFamilyFacts, findMainSpouseFamily, type Merge
 
 /** Where a whole-file merge stands before the save. */
 export interface WholeFileSummary {
-  /** The records the save is expected to add, as xref-free keys (`I:`/`F:`
-   *  and the incoming id), for the Save badge — an estimate, as the branch
-   *  count is: the save preview is the exact account. */
-  records: Set<string>;
+  /** How many records the save is expected to add, for the Save badge — an
+   *  estimate, as the branch count is: the save preview is the exact account. */
+  added: number;
+  /** Whether the save is expected to add the record a key names (`I:`/`F:`
+   *  and the incoming id, as branch imports key theirs). Asked, not listed:
+   *  a list of every incoming person, rebuilt on each decision, cost a large
+   *  file hundreds of thousands of strings per click. */
+  adds(key: string): boolean;
   /** Incoming people the matcher offered a main candidate for. */
   candidates: number;
   /** Of those, the ones settled: a pair confirmed, or every pair rejected. */
@@ -28,14 +32,20 @@ export function wholeFileSummary(
   matches: MatchResult | null | undefined,
 ): WholeFileSummary {
   const joined = new Set([...confirmedPeople(decisions).keys(), ...pinnedAdds(decisions).keys()]);
-  const records = new Set<string>();
-  for (const id of compare.individuals.keys()) if (!joined.has(id)) records.add(`I:${id}`);
-  for (const fam of compare.families.values()) {
+  const addsFamily = (fam: Family): boolean => {
     const members = fam.husband || fam.wife ? [fam.husband, fam.wife] : fam.children;
-    if (!members.length || members.some((id) => !id || !joined.has(id))) {
-      if (fam.husband || fam.wife || fam.children.length) records.add(`F:${fam.id}`);
-    }
-  }
+    return (!members.length || members.some((id) => !id || !joined.has(id)))
+      && (!!fam.husband || !!fam.wife || fam.children.length > 0);
+  };
+  let added = compare.individuals.size;
+  for (const id of joined) if (compare.individuals.has(id)) added--;
+  for (const fam of compare.families.values()) if (addsFamily(fam)) added++;
+  const adds = (key: string): boolean => {
+    const id = key.slice(2);
+    if (key.startsWith("I:")) return compare.individuals.has(id) && !joined.has(id);
+    const fam = key.startsWith("F:") ? compare.families.get(id) : undefined;
+    return !!fam && addsFamily(fam);
+  };
   const status = new Map<string, "confirmed" | "rejected" | "open">();
   for (const c of matches?.individuals ?? []) if (!status.has(c.compareId)) status.set(c.compareId, "rejected");
   for (const c of matches?.individuals ?? []) {
@@ -52,7 +62,7 @@ export function wholeFileSummary(
     }
   }
   const reviewed = [...status.values()].filter((s) => s !== "open").length;
-  return { records, candidates: status.size, reviewed };
+  return { added, adds, candidates: status.size, reviewed };
 }
 
 /**
