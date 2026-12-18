@@ -1553,3 +1553,29 @@ describe("convertEvent: a vendor tag on people and on families alike", () => {
     expect(ds.families.get("@F1@")!.raw.children.map((c) => c.tag)).toEqual(["WIFE", "EVEN"]);
   });
 });
+
+describe("batch media and source actions keep the typed person current", () => {
+  const load = () => buildDataset(parseGedcom(new TextEncoder().encode(
+    "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n0 @S1@ SOUR\n1 TITL Book\n0 @O1@ OBJE\n1 FILE https://example.com/a.jpg\n2 FORM jpg\n" +
+      "0 @O2@ OBJE\n1 FILE photo.jpg\n2 FORM jpg\n0 @I1@ INDI\n1 NAME A /B/\n1 OBJE @O1@\n0 TRLR\n",
+  ).buffer));
+
+  it("addSource shows the new citation on the person", () => {
+    const ds = load();
+    applyBatchAction(ds, ["@I1@"], { kind: "addSource", xref: "@S1@", page: "p1" }, "5.5.1");
+    expect((ds.individuals.get("@I1@")!.sources ?? []).map((s) => s.sourceId)).toContain("@S1@");
+  });
+
+  it("removeMedia drops the removed link from the person", () => {
+    const ds = load();
+    expect(ds.individuals.get("@I1@")!.links).toContain("https://example.com/a.jpg");
+    applyBatchAction(ds, ["@I1@"], { kind: "removeMedia", xref: "@O1@" }, "5.5.1");
+    expect(ds.individuals.get("@I1@")!.links ?? []).not.toContain("https://example.com/a.jpg");
+  });
+
+  it("addMedia shows the new media on the person", () => {
+    const ds = load();
+    applyBatchAction(ds, ["@I1@"], { kind: "addMedia", file: "https://example.com/b.jpg" }, "5.5.1");
+    expect(ds.individuals.get("@I1@")!.links ?? []).toContain("https://example.com/b.jpg");
+  });
+});

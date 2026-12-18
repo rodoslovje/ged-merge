@@ -1288,6 +1288,7 @@ function addMediaBatch(
     }
     if (shared?.xref) attachMediaPointer(indi.raw, shared.xref);
     else attachInlineMedia(indi.raw, action.file, action.title);
+    rebuildIndividual(ds, indi);
     changed++;
   }
   // A record created for an action that then changed nobody would be an
@@ -1332,6 +1333,7 @@ function addSourceBatch(
     const node: GedNode = { level: indi.raw.level + 1, tag: "SOUR", value: sourXref, children: [] };
     if (page) node.children.push({ level: node.level + 1, tag: "PAGE", value: page, children: [] });
     insertOrdered(indi.raw, node, INDI_CHILD_ORDER);
+    rebuildIndividual(ds, indi);
     changed++;
   }
   const patches = changed > 0 ? [...extra, ...patchesFromSnapshots(ds, snap)] : rollbackCreated(ds, extra);
@@ -1372,8 +1374,10 @@ function removeMediaBatch(
     for (const child of indi.raw.children) {
       if (child.tag !== "SOUR" && child.children.length > 0) strip(child);
     }
-    if (removed > 0) changed++;
-    else skipped++;
+    if (removed > 0) {
+      rebuildIndividual(ds, indi);
+      changed++;
+    } else skipped++;
   }
   return { patches: patchesFromSnapshots(ds, snap), changed, skipped };
 }
