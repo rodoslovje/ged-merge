@@ -33,6 +33,9 @@ export function formatGedDate(date: GedDate, profile: DateFormatProfile, opts?: 
   // the old style (beginning in March) and the new counted it. No layout has
   // a slot for the second reading, and dropping it loses what the record says.
   if (hasDualYear(date.raw)) return date.raw;
+  // A date phrase in parentheses ("(ABT 1810)") is text the file chose not to
+  // state as a date; restating it as the formal "ABT 1810" would.
+  if (/^\(.*\)$/.test(date.raw.trim())) return date.raw;
 
   const first = formatParts(date.year, date.month, date.day, profile);
   const second = formatParts(date.year2, date.month2, date.day2, profile);

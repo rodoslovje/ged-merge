@@ -1446,6 +1446,11 @@ describe("formatGedDate (numeric output)", () => {
     expect(entryDate("1785/1810", profile, "DMY")).toBe("BET 1785 AND 1810");
   });
 
+  it("keeps a date phrase in brackets as the phrase it is", () => {
+    const profile = inferDateProfile(["20.02.1989"]);
+    expect(formatGedDate(parseDate("(ABT 1810)"), profile)).toBe("(ABT 1810)");
+  });
+
   it("keeps a date that names its calendar exactly as written", () => {
     // Reshaping "@#DJULIAN@ 14 JAN 1700" to "14.01.1700" would restate a Julian
     // date as a Gregorian one ten days from where the file put it.
