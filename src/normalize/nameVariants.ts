@@ -3,6 +3,7 @@ import { childrenByTag, firstChild } from "../gedcom/node";
 import { nameValueText, spellNameType } from "../gedcom/name";
 import type { NameLayout, NameProfile, NameVariantKind, NameVariantTarget, NormChange } from "./types";
 import { walkNodes } from "./walk";
+import { relevel } from "../gedcom/mediaForm";
 
 /** Where a variant's name text lives: the surname slot or the given slot. */
 type Slot = "surname" | "given";
@@ -115,7 +116,7 @@ function toRecord(indi: GedNode, primary: GedNode, spec: VariantSpec, typeValue:
     const text = spec.slot === "surname" ? surnameOfValue(tagChild.value!) : givenOfValue(tagChild.value!);
     primary.children = primary.children.filter((c) => c !== tagChild);
     if (!text) continue;
-    addRecord(indi, spec.slot, text, typeValue);
+    addRecord(indi, spec.slot, text, typeValue, tagChild.children);
     changes.push({ before: `${tagChild.tag} ${tagChild.value!.trim()}`, after: `${recordValue(spec.slot, text)} (${typeValue})` });
   }
   // Existing records of this kind → recase the TYPE token to the main's. Only
@@ -142,7 +143,7 @@ function toTag(indi: GedNode, primary: GedNode, spec: VariantSpec, target: NameV
     } else if (!surname) {
       text = given; // given-slot tags can't hold a surname — keep such records as records
     }
-    if (!text) continue;
+    if (!text || !foldsLosslessly(rec, primary, spec)) continue;
     indi.children = indi.children.filter((c) => c !== rec);
     addTag(primary, tag, text);
     changes.push({ before: `${displayName(rec)} (${typeOf(rec)})`, after: `${tag} ${text}` });
@@ -158,11 +159,34 @@ function toTag(indi: GedNode, primary: GedNode, spec: VariantSpec, target: NameV
 
 // --- node helpers ----------------------------------------------------------
 
-function addRecord(indi: GedNode, slot: Slot, text: string, typeValue: string): void {
+/** Lines a variant record may hold and still become one inline tag: what the
+ *  tag restates (the name parts) and the `TYPE` the tag itself replaces. */
+const FOLDABLE_RECORD_TAGS = new Set(["TYPE", "GIVN", "SURN"]);
+
+/**
+ * Whether a variant NAME record says nothing an inline tag would lose: no
+ * citation, note, prefix or other line of its own, and — for a surname tag,
+ * which carries only the surname — no given name other than the person's.
+ * `1 NAME Mary /Smith/` + `2 TYPE married` + `2 SOUR @S1@` stays a record.
+ */
+function foldsLosslessly(rec: GedNode, primary: GedNode, spec: VariantSpec): boolean {
+  if (rec.children.some((c) => !FOLDABLE_RECORD_TAGS.has(c.tag))) return false;
+  if (spec.slot !== "surname") return true;
+  const own = nameParts(rec).given?.toLowerCase();
+  return !own || own === nameParts(primary).given?.toLowerCase();
+}
+
+/** Add a variant NAME record; `carried` are the inline tag's own lines (a
+ *  citation or note on `2 _MARNM`), which move under the record. */
+function addRecord(indi: GedNode, slot: Slot, text: string, typeValue: string, carried: GedNode[] = []): void {
   const node: GedNode = {
     level: indi.level + 1, tag: "NAME", value: recordValue(slot, text),
     children: [{ level: indi.level + 2, tag: "TYPE", value: typeValue, children: [] }],
   };
+  for (const line of carried) {
+    relevel(line, indi.level + 2);
+    insertOrdered(node, line);
+  }
   const names = childrenByTag(indi, "NAME");
   const last = names[names.length - 1];
   indi.children.splice(indi.children.indexOf(last) + 1, 0, node);
