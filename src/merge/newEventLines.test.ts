@@ -38,3 +38,15 @@ describe("an event the merge adds from the incoming file", () => {
     expect(serializeGedcom(records)).not.toContain("RESN");
   });
 });
+
+describe("a pointer the incoming file leaves dangling", () => {
+  it("is not bound to the main's unrelated record of the same id", () => {
+    const main = wrap("0 @I1@ INDI\n1 NAME Janez /Novak/\n1 SEX M\n1 BIRT\n2 DATE 1850\n0 @S5@ SOUR\n1 TITL Unrelated main source\n");
+    const compare = wrap("0 @P1@ INDI\n1 NAME Janez /Novak/\n1 SEX M\n1 BIRT\n2 DATE 1850\n1 DEAT\n2 DATE 1900\n2 SOUR @S5@\n3 PAGE p. 4\n");
+    const { records } = mergeDecisions(dataset(main), dataset(compare), confirmed(), { individuals: [], families: [] }, tr);
+    const out = serializeGedcom(records);
+    expect(out).toMatch(/1 DEAT\n2 DATE 1900\n2 SOUR @S\d+@\n3 PAGE p\. 4\n/);
+    expect(out).not.toContain("2 SOUR @S5@");
+    expect(out).toContain("0 @S5@ SOUR\n1 TITL Unrelated main source");
+  });
+});

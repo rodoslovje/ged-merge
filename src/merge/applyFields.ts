@@ -1476,6 +1476,15 @@ export function buildSourXrefMap(
   // files from the same program number their notes alike, nearly all of them
   // collide, and eight thousand took half a minute.
   const nextFree = new Map<string, number>();
+  const freshXref = (tag: string): string => {
+    const prefix = SHARED_XREF_PREFIX[tag];
+    let n = nextFree.get(prefix) ?? 1;
+    let fresh: string;
+    do { fresh = `@${prefix}${n++}@`; } while (used.has(fresh));
+    nextFree.set(prefix, n);
+    used.add(fresh);
+    return fresh;
+  };
   for (const rec of compareRecords) {
     if (!SHARED_RECORD_TAGS.has(rec.tag) || !rec.xref) continue;
     const key = sharedContentKey(rec);
@@ -1489,15 +1498,25 @@ export function buildSourXrefMap(
       map.set(rec.xref, own);
       used.add(own);
     } else {
-      const prefix = SHARED_XREF_PREFIX[rec.tag];
-      let n = nextFree.get(prefix) ?? 1;
-      let fresh: string;
-      do { fresh = `@${prefix}${n++}@`; } while (used.has(fresh));
-      nextFree.set(prefix, n);
-      used.add(fresh);
-      map.set(rec.xref, fresh);
+      map.set(rec.xref, freshXref(rec.tag));
     }
   }
+
+  // A pointer the incoming file leaves dangling (`2 SOUR @S5@` with no `@S5@`
+  // in that file) names nothing the merge can bring. Kept as written, it bound
+  // to whatever record the main gives that id — an unrelated source. It gets
+  // an id of its own instead and stays dangling, for the health check to show.
+  const compareXrefs = new Set<string>();
+  for (const rec of compareRecords) if (rec.xref) compareXrefs.add(rec.xref);
+  const reroute = (n: GedNode): void => {
+    const v = n.value;
+    if (SHARED_RECORD_TAGS.has(n.tag) && v && /^@[^@]+@$/.test(v) && v !== "@VOID@"
+        && !compareXrefs.has(v) && !map.has(v) && used.has(v)) {
+      map.set(v, freshXref(n.tag));
+    }
+    for (const c of n.children) reroute(c);
+  };
+  for (const rec of compareRecords) for (const c of rec.children) reroute(c);
   return map;
 }
 
