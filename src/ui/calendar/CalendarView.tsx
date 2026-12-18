@@ -10,7 +10,8 @@ import { MAP_PLACES, nearestFirst, residencePins, type MapPlace } from "../../ca
 import { MapPicture } from "./MapPicture";
 import { renderBasemap } from "./basemap";
 import { RichNoteInput } from "../edit/RichNoteInput";
-import { LIVING_NAMES, nameAndKinship, factDate, factSentence, monthName, yearsAgo, type LivingNames, type PersonWords } from "../../calendar/text";
+import { LIVING_NAMES, calendarNaming, nameAndKinship, factDate, factSentence, monthName, yearsAgo, type LivingNames, type PersonWords } from "../../calendar/text";
+import { livingLabelFor } from "../../chart/nodeDisplay";
 import { createKinshipResolver } from "../../match/kinship";
 import { marriedSurnamesOf, primaryName } from "../../match/relatives";
 import { isDeceased, isPresumedLiving, lifespanOf } from "../../gedcom/lifespan";
@@ -628,7 +629,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   // cells, the lines, the captions and the charts; the dead by their full name.
   const livingNameOf = useCallback(
     (p: Individual | undefined): string | undefined => {
-      if (!p) return undefined;
+      if (!p || p.private) return undefined; // flagged private: no name under any choice
       const n = primaryName(p);
       if (livingNames === "full") return nameOf(p);
       const sur = leadingSurnameOf(p);
@@ -645,20 +646,29 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     },
     [livingNames, nameOf, leadingSurnameOf],
   );
+  const naming = useCallback(
+    (id: string) => {
+      const p = mainDs.individuals.get(id);
+      if (!p) return { name: id, given: id };
+      return calendarNaming({
+        hidden: isPresumedLiving(p, mainDs) || !!p.private,
+        private: !!p.private,
+        full: nameOf(p),
+        firstGiven: primaryName(p)?.given?.split(/\s+/)[0],
+        kept: livingNameOf(p),
+        surname: leadingSurnameOf(p),
+        fallback: () => coupleKinship(id) ?? livingLabelFor(t, p.sex),
+      });
+    },
+    [mainDs, nameOf, coupleKinship, livingNameOf, leadingSurnameOf, t],
+  );
   const words: PersonWords = useMemo(() => ({
-    name: (id) => {
-      const p = mainDs.individuals.get(id);
-      if (!p) return id;
-      return ((isPresumedLiving(p, mainDs) || p.private) && livingNameOf(p)) || nameOf(p);
-    },
-    given: (id) => {
-      const p = mainDs.individuals.get(id);
-      return primaryName(p!)?.given?.split(/\s+/)[0] || (p ? nameOf(p) : id);
-    },
-    surname: (id) => leadingSurnameOf(mainDs.individuals.get(id)),
+    name: (id) => naming(id).name,
+    given: (id) => naming(id).given,
+    surname: (id) => naming(id).surname,
     kinship: coupleKinship,
     sex: (id) => mainDs.individuals.get(id)?.sex,
-  }), [mainDs, nameOf, coupleKinship, livingNameOf, leadingSurnameOf]);
+  }), [mainDs, naming, coupleKinship]);
 
   // Photos: each person's first image, resolved through the linked media folder.
   const media = useMediaFolder();

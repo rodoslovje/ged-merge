@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Translate } from "../locales/i18n";
-import { entryCell, entryLine, type PersonWords } from "./text";
+import { calendarNaming, entryCell, entryLine, type PersonWords } from "./text";
 
 const t: Translate = (key, o) => (key === "calendar.couple" ? `${o?.a} & ${o?.b}` : key);
 const people: Record<string, { name: string; given: string; surname?: string; kinship?: string }> = {
@@ -61,5 +61,27 @@ describe("a memorial day", () => {
 
   it("names them alone when the year is not known", () => {
     expect(entryCell(t, words, { kind: "memorial", day: 5, ids: ["b"] }, { names: "given", age: true })).toBe("Marko Horvat");
+  });
+});
+
+describe("calendarNaming", () => {
+  const base = { hidden: false, private: false, full: "Ana Novak", firstGiven: "Ana", kept: "Ana N.", surname: "Novak", fallback: () => "Aunt" };
+
+  it("names the dead in full", () => {
+    expect(calendarNaming(base)).toEqual({ name: "Ana Novak", given: "Ana", surname: "Novak" });
+  });
+
+  it("names the living by the choice", () => {
+    expect(calendarNaming({ ...base, hidden: true })).toEqual({ name: "Ana N.", given: "Ana", surname: "Novak" });
+  });
+
+  it("never falls back to the whole name of someone living with no given name", () => {
+    const named = calendarNaming({ ...base, hidden: true, full: "Novak", firstGiven: undefined, kept: undefined });
+    expect(named.name).toBe("Aunt");
+    expect(named.given).toBe("Aunt");
+  });
+
+  it("gives a person flagged private no name under any choice", () => {
+    expect(calendarNaming({ ...base, hidden: true, private: true, kept: "Ana Novak" })).toEqual({ name: "Aunt", given: "Aunt" });
   });
 });
