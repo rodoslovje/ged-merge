@@ -52,7 +52,7 @@ import { CompareTree } from "./ui/CompareTree";
 import { ShortcutsModal } from "./ui/ShortcutsModal";
 import { SettingsModal } from "./ui/SettingsModal";
 import { KEY, isModalOpen, isEditableTarget, keyHint, modLabel, modShiftLabel } from "./keyboard/shortcuts";
-import { HelpIcon } from "./ui/icons/HelpIcon";
+import { HelpMenu } from "./ui/HelpMenu";
 import { MergeView } from "./ui/MergeView";
 import { EditView } from "./ui/EditView";
 import { ToolsView, type Tool, type ToolView } from "./ui/ToolsView";
@@ -2854,6 +2854,7 @@ function AppContent() {
               aria-label={t("edit.charts.button")}
             >
               <ChartIcon size={18} />
+              <span className="charts-open-label">{t("edit.charts.button")}</span>
             </button>
           )}
           {!phone && mainDataset && (
@@ -2897,14 +2898,7 @@ function AppContent() {
             </button>
           )}
           {!phone && !compactHead && (
-            <button
-              className="nav-btn icon-only shortcuts-btn"
-              onClick={() => setShowShortcuts(true)}
-              title={keyHint(t("shortcuts.title"), "?")}
-              aria-label={t("shortcuts.title")}
-            >
-              <HelpIcon size={18} />
-            </button>
+            <HelpMenu onShortcuts={() => setShowShortcuts(true)} />
           )}
           {/* The ☰ is the phone header's one button from the landing page on,
               so it never changes identity under the user's thumb — with no
@@ -2920,7 +2914,6 @@ function AppContent() {
               onAddPerson={mainDataset ? () => requestAddPerson() : undefined}
               onResearchNote={mainDataset ? () => setShowQuickNote(true) : undefined}
               onSettings={() => setShowSettings(true)}
-              onShortcuts={() => setShowShortcuts(true)}
             />
           )}
           {/* Narrow desktop: Charts and Search stay in the row, so the ☰ holds

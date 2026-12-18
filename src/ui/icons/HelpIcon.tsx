@@ -1,5 +1,5 @@
 /**
- * HelpIcon — the header's keyboard-shortcuts button: a keycap with a question
+ * HelpIcon — the header's Help menu button: a keycap with a question
  * mark. Monochrome, inherits the current text colour via `currentColor`.
  */
 export function HelpIcon({ size = 16 }: { size?: number }) {

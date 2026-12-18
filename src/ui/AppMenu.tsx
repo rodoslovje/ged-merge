@@ -5,6 +5,7 @@ import { AddPersonIcon } from "./icons/AddPersonIcon";
 import { ChartIcon } from "./icons/ChartIcon";
 import { GearIcon } from "./icons/GearIcon";
 import { HelpIcon } from "./icons/HelpIcon";
+import { openGuide } from "./HelpMenu";
 import { MenuIcon } from "./icons/MenuIcon";
 import { SearchIcon } from "./icons/SearchIcon";
 
@@ -37,8 +38,8 @@ interface Props {
   /** Write a research note for later. */
   onResearchNote?: () => void;
   onSettings: () => void;
-  /** The keyboard-shortcut sheet — a phone has no `?` key to press. */
-  onShortcuts: () => void;
+  /** The keyboard-shortcut sheet — narrow desktop only: a phone has no keyboard. */
+  onShortcuts?: () => void;
 }
 
 export function AppMenu({
@@ -53,7 +54,7 @@ export function AppMenu({
   onSettings,
   onShortcuts,
 }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { containerRef, triggerRef, close, onTriggerKeyDown } = usePopoverKeyboard(open, onOpenChange, { arrows: true });
 
   /** Run an action and close the panel behind it. */
@@ -121,9 +122,14 @@ export function AppMenu({
             <button role="menuitem" className="app-menu-item" onClick={() => pick(onSettings)}>
               <GearIcon size={17} /> {t("settings.title")}
             </button>
-            <button role="menuitem" className="app-menu-item" onClick={() => pick(onShortcuts)}>
-              <HelpIcon size={17} /> {t("shortcuts.title")}
+            <button role="menuitem" className="app-menu-item" onClick={() => pick(() => openGuide(i18n.language))}>
+              <HelpIcon size={17} /> {t("help.title")}
             </button>
+            {onShortcuts && (
+              <button role="menuitem" className="app-menu-item" onClick={() => pick(onShortcuts)}>
+                <HelpIcon size={17} /> {t("shortcuts.title")}
+              </button>
+            )}
           </div>
         </div>
       )}
