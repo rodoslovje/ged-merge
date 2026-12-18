@@ -343,6 +343,9 @@ export function layoutCompactFamilies(
   const notes: CompactNote[] = [];
   const trunks: Trunk[] = [];
   const tops = measured.map((m) => draw({ ...m, ...cols }, widths, 0, false, flat, notes, trunks));
+  // One list of the lines drawn so far, kept with them: a link is broken
+  // against every line before it, each parsed once (see `breakAtCrossings`).
+  const drawn = flat.edges.map((e) => e.d);
   for (const { from, to } of links) {
     const parent = shared.slots.get(from);
     const child = shared.slots.get(to);
@@ -354,13 +357,9 @@ export function layoutCompactFamilies(
     const own = childX - (parent.trunk ?? 0);
     const taken = trunks.some((t) => t.owner !== parent && t.x === own && t.top <= bottom && t.bottom >= top);
     const turnX = taken ? childX - LINK_STEP : own;
-    flat.edges.push({
-      id: `${from}->${to}`,
-      d: breakAtCrossings(
-        `M${fromX},${midY(out)} H${turnX} V${midY(child)} H${childX + COMPACT_STUB - TEXT_GAP}`,
-        flat.edges.map((e) => e.d),
-      ),
-    });
+    const d = breakAtCrossings(`M${fromX},${midY(out)} H${turnX} V${midY(child)} H${childX + COMPACT_STUB - TEXT_GAP}`, drawn);
+    flat.edges.push({ id: `${from}->${to}`, d });
+    drawn.push(d);
   }
   return {
     root: (rootKey ? flat.nodes.find((n) => n.key === rootKey) : undefined) ?? tops[0],

@@ -61,4 +61,16 @@ describe("breakAtCrossings", () => {
     const d = breakAtCrossings("M0,0 H400", ["M0,-1 L400,1"]);
     expect(d).toBe("M0,0 L164,0 M236,0 L400,0");
   });
+
+  it("breaks link after link against one growing list as against a fresh one", () => {
+    // Charts break each link against the lines drawn so far, kept in one list
+    // whose lines are parsed once: the answers must not depend on that.
+    const grown: string[] = ["M0,50 H400", "M200,0 V400", "M0,0 C100,100 300,100 400,0"];
+    for (let i = 0; i < 12; i++) {
+      const d = `M${10 + i * 30},${20 + i * 25} H${380 - i * 7} V${390 - i * 11}`;
+      const fresh = breakAtCrossings(d, [...grown]);
+      expect(breakAtCrossings(d, grown)).toBe(fresh);
+      grown.push(fresh);
+    }
+  });
 });
