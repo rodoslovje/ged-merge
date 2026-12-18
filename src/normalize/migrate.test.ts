@@ -107,6 +107,19 @@ describe("migrateVersion 5.5.1 → 7.0", () => {
     expect(findByPath(indi, ["DEAT", "DATE"])!.value).toBe("44 BCE");
   });
 
+  it("maps every spelling of the era marker to one BCE", () => {
+    for (const [written, upgraded] of [
+      ["44 B.C.E.", "44 BCE"],
+      ["44 B.C.", "44 BCE"],
+      ["44 BC", "44 BCE"],
+      ["44 BCE", "44 BCE"],
+      ["ABT 44 B. C. E.", "ABT 44 BCE"],
+    ]) {
+      const { records } = migrated("5.5.1", `0 @I1@ INDI\n1 DEAT\n2 DATE ${written}\n`, "7.0");
+      expect(findByPath(record(records, "@I1@"), ["DEAT", "DATE"])!.value).toBe(upgraded);
+    }
+  });
+
   it("leaves numeric slash dates and century turns alone where they are not dual years", () => {
     const { records, changed } = migrated(
       "5.5.1",
