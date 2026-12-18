@@ -1,7 +1,7 @@
 import type { Dataset, GedNode } from "../gedcom/types";
 import { rebuildFamily, rebuildIndividual } from "../gedcom/edit";
 import { VOID_XREF } from "../gedcom/assoc";
-import { versionFamily, voidAsNote, voidCitation } from "../normalize/migrate";
+import { NOTE_CITATION_EXTENSION, versionFamily, voidAsNote, voidCitation } from "../normalize/migrate";
 import { cloneNode } from "../gedcom/node";
 import { type RecordPatch } from "../ui/historyTypes";
 import { allowsChild, takesPointerAt } from "./conformance/allows";
@@ -130,12 +130,16 @@ function repair({ node, path }: Dangling, v70: boolean): boolean {
  *     3 ADOP BOTH      →     3 CONT   ADOP BOTH
  *
  * A dangling `NOTE` keeps what hangs under it as lines — a citation under a
- * note stays a citation. Undefined where the standard allows no note.
+ * note stays a citation, as `_NOTE_SOUR`, since 5.5.1's inline note holds
+ * none. Undefined where the standard allows no note.
  */
 function asInlineNote({ node, path }: Dangling): GedNode | undefined {
   if (!allowsChild("5.5.1", path.slice(0, -1), "NOTE")) return undefined;
   const head = `${node.tag} ${node.value!.trim()}`;
-  if (node.tag === "NOTE") return { level: node.level, tag: "NOTE", value: head, children: node.children };
+  if (node.tag === "NOTE") {
+    const children = node.children.map((c) => (c.tag === "SOUR" ? { ...c, tag: NOTE_CITATION_EXTENSION } : c));
+    return { level: node.level, tag: "NOTE", value: head, children };
+  }
   const text = [head];
   const spell = (of: GedNode, indent: string) => {
     for (const c of of.children) {

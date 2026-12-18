@@ -574,7 +574,7 @@ function upgradeHtmlNote(node: GedNode, ctx: MigrateCtx): void {
 
 /** The extension a shared-note pointer's own citations are kept under in 7.0
  *  (see {@link keepNoteCitations}). */
-const NOTE_CITATION_EXTENSION = "_NOTE_SOUR";
+export const NOTE_CITATION_EXTENSION = "_NOTE_SOUR";
 
 /**
  * 5.5 let a pointer to a shared note carry citations (`1 NOTE @N1@` /
