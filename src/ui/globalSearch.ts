@@ -5,6 +5,7 @@ import { NOTE_TAGS } from "../gedcom/builder";
 import { researchNotesUnder } from "../gedcom/edit";
 import { researchText } from "../gedcom/research";
 import { isPointer } from "../gedcom/uri";
+import { recordLookup } from "../gedcom/node";
 import { nameSearchText } from "../match/relatives";
 import type { MatchDecisionStatus } from "../review/types";
 import { collectFirstImage } from "./PersonMedia";
@@ -401,6 +402,55 @@ export function buildSearchRows(
   const build = startSearchIndex(individuals, nameOf, records);
   while (!build.step(Infinity)) { /* one slice with no budget finishes it */ }
   return build.rows;
+}
+
+/** Above this many changed records an update is not worth it over a rebuild. */
+const UPDATE_LIMIT = 2000;
+
+/**
+ * The index after an edit, from the one before it: the rows of the people
+ * `changed` names re-projected, a removed person's row dropped, the rest kept —
+ * one pass over the rows instead of re-projecting and re-sorting half a million
+ * of them for one typo fixed. `changed` is the journal's list of records edited
+ * since `rows` were made (see `ChangeJournal.since`). Null when the edit is not
+ * one an update can follow: too many records, or a shared record (a note's
+ * text and a photo show on the rows of everyone who points at them).
+ */
+export function updateSearchRows(
+  rows: readonly SearchRow[],
+  changed: ReadonlySet<string>,
+  { individuals, families, records }: Pick<Dataset, "individuals" | "families" | "records">,
+  nameOf: (indi: Individual) => string,
+): SearchRow[] | null {
+  if (changed.size === 0) return [...rows];
+  if (changed.size > UPDATE_LIMIT) return null;
+  const recordOf = recordLookup(records);
+  const stale = new Set<string>();
+  const fresh: SearchRow[] = [];
+  for (const id of changed) {
+    const indi = individuals.get(id);
+    if (indi) {
+      stale.add(id);
+      fresh.push(rowOf(indi, nameOf, records));
+    } else if (families.has(id)) {
+      // A family's own lines are on no person's row.
+    } else if (recordOf(id)) {
+      return null; // a shared record
+    } else {
+      stale.add(id); // removed — a person's row goes with them
+    }
+  }
+  fresh.sort(compareRows);
+  // Merge the re-projected rows into the kept ones, both already in order.
+  const out: SearchRow[] = [];
+  let f = 0;
+  for (const row of rows) {
+    if (stale.has(row.id)) continue;
+    while (f < fresh.length && compareRows(fresh[f], row) < 0) out.push(fresh[f++]);
+    out.push(row);
+  }
+  while (f < fresh.length) out.push(fresh[f++]);
+  return out;
 }
 
 /** Active attribute facets layered on top of the free-text query. */

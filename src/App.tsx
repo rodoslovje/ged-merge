@@ -1945,7 +1945,7 @@ function AppContent() {
   // million people it costs seconds — and the finished rows stay put, so
   // opening the dialog is free once it is ready and shows the build's
   // progress when it is not.
-  const searchIndex = useSearchIndex(mainDataset, nameOf, editVersion, showGlobalSearch);
+  const searchIndex = useSearchIndex(mainDataset, nameOf, editVersion, showGlobalSearch, changeJournal);
 
   // Main id → its merge decision (confirmed/deferred/rejected), for the global
   // search "decision" facet. Undecided candidates carry no entry.
