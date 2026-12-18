@@ -86,6 +86,10 @@ export function renameXref(dataset: Dataset, xref: string, is70: boolean): Recor
     ...editedPatches(dataset, new Set([xref]), points, repoint),
   ];
   applyRecordPatches(dataset, patches, "redo");
+  // The header names the submitter (`1 SUBM @sub1@`) but has no xref, so no
+  // patch can carry it: it follows in place. Should an undo leave it naming
+  // the new id, the save points it back at the file's submitter.
+  for (const head of dataset.records) if (head.tag === "HEAD") repoint(head);
   return patches;
 }
 

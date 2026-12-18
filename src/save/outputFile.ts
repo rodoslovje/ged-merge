@@ -112,6 +112,9 @@ export function completeStructure(
     }
   }
   if (version !== "7.0" && ensureSubmitter(records, head, apply, author)) fixes.push("subm");
+  // 7.0 asks for no submitter, but a header naming one the file lacks points
+  // at nothing: it names the file's own submitter instead, when there is one.
+  if (version === "7.0" && apply) repointHeaderSubmitter(records, head);
   if (!records.some((r) => r.tag === "TRLR")) {
     fixes.push("trlr");
     if (apply) records.push(line("TRLR"));
@@ -144,6 +147,14 @@ function declareVersion(head: GedNode, version: OutputVersion): void {
  * record already holds that xref. Returns whether
  * anything was (or, without `apply`, would be) added.
  */
+function repointHeaderSubmitter(records: GedNode[], head: GedNode): void {
+  const pointer = firstChild(head, "SUBM");
+  const target = pointer?.value?.trim();
+  if (!pointer || !target) return;
+  const submitters = records.filter((r) => r.tag === "SUBM" && r.xref);
+  if (submitters.length && !submitters.some((r) => r.xref === target)) pointer.value = submitters[0].xref;
+}
+
 function ensureSubmitter(records: GedNode[], head: GedNode, apply: boolean, author?: Submitter): boolean {
   const submitters = records.filter((r) => r.tag === "SUBM" && r.xref);
   const pointer = firstChild(head, "SUBM");
@@ -155,7 +166,10 @@ function ensureSubmitter(records: GedNode[], head: GedNode, apply: boolean, auth
   // person's, so the new submitter never takes it — two records under one id
   // would hand it to the submitter on the next import.
   const usable = target && /^@[^@]+@$/.test(target) && !taken.has(target) ? target : undefined;
-  let xref = usable ?? submitters[0]?.xref;
+  // A submitter the file has beats an empty one made under a dangling id: the
+  // header can be left naming an id that is gone (a renamed submitter, then
+  // undone), and the real record must not be orphaned by a blank twin.
+  let xref = submitters[0]?.xref ?? usable;
   if (!xref) {
     let n = 1;
     while (taken.has(`@U${n}@`)) n++;
