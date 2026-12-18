@@ -793,14 +793,23 @@ function upgradeDate(node: GedNode, ctx: MigrateCtx): void {
   let phrase: string | undefined;
 
   // `INT <date> (<phrase>)` → the inner date + PHRASE; `(<phrase>)` → PHRASE only.
+  // 7.0 has no INT: one with no phrase is its date, and a phrase after any
+  // other date (`31 JAN 1850 (whatever)`) is that date's PHRASE.
   const int = value.match(/^INT\.?\s+(.*?)\s*\((.*)\)\s*$/i);
+  const bareInt = value.match(/^INT\.?\s+([^()]+)$/i);
   const pure = value.match(/^\((.*)\)$/);
+  const trailing = value.match(/^([^()]*\d[^()]*?)\s*\((.*)\)$/);
   if (int) {
     value = int[1];
     phrase = int[2];
+  } else if (bareInt) {
+    value = bareInt[1].trim();
   } else if (pure) {
     value = "";
     phrase = pure[1];
+  } else if (trailing) {
+    value = trailing[1];
+    phrase = trailing[2];
   }
 
   // An escape written before the qualifier (`@#DJULIAN@ ABT 1700`, against
@@ -818,6 +827,12 @@ function upgradeDate(node: GedNode, ctx: MigrateCtx): void {
     if (!cal) return m;
     return cal === "GREGORIAN" ? "" : `${cal} `;
   });
+  // A calendar 7.0 does not have (5.5.1's @#DROMAN@, @#DUNKNOWN@) has no 7.0
+  // date: the value is kept, in words, as the date's PHRASE alone.
+  if (/@#D[^@]+@/.test(value)) {
+    phrase ??= value.replace(/@#D([^@]+)@\s*/g, "$1 ").replace(/\s+/g, " ").trim();
+    value = "";
+  }
 
   // Dual (Old Style/New Style) years: `1648/49` → `1649`, original kept as
   // phrase. Guarded against numeric slash dates (`1989/01/05`), which the

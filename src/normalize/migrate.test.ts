@@ -644,6 +644,26 @@ describe("convertVersion — structures the conversion must leave valid", () => 
     return { records: ds.records, changes, findings: validateConformance({ records: ds.records }) };
   }
 
+  it("leaves no 5.5.1 date form in the 7.0 file: INT, a trailing phrase, a calendar 7.0 lacks", () => {
+    const { records, findings } = converted(
+      "5.5.1",
+      HEAD_551 + "0 @U1@ SUBM\n1 NAME Ana\n0 @I1@ INDI\n1 BIRT\n2 DATE INT 1850\n1 CHR\n2 DATE 31 JAN 1850 (feast of St. Peter)\n" +
+        "1 DEAT\n2 DATE @#DROMAN@ 1850\n1 BURI\n2 DATE @#DUNKNOWN@ 12 MAR 1850\n1 CONF\n2 DATE INT 1850 (about Easter)\n0 TRLR\n",
+      "7.0",
+    );
+    expect(findings).toEqual([]);
+    const indi = record(records, "@I1@");
+    const said = (tag: string) => {
+      const date = findByPath(indi, [tag, "DATE"])!;
+      return [date.value ?? "", childValue(date, "PHRASE") ?? ""];
+    };
+    expect(said("BIRT")).toEqual(["1850", ""]);
+    expect(said("CHR")).toEqual(["31 JAN 1850", "feast of St. Peter"]);
+    expect(said("DEAT")).toEqual(["", "ROMAN 1850"]);
+    expect(said("BURI")).toEqual(["", "UNKNOWN 12 MAR 1850"]);
+    expect(said("CONF")).toEqual(["1850", "about Easter"]);
+  });
+
   it("writes ages up in 7.0's exact grammar", () => {
     const { records, findings } = converted(
       "5.5.1",
