@@ -92,6 +92,9 @@ export interface PatchMainRequest {
  *  `matchCancelled`. */
 export interface RematchRequest {
   type: "rematch";
+  /** Match as a first match does, merging incoming duplicates — for a first
+   *  match that was cancelled, which has no decisions to keep ids for. */
+  first?: boolean;
 }
 
 /** Stop the match pass in flight. The worker keeps the result it had before

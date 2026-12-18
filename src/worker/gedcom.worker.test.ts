@@ -445,6 +445,21 @@ describe("gedcom.worker long match passes", () => {
     expect(posted.at(-1)).toMatchObject({ type: "matched", ranking: expect.anything() });
   });
 
+  it("a cancelled first match starts again as a first match", async () => {
+    slowClock();
+    const send = await freshWorker();
+    send({ type: "parse", role: "main", fileName: "a.ged", buffer: enc(MAIN) });
+    send({ type: "parse", role: "compare", fileName: "b.ged", buffer: enc(MANY) });
+    send({ type: "cancelMatch" });
+    await until("matchCancelled");
+    expect(types()).not.toContain("matched");
+    posted.length = 0;
+    send({ type: "rematch", first: true });
+    await until("matched");
+    expect(types()[0]).toBe("matching");
+    expect(lastMatched()?.individuals).toMatchObject([{ mainId: "@I1@", compareId: "@P@" }]);
+  });
+
   it("cancelMatch with no pass in flight answers nothing", async () => {
     const send = await freshWorker();
     send({ type: "parse", role: "main", fileName: "a.ged", buffer: enc(MAIN) });

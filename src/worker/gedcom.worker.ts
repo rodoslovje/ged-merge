@@ -135,7 +135,7 @@ function handle(req: WorkerRequest): void {
   }
   if (req.type === "rematch") {
     try {
-      maybeMatch(false);
+      maybeMatch(req.first === true);
     } catch (err) {
       post({ type: "matchFailed", message: errorMessage(err) });
     }

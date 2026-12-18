@@ -218,6 +218,9 @@ function AppContent() {
   // How far the match pass in flight has got, in whole percent; null until a
   // long pass first reports (see MatchStepProgress).
   const [matchPercent, setMatchPercent] = useState<number | null>(null);
+  // Set when a match pass was cancelled, cleared when the next one starts:
+  // with no list to show, Merge offers to start it again.
+  const [matchCancelled, setMatchCancelled] = useState(false);
   // The shared workspace store (reducer) — the whole data pipeline: file slots,
   // match result, merge decisions, import branches, rejected duplicates, start
   // person. Purely-UI-local state (selection, modals, sort/filters, navigation)
@@ -456,6 +459,7 @@ function AppContent() {
         }
         if (matchingStartRef.current === null) matchingStartRef.current = performance.now();
         setMatchPercent(null);
+        setMatchCancelled(false);
         dispatch({ type: "matchingStarted" });
         return;
       }
@@ -469,6 +473,7 @@ function AppContent() {
         // before the match began.
         matchingStartRef.current = null;
         if (rematchRef.current?.pending) rematchRef.current = rematchRef.current.before;
+        setMatchCancelled(true);
         dispatch({ type: "matchingStopped" });
         persistence.hydratedRef.current = true; // a cancelled restore must not block persistence
         return;
@@ -962,6 +967,17 @@ function AppContent() {
       await syncWorkerMain(lastMainFile.dataset, lastMainFile.fileName);
     }
     post({ type: "rematch" });
+  }
+
+  /** Start matching again after a first match was cancelled — with the
+   *  main as it is now, and as a first match: nothing is decided yet. */
+  async function restartMatch(): Promise<void> {
+    if (matching || compare.status !== "loaded" || !lastMainFile || matches) return;
+    const workerMain = workerMainVersionRef.current;
+    if (workerMain?.version !== editVersionRef.current || !changeJournal.since(workerMain)) {
+      await syncWorkerMain(lastMainFile.dataset, lastMainFile.fileName);
+    }
+    post({ type: "rematch", first: true });
   }
 
   /** Silently rebuild the worker's main from `text` (the main thread's current
@@ -3164,6 +3180,11 @@ function AppContent() {
             )}
           </div>
           {matching && <div style={{ marginTop: "12px" }}>{matchingIndicator}</div>}
+          {matchCancelled && !matching && !matches && compare.status === "loaded" && (
+            <button type="button" className="btn-secondary" style={{ marginTop: "12px" }} onClick={() => void restartMatch()}>
+              {t("matches.recompute")}
+            </button>
+          )}
         </div>
       )}
 
