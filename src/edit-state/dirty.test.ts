@@ -437,12 +437,14 @@ describe("computePushCaptureOps", () => {
     expect(ops2).toHaveLength(0);
   });
 
-  it("returned value is a clone (mutations do not affect the original)", () => {
-    const original = node("INDI", "original");
-    const patch = indiPatch("@I1@", original, node("INDI", "edited"));
+  it("takes the patch's own before node, holding no second copy of it", () => {
+    const live = node("INDI", "original");
+    // An edit path snapshots the live record into the patch before it changes it.
+    const patch = indiPatch("@I1@", structuredClone(live), node("INDI", "edited"));
     const [captured] = computePushCaptureOps([patch], () => false);
-    captured.value.value = "mutated";
-    expect(original.value).toBe("original");
+    expect(captured.value).toBe(patch.before);
+    live.value = "edited";
+    expect(captured.value.value).toBe("original");
   });
 });
 
