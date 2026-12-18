@@ -371,3 +371,42 @@ describe("assocPaths", () => {
     expect(assocPaths(ds, "@C@", "@C@", ties)).toEqual([]);
   });
 });
+
+describe("bloodPaths in a village that married its cousins", () => {
+  // 14 generations of 400, every child of a random couple of the one before:
+  // two people end up with ~1,400 common ancestors, of whom about a hundred
+  // are nearest ones. Climbing to every common ancestor before discarding
+  // the far ones took 2.5 s here.
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const G = 14, W = 400;
+  let indis = "", fams = "";
+  const famc = new Map<string, string>();
+  const famsOf = new Map<string, string[]>();
+  let f = 0;
+  for (let g = 1; g < G; g++) for (let i = 0; i < W; i++) {
+    const h = `@I${g - 1}_${2 * Math.floor((rnd() * W) / 2)}@`;
+    const w = `@I${g - 1}_${2 * Math.floor((rnd() * W) / 2) + 1}@`;
+    const fid = `@F${f++}@`;
+    fams += `0 ${fid} FAM\n1 HUSB ${h}\n1 WIFE ${w}\n1 CHIL @I${g}_${i}@\n`;
+    famc.set(`@I${g}_${i}@`, fid);
+    famsOf.set(h, [...(famsOf.get(h) ?? []), fid]);
+    famsOf.set(w, [...(famsOf.get(w) ?? []), fid]);
+  }
+  for (let g = 0; g < G; g++) for (let i = 0; i < W; i++) {
+    const id = `@I${g}_${i}@`;
+    indis += `0 ${id} INDI\n1 NAME A /B${i % 30}/\n`;
+    if (famc.has(id)) indis += `1 FAMC ${famc.get(id)}\n`;
+    for (const x of famsOf.get(id) ?? []) indis += `1 FAMS ${x}\n`;
+  }
+  const ds = dataset(`0 HEAD\n${indis}${fams}0 TRLR\n`);
+
+  it("finds the bloodlines without climbing to every common ancestor", () => {
+    const t0 = performance.now();
+    const paths = bloodPaths(ds, `@I${G - 1}_0@`, `@I${G - 1}_1@`);
+    const ms = performance.now() - t0;
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths.every((p) => p.kind === "blood")).toBe(true);
+    expect(ms).toBeLessThan(1500); // ~100–300 ms now; the old climb took 2.5 s+
+  });
+});

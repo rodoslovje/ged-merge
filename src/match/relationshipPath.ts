@@ -207,16 +207,28 @@ export function bloodPaths(
   for (const id of startAnc.keys()) if (targetAnc.has(id)) common.add(id);
   if (common.size === 0) return [];
 
+  // Only a common ancestor that is an endpoint, or the parent of an endpoint
+  // or of an ancestor on that endpoint's side alone, can end a way up with no
+  // common ancestor inside it: a chain's last step down from `a` lands on one
+  // of those, and every person between that one and the endpoint descends
+  // from it, so is no common ancestor either. Climbing to the rest — nearly
+  // all of them in a village that married its cousins — only to throw every
+  // chain away froze the chart for seconds.
+  const endsUp = lastStepsBelow(ds, startId, startAnc, common);
+  const endsDown = lastStepsBelow(ds, targetId, targetAnc, common);
+
+  const parentsOf = parentLookup(ds);
   const paths: RelationshipPath[] = [];
   const seen = new Set<string>();
   for (const a of common) {
+    if (!endsUp.has(a) || !endsDown.has(a)) continue;
     // A way up counts only when no *closer* common ancestor already covers it:
     // an MRCA has no other common ancestor strictly between an endpoint and
     // itself. (That also keeps the two legs apart: a person on both would be
     // a common ancestor between them.)
-    const ups = chainsTo(ds, startId, a, BLOOD_CHAINS).filter((c) => !interiorHasCommon(c, common)); // [start, …, a]
+    const ups = chainsTo(ds, startId, a, BLOOD_CHAINS, parentsOf).filter((c) => !interiorHasCommon(c, common)); // [start, …, a]
     if (!ups.length) continue;
-    const downs = chainsTo(ds, targetId, a, BLOOD_CHAINS).filter((c) => !interiorHasCommon(c, common)); // [target, …, a]
+    const downs = chainsTo(ds, targetId, a, BLOOD_CHAINS, parentsOf).filter((c) => !interiorHasCommon(c, common)); // [target, …, a]
     for (const up of ups) {
       for (const down of downs) {
         const steps: PathStep[] = up.map((id, i) => ({ id, edge: i === 0 ? undefined : "parent" }));
@@ -318,18 +330,28 @@ function familyReach(ds: Dataset, startId: string): Map<string, { dist: number; 
   return reach;
 }
 
-/** Up to `cap` parent chains `[fromId, …, ancestorId]`: every way the one
- *  descends from the other, the father's side first. */
-function chainsTo(ds: Dataset, fromId: string, ancestorId: string, cap: number): string[][] {
-  const parentsOf = (id: string): string[] => {
-    const out: string[] = [];
-    for (const famId of ds.individuals.get(id)?.childOf ?? []) {
-      const fam = ds.families.get(famId);
-      if (fam?.husband) out.push(fam.husband);
-      if (fam?.wife) out.push(fam.wife);
+/** Each person's parents, father first, read from their families once and
+ *  kept for every climb that asks again. */
+function parentLookup(ds: Dataset): (id: string) => string[] {
+  const known = new Map<string, string[]>();
+  return (id) => {
+    let out = known.get(id);
+    if (!out) {
+      out = [];
+      for (const famId of ds.individuals.get(id)?.childOf ?? []) {
+        const fam = ds.families.get(famId);
+        if (fam?.husband) out.push(fam.husband);
+        if (fam?.wife) out.push(fam.wife);
+      }
+      known.set(id, out);
     }
     return out;
   };
+}
+
+/** Up to `cap` parent chains `[fromId, …, ancestorId]`: every way the one
+ *  descends from the other, the father's side first. */
+function chainsTo(ds: Dataset, fromId: string, ancestorId: string, cap: number, parentsOf = parentLookup(ds)): string[][] {
   // Who descends from the ancestor, learnt once per person while climbing — so
   // a branch that never gets there is not climbed again.
   const leads = new Map<string, boolean>();
@@ -496,6 +518,23 @@ function parentSideOf(ds: Dataset, childId: string, parentId: string): "paternal
     if (fam?.wife === parentId) return "maternal";
   }
   return undefined;
+}
+
+/** The common ancestors a chain up from `endId` can reach without passing
+ *  another one: `endId` itself, and the parents of `endId` and of every
+ *  ancestor of it that is no common ancestor. */
+function lastStepsBelow(ds: Dataset, endId: string, endAnc: Map<string, unknown>, common: Set<string>): Set<string> {
+  const out = new Set<string>();
+  if (common.has(endId)) out.add(endId);
+  for (const id of endAnc.keys()) {
+    if (id !== endId && common.has(id)) continue;
+    for (const famId of ds.individuals.get(id)?.childOf ?? []) {
+      const fam = ds.families.get(famId);
+      if (fam?.husband && common.has(fam.husband)) out.add(fam.husband);
+      if (fam?.wife && common.has(fam.wife)) out.add(fam.wife);
+    }
+  }
+  return out;
 }
 
 /** Whether any node of `chain` other than its endpoints is a common ancestor. */
