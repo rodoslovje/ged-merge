@@ -19,7 +19,7 @@ import { eventDisplayLabel, isChangeStampEvent, isOccurrenceFlag, SINGLE_EVENT_T
 import { eventTakesText } from "../tools/conformance/allows";
 import { contactTagOf } from "../gedcom/address";
 import type { Dataset, Family, GedcomVersion, GedNode, PersonName, SourceCitation } from "../gedcom/types";
-import { childrenByTag, childText, cloneNode, firstChild, hasChild, removeChildren } from "../gedcom/node";
+import { childrenByTag, childText, cloneNode, firstChild, hasChild, nodeFingerprint, removeChildren } from "../gedcom/node";
 import { relevel } from "../gedcom/mediaForm";
 import { parseDate } from "../gedcom/date";
 import { insertNegativeAssertion, negativeAssertionsOf, NO_TAGS } from "../gedcom/negative";
@@ -484,6 +484,9 @@ export function applyRows(
   for (const [eventKey, entries] of eventEdits) {
     report.changes.push(...combineEventEdits(recordId, eventGroups.get(eventKey)!, entries));
   }
+  for (const [key, created] of newEventNodes) {
+    carryUncoveredIncomingLines(created, incomingRecord, key, sourMap, placement, report.customTags);
+  }
   if (pendingLinks) {
     const choice = fields[pendingLinks.key] ?? defaultChoice(pendingLinks as never);
     const placed = applyLinks(target, pendingLinks.incomingLinkIcons ?? [], pendingLinks.mainLinkIcons ?? [], placement, records, reservedXrefs(sourMap));
@@ -898,6 +901,42 @@ function resolveEventNode(
   insertOrdered(target, created, order);
   newEventNodes?.set(cacheKey, created);
   return created;
+}
+
+/** Event sub-tags a review row decides on (or the sealing's own `FAMC`):
+ *  everything else under an incoming event has no row of its own. */
+const ROW_COVERED_EVENT_TAGS = new Set([
+  ...Object.values(SUB_TAG), "NOTE", "SNOTE", "SOUR", "ASSO", "_ASSO", "FAMC", ...EDITABLE_LINK_TAGS,
+]);
+
+/**
+ * Copy onto an event the merge created for an incoming one (`key` is its
+ * `${tag}:${compareIdx}`) the incoming event's lines no review row covers —
+ * `RESN`, `SDATE`, media, custom `_` tags. Without this a new event arrived
+ * with only its date and place, and an event marked private lost the mark.
+ * An `OBJE` naming a web address is left to the sources row, which offers it.
+ */
+function carryUncoveredIncomingLines(
+  created: GedNode,
+  incomingRecord: GedNode,
+  key: string,
+  sourMap: SourXrefMap,
+  placement: LinkPlacement,
+  customTags: Record<string, CustomTagNode[]>,
+): void {
+  const sep = key.lastIndexOf(":");
+  const incEvent = eventsByTag(incomingRecord, key.slice(0, sep))[Number(key.slice(sep + 1))];
+  if (!incEvent) return;
+  const webObje = new Set(eventObjeLinks(incEvent, placement.incoming?.sourceCtx.objeIndex).map((l) => l.node));
+  const have = new Set(created.children.map(nodeFingerprint));
+  for (const line of incEvent.children) {
+    if (ROW_COVERED_EVENT_TAGS.has(line.tag) || webObje.has(line)) continue;
+    const clone = cloneNodeRemapped(line, sourMap);
+    if (have.has(nodeFingerprint(clone))) continue;
+    insertOrdered(created, clone, EVENT_CHILD_ORDER);
+    if (clone.tag.startsWith("_")) (customTags[clone.tag] ??= []).push({ parent: created, node: clone });
+    collectCustomTags(clone, customTags);
+  }
 }
 
 /**
