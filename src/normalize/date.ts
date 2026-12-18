@@ -4,14 +4,16 @@ import type { DateFormatProfile } from "./types";
 
 /** A bare year–year range, e.g. "1830-1850" or "1785 / 1810" — see parseDate. */
 const DASH_YEAR_RANGE = /^\d{3,4}\s*[-/]\s*\d{3,4}$/;
-/** A year with its old/new-style second reading, e.g. "1850/51" — and not a
- *  slashed year-first date ("1850/06/05"), whose second part goes on. */
-const DUAL_YEAR = /(?:^|\s)\d{3,4}\/\d{1,2}(?![\d/])/;
+/** A year with its old/new-style second reading, e.g. "1850/51" or
+ *  "1700/1701" — and not a slashed year-first date ("1850/06/05"), whose
+ *  second part goes on. The parser reads up to four digits after the slash. */
+const DUAL_YEAR = /(?:^|\s)\d{3,4}\/\d{1,4}(?![\d/])/;
 
 /** True for a value carrying old/new-style dual dating ("1850/51"), which no
- *  house style has a slot for — re-rendering it would keep the first year only. */
+ *  house style has a slot for — re-rendering it would keep the first year only.
+ *  A bare "1785/1810" is a year range (see `DASH_YEAR_RANGE`), not a dual year. */
 export function hasDualYear(value: string): boolean {
-  return DUAL_YEAR.test(value);
+  return DUAL_YEAR.test(value) && !DASH_YEAR_RANGE.test(value.trim());
 }
 
 /**
@@ -31,6 +33,9 @@ export function formatGedDate(date: GedDate, profile: DateFormatProfile, opts?: 
   // the old style (beginning in March) and the new counted it. No layout has
   // a slot for the second reading, and dropping it loses what the record says.
   if (hasDualYear(date.raw)) return date.raw;
+  // A date phrase in parentheses ("(ABT 1810)") is text the file chose not to
+  // state as a date; restating it as the formal "ABT 1810" would.
+  if (/^\(.*\)$/.test(date.raw.trim())) return date.raw;
 
   const first = formatParts(date.year, date.month, date.day, profile);
   const second = formatParts(date.year2, date.month2, date.day2, profile);
@@ -137,7 +142,7 @@ export function entryDate(
   const typed = raw.trim();
   if (!typed) return "";
   // Old/new-style dual dating ("1850/51") has no slot in any house style.
-  if (DUAL_YEAR.test(typed)) return typed;
+  if (hasDualYear(typed)) return typed;
   const date = parseTypedDate(typed, order, opts);
   if (!isReadable(date)) return typed;
   return formatGedDate(date, profile, { formalRanges: true }) || typed;
@@ -202,7 +207,7 @@ function formatParts(
   day: number | undefined,
   profile: DateFormatProfile,
 ): string {
-  if (profile.numeric) return formatNumeric(year, month, day, profile.numeric);
+  if (profile.numeric) return formatNumeric(year, month, day, profile.numeric, profile.monthTokens);
   if (year === undefined) return "";
   if (month === undefined) return String(year);
   const mon = profile.monthTokens[month] ?? String(month);
@@ -216,6 +221,7 @@ function formatNumeric(
   month: number | undefined,
   day: number | undefined,
   fmt: NonNullable<DateFormatProfile["numeric"]>,
+  monthTokens: string[],
 ): string {
   const sep = fmt.separator;
   const ph = fmt.placeholder;
@@ -234,9 +240,13 @@ function formatNumeric(
   if (y === undefined) return "";
 
   if (day === undefined) {
+    // A year-first layout has no month-year form that reads back as a date:
+    // "1850-03" and "1850.03.__" are not dates, and "1850/03" reads as a dual
+    // year. The month word says it in any layout.
+    if (fmt.order === "YMD") return year !== undefined ? `${monthTokens[month] ?? String(month)} ${year}` : "";
     // Unknown day: fill it with a placeholder if the main uses one, otherwise
-    // drop the slot ("MM.YYYY" / "YYYY.MM").
-    if (!ph) return fmt.order === "YMD" ? `${y}${sep}${mm}` : `${mm}${sep}${y}`;
+    // drop the slot ("MM.YYYY").
+    if (!ph) return `${mm}${sep}${y}`;
     return joinNumeric(ph.repeat(2), mm, y, fmt);
   }
   const dd = fmt.padDay ? String(day).padStart(2, "0") : String(day);

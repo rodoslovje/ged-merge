@@ -29,7 +29,7 @@ import {
   createMediaRecord,
   findSharedMediaByFile,
 } from "../gedcom/edit/media";
-import { INDI_CHILD_ORDER, insertOrdered, insertRecord, markEventTouched, nextXref, recordPosition, removeRecordsByXref, retagEvent } from "../gedcom/edit/shared";
+import { INDI_CHILD_ORDER, insertOrdered, insertRecord, markEventTouched, nextXref, removeRecordsByXref, retagEvent } from "../gedcom/edit/shared";
 import { isNonStandardTag } from "../gedcom/eventTags";
 import { marriedSurnamesOf } from "../match/relatives";
 import { foldSearch, matchesTerms, queryTerms, startSearchIndex, type SearchRow } from "../ui/globalSearch";
@@ -1018,10 +1018,17 @@ function tagToTaskBatch(
       if (!orphaned.size) break;
       for (const child of rec.children) visit(child);
     }
+    // A position is counted as the file stood before this run: undo takes the
+    // notes made here out first, so one filed ahead of the label would
+    // otherwise put the label back one place too late.
+    const made = new Set(created.map((p) => p.id));
+    let index = 0;
     for (const rec of records) {
-      if (rec.tag !== tag || !rec.xref || !orphaned.has(rec.xref)) continue;
-      const index = recordPosition(records, rec);
-      removed.push({ type: "record", id: rec.xref, before: cloneNode(rec), after: null, ...(index !== undefined ? { index } : {}) });
+      if (rec.xref && made.has(rec.xref)) continue;
+      if (rec.tag === tag && rec.xref && orphaned.has(rec.xref)) {
+        removed.push({ type: "record", id: rec.xref, before: cloneNode(rec), after: null, index });
+      }
+      index++;
     }
     if (removed.length) {
       removeRecordsByXref(records, removed.map((p) => p.id), (r) => r.tag === tag);

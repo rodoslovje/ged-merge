@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Dataset, Individual } from "../gedcom/types";
-import { startSearchIndex, type SearchRow } from "./globalSearch";
+import type { ChangeJournal, SyncMark } from "../state/mainSync";
+import { startSearchIndex, updateSearchRows, type SearchRow } from "./globalSearch";
 
 export interface SearchIndexState {
   /** The sorted index — empty until `ready`. */
@@ -36,6 +37,8 @@ const IDLE_TIMEOUT_MS = 1000;
  * back (yielding only to paint) while it is open and waiting — and publishes
  * its progress only while the dialog is open, since nothing else shows it.
  * The finished rows stay until the next change, so reopening costs nothing.
+ * An edit whose records the journal can name only re-projects those people's
+ * rows (see `updateSearchRows`), at once; anything else rebuilds.
  */
 export function useSearchIndex(
   dataset: Dataset | undefined,
@@ -44,6 +47,9 @@ export function useSearchIndex(
   editVersion: number,
   /** True while the dialog is open — the build then runs at full speed. */
   urgent: boolean,
+  /** Names the records each edit changed, so an edit updates the index
+   *  instead of rebuilding it. */
+  journal?: ChangeJournal,
 ): SearchIndexState {
   const [state, setState] = useState<SearchIndexState>(IDLE);
   const urgentRef = useRef(urgent);
@@ -54,14 +60,31 @@ export function useSearchIndex(
   // Which dataset the last build was for: the same one again means an edit,
   // which gets the debounce; a new one is indexed immediately.
   const indexedRef = useRef<Dataset | undefined>(undefined);
+  // The last finished index, and the edit version it is in step with.
+  const builtRef = useRef<{ dataset: Dataset; nameOf: (indi: Individual) => string; rows: SearchRow[]; mark: SyncMark } | undefined>(undefined);
 
   useEffect(() => {
     const afterEdit = indexedRef.current === dataset;
     indexedRef.current = dataset;
     if (!dataset) {
+      builtRef.current = undefined;
       setState(IDLE);
       return;
     }
+    const built = builtRef.current;
+    if (journal && built?.dataset === dataset && built.nameOf === nameOf) {
+      const changed = journal.since(built.mark);
+      const rows = changed && updateSearchRows(built.rows, changed, dataset, nameOf);
+      if (rows) {
+        builtRef.current = { ...built, rows, mark: journal.mark(editVersion) };
+        setState({ rows, ready: true, progress: 1 });
+        return;
+      }
+    }
+    builtRef.current = undefined;
+    // Taken before the first row is read: an edit made while the build runs is
+    // then named by the journal and followed by the next update.
+    const mark = journal?.mark(editVersion);
     let cancelled = false;
     let timer: number | undefined;
     let idle: number | undefined;
@@ -89,6 +112,7 @@ export function useSearchIndex(
     const run = (budgetMs: number) => {
       if (cancelled) return;
       if (build.step(budgetMs)) {
+        if (mark) builtRef.current = { dataset, nameOf, rows: build.rows, mark };
         setState({ rows: build.rows, ready: true, progress: 1 });
         return;
       }
@@ -110,7 +134,7 @@ export function useSearchIndex(
       clearPending();
       rescheduleRef.current = () => {};
     };
-  }, [dataset, nameOf, editVersion]);
+  }, [dataset, nameOf, editVersion, journal]);
 
   // The dialog opened mid-build (or mid-debounce): switch to full speed now
   // rather than at the next idle slice.

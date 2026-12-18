@@ -49,7 +49,7 @@ interface Props {
   /** Main individuals with unsaved edits — the "M" chip on a relative's name. */
   changedPersonIds: Set<string> | undefined;
   /** Incoming people a branch marked in the Compare Tree adds on save. */
-  branchAddIds: Set<string>;
+  branchAddIds: Pick<ReadonlySet<string>, "has">;
   showFilters: boolean;
   setShowFilters: Dispatch<SetStateAction<boolean>>;
   startId: string | undefined;

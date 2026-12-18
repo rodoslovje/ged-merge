@@ -163,6 +163,13 @@ describe("wholeFileSummary", () => {
     ],
   } as never;
 
+  // Every key the summary says the save adds, asked of each incoming record.
+  const added = (s: ReturnType<typeof wholeFileSummary>) => [
+    ...[...compare.individuals.keys()].map((id) => `I:${id}`),
+    ...[...compare.families.keys()].map((id) => `F:${id}`),
+    "I:@NOBODY@",
+  ].filter((k) => s.adds(k)).sort();
+
   it("counts what the save adds and how far the review has got", () => {
     const decisions = new Map<string, CandidateDecision>([
       [decisionKey("individual", "@I1@", "@P1@"), { status: "confirmed", fields: {} }],
@@ -172,7 +179,8 @@ describe("wholeFileSummary", () => {
     const s = wholeFileSummary(compare, decisions, matches);
     // Jože is joined; Marija and Tone come as new, and so does their family —
     // the empty one does not.
-    expect([...s.records].sort()).toEqual(["F:@G1@", "I:@P2@", "I:@P3@"]);
+    expect(added(s)).toEqual(["F:@G1@", "I:@P2@", "I:@P3@"]);
+    expect(s.added).toBe(3);
     // Marija still has an open candidate; Tone's only one is rejected.
     expect(s).toMatchObject({ candidates: 3, reviewed: 2 });
   });
@@ -182,6 +190,8 @@ describe("wholeFileSummary", () => {
       [decisionKey("individual", "@I1@", "@P1@"), { status: "confirmed", fields: {} }],
       [decisionKey("individual", "@I2@", "@P2@"), { status: "confirmed", fields: {} }],
     ]);
-    expect([...wholeFileSummary(compare, decisions, matches).records]).toEqual(["I:@P3@"]);
+    const s = wholeFileSummary(compare, decisions, matches);
+    expect(added(s)).toEqual(["I:@P3@"]);
+    expect(s.added).toBe(1);
   });
 });

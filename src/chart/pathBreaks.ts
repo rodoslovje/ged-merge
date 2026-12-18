@@ -64,6 +64,39 @@ const side = (a: Point, b: Point, p: Point) => Math.sign((b.x - a.x) * (p.y - a.
 
 const round = (v: number) => Math.round(v * 100) / 100;
 
+/** A line crossed, as the pieces it is drawn of and the box around them. */
+interface ParsedOther {
+  lines: Point[][];
+  box: { x0: number; x1: number; y0: number; y1: number };
+}
+
+/** The lines already parsed, per list of them: a chart breaks link after link
+ *  against the same, growing list, and parsing every line again for each link
+ *  cost a large 4 Families chart seconds. */
+const parsedLists = new WeakMap<readonly string[], Map<string, ParsedOther | null>>();
+
+function parsedOther(list: readonly string[], d: string): ParsedOther | null {
+  let known = parsedLists.get(list);
+  if (!known) parsedLists.set(list, (known = new Map()));
+  let parsed = known.get(d);
+  if (parsed === undefined) {
+    const lines = polylines(d, OTHER_STEPS);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n = 0;
+    for (const line of lines) {
+      for (const p of line) {
+        if (p.x < x0) x0 = p.x;
+        if (p.x > x1) x1 = p.x;
+        if (p.y < y0) y0 = p.y;
+        if (p.y > y1) y1 = p.y;
+        n++;
+      }
+    }
+    parsed = n < 2 ? null : { lines, box: { x0, x1, y0, y1 } };
+    known.set(d, parsed);
+  }
+  return parsed;
+}
+
 /**
  * `d` with a break either side of every place it crosses one of `others`,
  * wide enough to stand `gap` clear of the line crossed; `d` itself when it
@@ -84,13 +117,9 @@ export function breakAtCrossings(d: string, others: readonly string[], gap: numb
   const cuts: { at: number; half: number }[] = [];
   for (const other of others) {
     if (other === d) continue;
-    const lines = polylines(other, OTHER_STEPS);
-    const all = lines.flat();
-    if (all.length < 2) continue;
-    const box = {
-      x0: Math.min(...all.map((p) => p.x)), x1: Math.max(...all.map((p) => p.x)),
-      y0: Math.min(...all.map((p) => p.y)), y1: Math.max(...all.map((p) => p.y)),
-    };
+    const parsed = parsedOther(others, other);
+    if (!parsed) continue;
+    const { lines, box } = parsed;
     for (let i = 1; i < pts.length; i++) {
       const [a, b] = [pts[i - 1], pts[i]];
       if (Math.max(a.x, b.x) < box.x0 || Math.min(a.x, b.x) > box.x1 || Math.max(a.y, b.y) < box.y0 || Math.min(a.y, b.y) > box.y1) continue;

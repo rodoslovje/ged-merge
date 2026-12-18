@@ -97,6 +97,15 @@ describe("normalizeDataset", () => {
     expect(report.dateExamples[0]).toEqual({ before: "5 JAN 1885", after: "05 january 1885" });
   });
 
+  it("leaves a two-digit year as written, for the health check to report", () => {
+    const profile = inferMainProfile(dataset(MAIN));
+    const compare = "0 HEAD\n0 @I1@ INDI\n1 NAME Ana /Kos/\n1 BIRT\n2 DATE 12.4.89\n1 DEAT\n2 DATE 5 JAN 1950\n0 TRLR\n";
+    const { dataset: out } = normalizeDataset(dataset(compare), profile);
+    const events = out.individuals.get("@I1@")!.events;
+    expect(events.find((e) => e.tag === "BIRT")!.date?.raw).toBe("12.4.89");
+    expect(events.find((e) => e.tag === "DEAT")!.date?.raw).toBe("05 january 1950");
+  });
+
   it("compacts place whitespace silently (not counted or listed)", () => {
     const profile = inferMainProfile(dataset(MAIN));
     const messy = `0 HEAD
@@ -1424,6 +1433,31 @@ describe("formatGedDate (numeric output)", () => {
   it("renders into a YYYY-MM-DD main style", () => {
     const profile = inferDateProfile(["1989-02-20"]);
     expect(formatGedDate(parseDate("12 FEB 1900"), profile)).toBe("1900-02-12");
+  });
+
+  it("writes a month and year with the month word in a year-first style, so it reads back", () => {
+    // "1850-03" and "1850.03.__" are not dates, and "1850/03" reads as a dual year.
+    for (const sample of ["1989-02-20", "1989.02.20", "1989/02/20"]) {
+      const profile = inferDateProfile([sample]);
+      expect(formatGedDate(parseDate("MAR 1850"), profile)).toBe("MAR 1850");
+      expect(formatGedDate(parseDate("ABT MAR 1850"), profile)).toBe("ABT MAR 1850");
+      expect(parseDate(formatGedDate(parseDate("03.1850"), profile))).toMatchObject({ year: 1850, month: 3 });
+      expect(formatGedDate(parseDate("MAR 1850"), { ...profile, numeric: { ...profile.numeric!, placeholder: "_" } })).toBe("MAR 1850");
+    }
+  });
+
+  it("keeps a dual year of four digits, as of two", () => {
+    const profile = inferDateProfile(["20.02.1989"]);
+    expect(formatGedDate(parseDate("5 FEB 1700/1701"), profile)).toBe("5 FEB 1700/1701");
+    expect(formatGedDate(parseDate("5 FEB 1700/01"), profile)).toBe("5 FEB 1700/01");
+    expect(entryDate("5 FEB 1700/1701", profile, "DMY")).toBe("5 FEB 1700/1701");
+    // A bare year range is still a range, not a dual year.
+    expect(entryDate("1785/1810", profile, "DMY")).toBe("BET 1785 AND 1810");
+  });
+
+  it("keeps a date phrase in brackets as the phrase it is", () => {
+    const profile = inferDateProfile(["20.02.1989"]);
+    expect(formatGedDate(parseDate("(ABT 1810)"), profile)).toBe("(ABT 1810)");
   });
 
   it("keeps a date that names its calendar exactly as written", () => {
