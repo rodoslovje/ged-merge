@@ -246,7 +246,8 @@ interface EmitCtx {
   maxLen?: number;
   /** 5.5.1 escaping: double every literal `@`, not only a leading one. */
   all: boolean;
-  /** Tags in uppercase, never the file's own spelling (7.0). */
+  /** Writing 7.0: tags in uppercase, never the file's own spelling, and no
+   *  space after a tag with no value. */
   upper: boolean;
 }
 
@@ -298,8 +299,9 @@ function emitNode(node: GedNode, depth: number, ctx: EmitCtx): void {
     let pos = 0;
     for (let i = 0; i < segments.length; i++) {
       // A tag the file wrote as `1 NOTE ` keeps its space while its line
-      // still carries no text.
-      const prefix = i > 0 ? `${depth + 1} CONT` : node.spaced && segments[0] === "" ? `${head} ` : head;
+      // still carries no text — not in 7.0, whose grammar puts a value after
+      // every space following the tag.
+      const prefix = i > 0 ? `${depth + 1} CONT` : node.spaced && !ctx.upper && segments[0] === "" ? `${head} ` : head;
       const segEsc = i === 0 ? esc : { ...esc, pointer: false };
       pushSegment(lines, prefix, segments[i], depth, maxLen, segmentBreaks(breaks, pos, segments[i].length), segEsc);
       pos += segments[i].length + 1; // + the "\n" the CONT line stands for

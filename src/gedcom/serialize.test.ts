@@ -438,6 +438,11 @@ describe("serializeGedcom", () => {
       note.value = "now text";
       expect(serializeGedcom([parsed.records[1]])).toBe("0 @I1@ INDI\n1 NOTE now text\n");
     });
+
+    it("drops it in 7.0, whose grammar puts a value after every such space", () => {
+      const parsed = parseGedcom(new TextEncoder().encode("0 HEAD\n0 @I1@ INDI\n1 NOTE \n2 CONT second\n0 @N1@ SNOTE \n0 TRLR\n").buffer);
+      expect(serializeGedcom(parsed.records.slice(1, 3), { upperTags: true })).toBe("0 @I1@ INDI\n1 NOTE\n2 CONT second\n0 @N1@ SNOTE\n");
+    });
   });
 
   describe("at-sign escaping by output version", () => {
