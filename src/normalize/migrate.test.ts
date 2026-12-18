@@ -670,6 +670,19 @@ describe("convertVersion — structures the conversion must leave valid", () => 
     expect(said("CONF")).toEqual(["1850", "about Easter"]);
   });
 
+  it("writes a married name on the person (1 _MARNM) up as a NAME of its own, and back", () => {
+    const { records, findings } = converted(
+      "5.5.1",
+      HEAD_551 + "0 @U1@ SUBM\n1 NAME Ana\n0 @I1@ INDI\n1 NAME Ana /Novak/\n1 _MARNM Kos\n1 _MARNM Ana Marija /Horvat/\n0 TRLR\n",
+      "7.0",
+    );
+    expect(findings).toEqual([]);
+    const names = () => record(records, "@I1@").children.map((c) => `${c.tag} ${c.value}${firstChild(c, "TYPE") ? ` [${childValue(c, "TYPE")}]` : ""}`);
+    expect(names()).toEqual(["NAME Ana /Novak/", "NAME Ana /Kos/ [MARRIED]", "NAME Ana Marija /Horvat/ [MARRIED]"]);
+    convertVersion(records, "7.0", "5.5.1");
+    expect(names()).toEqual(["NAME Ana /Novak/", "_MARNM Kos", "_MARNM Ana Marija /Horvat/"]);
+  });
+
   it("writes ages up in 7.0's exact grammar", () => {
     const { records, findings } = converted(
       "5.5.1",

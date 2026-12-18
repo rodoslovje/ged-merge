@@ -700,6 +700,24 @@ export function untypedEvents(rec: GedNode): Array<{ node: GedNode; type: string
  * the name it hung on. Lines under the `_MARNM` (a citation, a note) go with it.
  */
 function upgradeMarriedNames(indi: GedNode, ctx: MigrateCtx): void {
+  // A married name some programs write on the person itself (`1 _MARNM Ana
+  // /Kos/`, or the surname alone): a NAME of its own where it stands. Its
+  // `index` of -1 tells the way back it stood on the record.
+  const primary = indi.children.find((c) => c.tag === "NAME");
+  for (const child of indi.children) {
+    if (child.tag !== "_MARNM" || child.upgradedFrom) continue;
+    const raw = child.value?.trim() ?? "";
+    if (!raw) continue;
+    const before = describe(child);
+    const written = child.value;
+    if (!raw.includes("/")) {
+      const given = (splitSlashName(primary?.value ?? "")?.before ?? "").trim();
+      child.value = given ? `${given} /${raw}/` : `/${raw}/`;
+    }
+    child.children.unshift({ level: child.level + 1, tag: "TYPE", value: MARRIED_TYPE, children: [] });
+    upgradeVendor(child, "NAME", { index: -1, value: written });
+    report(ctx, child, before);
+  }
   for (let i = 0; i < indi.children.length; i++) {
     const name = indi.children[i];
     if (name.tag !== "NAME" || name.upgradedFrom) continue;
@@ -738,6 +756,18 @@ function downgradeMarriedNames(indi: GedNode, ctx: MigrateCtx): void {
     const from = node.upgradedFrom;
     if (from?.tag !== "_MARNM") {
       host = node;
+      continue;
+    }
+    if (from.index === -1) {
+      // One that stood on the person goes back there, as it was written.
+      const before = describe(node);
+      node.tag = "_MARNM";
+      node.value = from.value;
+      if (from.spelling) node.spelling = from.spelling;
+      delete node.upgradedFrom;
+      node.children = node.children.filter((c) => !(c.tag === "TYPE" && c.value?.trim().toUpperCase() === MARRIED_TYPE));
+      ctx.changed++;
+      ctx.onChange(before, `INDI.${describe(node)}`);
       continue;
     }
     if (!host) continue;
