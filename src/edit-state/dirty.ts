@@ -1,6 +1,6 @@
 import type { GedNode } from "../gedcom/types";
 import { type RecordPatch } from "../ui/historyTypes";
-import { cloneNode, nodesEqual } from "../gedcom/node";
+import { nodesEqual } from "../gedcom/node";
 
 export type RecordKind = "individual" | "family";
 
@@ -45,6 +45,11 @@ export interface PatchApplyOps {
  * otherwise keep/mark the owner dirty. A record patch *without* an owner (a
  * Tools fix editing a SOUR/OBJE in its own right) carries its own dirty flag
  * under the "record" kind, following the same C/D/E cases.
+ *
+ * A snapshot is the patch's own `before` node, not a copy of it: patches are
+ * never changed once pushed (undo and redo put back a clone of them), and a
+ * copy per record would hold a third full tree of every record a whole-file
+ * pass touched, beside the live one and the patch.
  */
 export function computePatchApplyOps(
   patches: RecordPatch[],
@@ -78,7 +83,7 @@ export function computePatchApplyOps(
         if (!owner && wasLoaded("record", id)) {
           dirty.push({ action: "add", kind: "record", id });
           if (getSnapshot("record", id) === undefined && before !== null) {
-            snapshots.push({ action: "set", kind: "record", id, value: cloneNode(before) });
+            snapshots.push({ action: "set", kind: "record", id, value: before });
           }
         } else {
           snapshots.push({ action: "delete", kind: "record", id });
@@ -100,7 +105,7 @@ export function computePatchApplyOps(
           dirty.push({ action: "add", kind: "record", id });
           // Mirror case D: restore a record snapshot a prior undo deleted.
           if (direction === "redo" && recSnapshot === undefined && before !== null && wasLoaded("record", id)) {
-            snapshots.push({ action: "set", kind: "record", id, value: cloneNode(before) });
+            snapshots.push({ action: "set", kind: "record", id, value: before });
           }
         }
         continue;
@@ -122,7 +127,7 @@ export function computePatchApplyOps(
         dirty.push({ action: "add", kind: owner.kind, id: owner.id });
         // Mirror case D: restore a record snapshot a prior undo deleted.
         if (direction === "redo" && recSnapshot === undefined && before !== null && wasLoaded("record", id)) {
-          snapshots.push({ action: "set", kind: "record", id, value: cloneNode(before), owner });
+          snapshots.push({ action: "set", kind: "record", id, value: before, owner });
         }
       }
       continue;
@@ -141,7 +146,7 @@ export function computePatchApplyOps(
       if (wasLoaded(kind, id)) {
         dirty.push({ action: "add", kind, id });
         if (getSnapshot(kind, id) === undefined && before !== null) {
-          snapshots.push({ action: "set", kind, id, value: cloneNode(before) });
+          snapshots.push({ action: "set", kind, id, value: before });
         }
       } else {
         snapshots.push({ action: "delete", kind, id });
@@ -173,7 +178,7 @@ export function computePatchApplyOps(
     if (direction === "redo") {
       dirty.push({ action: "add", kind, id });
       if (snapshot === undefined && before !== null && wasLoaded(kind, id)) {
-        snapshots.push({ action: "set", kind, id, value: cloneNode(before) });
+        snapshots.push({ action: "set", kind, id, value: before });
       }
       continue;
     }
@@ -223,7 +228,7 @@ export function computePushCaptureOps(
     const key = `${kind} ${patch.id}`;
     if (hasSnapshot(kind, patch.id) || captured.has(key)) continue;
     captured.add(key);
-    const op: PushCaptureOp = { kind, id: patch.id, value: cloneNode(patch.before) };
+    const op: PushCaptureOp = { kind, id: patch.id, value: patch.before };
     if (patch.type === "record" && patch.owner) op.owner = patch.owner;
     ops.push(op);
   }

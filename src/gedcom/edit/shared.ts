@@ -391,6 +391,54 @@ export function insertRecordAt(
 }
 
 /**
+ * {@link insertRecordAt} for a batch, in the order given (undo restores them
+ * ascending by index): each record lands exactly where inserting them one by
+ * one would put it, but the list is rebuilt once instead of spliced per
+ * record — a splice moves the whole list, and an undo of a deleted branch
+ * puts back tens of thousands of records into a list of a million.
+ */
+export function insertRecordsAt(
+  records: GedNode[],
+  items: readonly { record: GedNode; index: number | undefined }[],
+): void {
+  if (!items.length) return;
+  if (items.length === 1) return insertRecordAt(records, items[0].record, items[0].index);
+  // The list as it stands is `out` followed by `src[cursor..]`: inserts at
+  // ascending positions only append to `out`.
+  let src = records.slice();
+  let out: GedNode[] = [];
+  let cursor = 0;
+  const flush = () => {
+    for (; cursor < src.length; cursor++) out.push(src[cursor]);
+    src = out;
+    out = [];
+    cursor = 0;
+  };
+  let trlr = src.findIndex((r) => r.tag === "TRLR");
+  for (const { record, index } of items) {
+    if (index === undefined || index > out.length + src.length - cursor) {
+      flush();
+      insertRecord(src, record);
+      noteInsertedXref(records, record.xref);
+      trlr = src.findIndex((r) => r.tag === "TRLR");
+      continue;
+    }
+    noteInsertedXref(records, record.xref);
+    const at = trlr === -1 ? index : Math.min(index, trlr);
+    if (at >= out.length) {
+      while (out.length < at) out.push(src[cursor++]);
+      out.push(record);
+    } else {
+      out.splice(at, 0, record); // an equal index: rare, and only `out` moves
+    }
+    if (trlr !== -1) trlr++;
+  }
+  flush();
+  records.length = 0;
+  for (const r of src) records.push(r);
+}
+
+/**
  * Re-tag an event line to `toTag`, keeping everything beneath it. A generic
  * `EVEN`/`FACT` target is named by `type` (unless the line has a `TYPE`
  * already). A target with no line value of its own (a burial) cannot hold the

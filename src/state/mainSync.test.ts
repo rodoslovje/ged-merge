@@ -51,6 +51,29 @@ describe("ChangeJournal", () => {
     expect(j.since(old)).toBeNull();
     expect([...j.since(j.mark(0))!]).toEqual(["@I1@"]);
   });
+
+  it("forgets its oldest entries past its size, and answers no mark that needed them", () => {
+    const j = new ChangeJournal(4);
+    j.record(1, ["@I1@", "@I2@"]);
+    j.record(2, ["@I3@", "@I4@"]);
+    j.record(3, ["@I5@"]); // five ids held: the first entry goes
+    expect(j.since(j.mark(0))).toBeNull();
+    expect([...j.since(j.mark(1))!]).toEqual(["@I3@", "@I4@", "@I5@"]);
+    expect([...j.since(j.mark(2))!]).toEqual(["@I5@"]);
+    // The newest entry stays, however large.
+    j.record(4, ["@A@", "@B@", "@C@", "@D@", "@E@", "@F@"]);
+    expect([...j.since(j.mark(3))!]).toHaveLength(6);
+    expect(j.since(j.mark(2))).toBeNull();
+  });
+
+  it("holds nothing from before a save, whose rebuild no list names", () => {
+    const j = new ChangeJournal(4);
+    j.record(1, ["@I1@", "@I2@", "@I3@"]);
+    j.record(2, null);
+    j.record(3, ["@I4@", "@I5@", "@I6@", "@I7@"]); // fits: the save emptied it
+    expect(j.since(j.mark(1))).toBeNull();
+    expect([...j.since(j.mark(2))!]).toEqual(["@I4@", "@I5@", "@I6@", "@I7@"]);
+  });
 });
 
 describe("records patch", () => {

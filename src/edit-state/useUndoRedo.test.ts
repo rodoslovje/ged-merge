@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { useUndoRedo, withoutMergeEntries, type UndoEntry } from "./useUndoRedo";
+import { trimUndoStack, useUndoRedo, withoutMergeEntries, type UndoEntry } from "./useUndoRedo";
 import { renderHook } from "../testing/fakeReact";
 import { applyRecordPatches, type RecordPatch } from "../ui/historyTypes";
 import { cloneNode } from "../gedcom/node";
@@ -209,5 +209,31 @@ describe("useUndoRedo stacks", () => {
     ref.current(edit(7));
     expect(result.current.canUndo).toBe(true);
     expect(nameOf(result.current.undo())).toBe("@I7@");
+  });
+});
+
+describe("trimUndoStack", () => {
+  const edit = (n: number, tag: string): UndoEntry => ({
+    mode: "edit",
+    navigateTo: tag,
+    patches: Array.from({ length: n }, (_, i) => ({ type: "individual" as const, id: `@I${i}@`, before: null, after: null })),
+  });
+  const tags = (s: UndoEntry[]) => s.map((e) => (e.mode === "edit" ? e.navigateTo : e.mode));
+
+  it("drops the oldest steps once the records they hold pass the limit", () => {
+    const stack = [edit(400, "a"), edit(400, "b"), edit(400, "c")];
+    expect(tags(trimUndoStack(stack, 100, 1000))).toEqual(["b", "c"]);
+  });
+
+  it("keeps the newest step even when it alone is over the limit", () => {
+    const stack = [edit(10, "a"), edit(5000, "b")];
+    expect(tags(trimUndoStack(stack, 100, 1000))).toEqual(["b"]);
+  });
+
+  it("steps that hold no records count only toward the step limit", () => {
+    const reject: UndoEntry = { mode: "rejectDup", before: new Set(), after: new Set() };
+    const stack = [reject, edit(900, "a"), reject];
+    expect(trimUndoStack(stack, 100, 1000)).toBe(stack);
+    expect(trimUndoStack(stack, 2, 1000)).toHaveLength(2);
   });
 });
