@@ -124,6 +124,19 @@ describe("tagToTask action", () => {
     }
   });
 
+  it("puts a removed label back in its place when the new notes land before it", () => {
+    // A research note ahead of the labels: the tasks made are filed after it,
+    // in front of the label the run removes.
+    const ds = dataset(file("5.5.1").replace("0 @L1@ _LABL", "0 @RN9@ _RESEARCH\n1 TYPE TASK\n1 STAT OPEN\n1 NOTE Earlier\n0 @L1@ _LABL"));
+    const before = text(ds);
+    const action = { kind: "tagToTask", tag: "_LABL", match: "Incomplete", noteKind: "TASK", remove: true } as const;
+    const res = applyBatchAction(ds, ["@I1@", "@I2@"], action, "5.5.1");
+    expect(res.changed).toBe(2);
+    expect(ds.records.findIndex((r) => r.xref === "@RN1@")).toBeLessThan(ds.records.findIndex((r) => r.xref === "@L1@"));
+    applyRecordPatches(ds, res.patches, "undo");
+    expect(text(ds)).toBe(before);
+  });
+
   it("keeps the line when asked to, writes the reader's own text, and does not repeat itself", () => {
     const ds = dataset(file("5.5.1"));
     const action = { kind: "tagToTask", tag: "_LABL", noteKind: "QUESTION", text: " Preveri krst ", remove: false } as const;
