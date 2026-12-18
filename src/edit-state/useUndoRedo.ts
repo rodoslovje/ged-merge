@@ -40,6 +40,25 @@ export type UndoEntry =
     };
 
 const MAX_STACK = 100;
+/** Record patches (each a before and an after tree) the undo stack holds at
+ *  most, over all its steps: about two whole-file passes on a file of 500,000
+ *  people. A step count alone let a few such passes hold several full copies
+ *  of the file and run the tab out of memory. */
+const MAX_STACK_PATCHES = 1_000_000;
+
+function patchCount(e: UndoEntry): number {
+  return e.mode === "edit" || e.mode === "merge" ? (e.patches?.length ?? 0) : 0;
+}
+
+/** `stack` with its oldest steps dropped until it fits both limits; the
+ *  newest step always stays, however large. */
+export function trimUndoStack(stack: UndoEntry[], maxEntries = MAX_STACK, maxPatches = MAX_STACK_PATCHES): UndoEntry[] {
+  let start = Math.max(0, stack.length - maxEntries);
+  let total = 0;
+  for (let i = start; i < stack.length; i++) total += patchCount(stack[i]);
+  while (total > maxPatches && start < stack.length - 1) total -= patchCount(stack[start++]);
+  return start === 0 ? stack : stack.slice(start);
+}
 
 /** A history stack without the entries that reference the incoming file
  *  (merge decisions, import branches). A merge entry that also changed the
@@ -67,8 +86,8 @@ export function useUndoRedo() {
   const pushRef = useRef((_entry: UndoEntry) => {});
 
   const push = useCallback((entry: UndoEntry) => {
-    if (undoStack.current.length >= MAX_STACK) undoStack.current.shift();
     undoStack.current.push(entry);
+    undoStack.current = trimUndoStack(undoStack.current);
     redoStack.current = [];
     setCanUndo(true);
     setCanRedo(false);

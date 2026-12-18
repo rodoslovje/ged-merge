@@ -39,8 +39,14 @@ const SESSION_STORE = "session"; // keyed "current"
  *
  * Schema 2: the "master" vocabulary became "main" — the files-store key and
  * the persisted `mainFileName` / field-choice values all renamed.
+ * Schema 3: the edit state's large parts moved to keys of their own.
  */
-const SESSION_SCHEMA = 2;
+const SESSION_SCHEMA = 3;
+/** Schemas this version still reads. Schema 3 keeps the heavy parts of the
+ *  edit state under keys of their own (see {@link EditStateWrite}); a schema-2
+ *  session carries them inline and still restores. An older app reading a
+ *  schema-3 session discards it, as it would any shape it does not know. */
+const READABLE_SCHEMAS = new Set([2, 3]);
 
 /** Files-store key used before the master→main rename; read as a fallback so
  *  cached files written by older app versions still restore. */
@@ -116,6 +122,54 @@ export interface StoredSession {
   editState?: StoredEditState;
   savedAt: number;
 }
+
+type HeavyEditKeys = "loadedPersonIds" | "loadedFamilyIds" | "personSnapshots" | "familySnapshots" | "recordSnapshots" | "undo" | "redo";
+
+/**
+ * The edit state to write, its large parts each with a token that says
+ * whether it changed since the last write. They used to be rewritten whole
+ * after every edit: on a large file, the ids of every record loaded (which
+ * change only on a load or a save), a pre-edit copy of every record edited,
+ * and the whole undo history — all structured-cloned on the main thread each
+ * time. Now each part, and each undo step, sits under a key of its own and is
+ * written only when it is new; the session names the keys.
+ */
+export interface EditStateWrite {
+  rest: Omit<StoredEditState, HeavyEditKeys>;
+  /** `token` changes (by identity) whenever the loaded ids do. */
+  baseline: { token: unknown; read: () => Pick<StoredEditState, "loadedPersonIds" | "loadedFamilyIds"> };
+  /** `token` changes whenever any snapshot does. */
+  snapshots: { token: unknown; read: () => Pick<StoredEditState, "personSnapshots" | "familySnapshots" | "recordSnapshots"> };
+  /** Steps never change once pushed: each is written once. */
+  undo: UndoEntry[];
+  redo: UndoEntry[];
+}
+
+/** How a schema-3 session names the parts its edit state keeps apart. */
+interface EditPartKeys {
+  baseline: string;
+  snapshots: string;
+  undo: string[];
+  redo: string[];
+}
+
+/** Keys of the parts, in the session store beside the session itself. */
+const PART_PREFIX = "part:";
+const partRange = () => IDBKeyRange.bound(PART_PREFIX, PART_PREFIX + "\uffff");
+
+/** What the session store holds of the parts, as this tab last wrote them;
+ *  null when that is not known (nothing written yet this page, or a write
+ *  failed), and the next write then starts the parts over. */
+let partsWritten: {
+  baselineToken?: unknown;
+  baselineKey?: string;
+  snapshotsToken?: unknown;
+  snapshotsKey?: string;
+  entryKeys: WeakMap<UndoEntry, string>;
+  /** Every part key in the store, with the step it holds (if one). */
+  live: Map<string, UndoEntry | undefined>;
+} | null = null;
+let partSeq = 0;
 
 // ── One tab owns the cache ──────────────────────────────────────────────────
 //
@@ -245,7 +299,7 @@ function idbPut(db: IDBDatabase, store: string, key: string, value: unknown): Pr
   });
 }
 
-function idbDelete(db: IDBDatabase, store: string, key: string): Promise<void> {
+function idbDelete(db: IDBDatabase, store: string, key: string | IDBKeyRange): Promise<void> {
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(store, "readwrite");
@@ -277,7 +331,13 @@ export function loadWorkspace(): Promise<{
     const main = mainNew ?? mainLegacy;
     // A session written by an incompatible app version is discarded rather
     // than hydrated into the wrong shapes; the cached files still restore.
-    const compatible = session && (session.schema ?? 1) === SESSION_SCHEMA ? session : undefined;
+    const compatible = session && READABLE_SCHEMAS.has(session.schema ?? 1) ? session : undefined;
+    // What the store holds is read, not trusted: the next write starts over.
+    partsWritten = null;
+    if (compatible?.editState) {
+      const parts = (compatible.editState as unknown as { parts?: EditPartKeys }).parts;
+      if (parts) compatible.editState = await readEditParts(db, compatible.editState, parts);
+    }
     return { main, compare, session: compatible };
   }, {});
 }
@@ -303,6 +363,103 @@ export function saveSession(session: StoredSession): Promise<void> {
   );
 }
 
+/** A schema-3 edit state put back together from its parts; undefined when one
+ *  is missing — the edits are still in the cached main, only their tracking
+ *  (the save's change report, the undo history) is lost. */
+async function readEditParts(db: IDBDatabase, stored: StoredEditState, parts: EditPartKeys): Promise<StoredEditState | undefined> {
+  const keys = [parts.baseline, parts.snapshots, ...parts.undo, ...parts.redo];
+  const values = await new Promise<unknown[] | undefined>((resolve) => {
+    try {
+      const store = db.transaction(SESSION_STORE, "readonly").objectStore(SESSION_STORE);
+      const out: unknown[] = new Array(keys.length);
+      let left = keys.length;
+      if (!left) return resolve(out);
+      keys.forEach((key, i) => {
+        const req = store.get(key);
+        req.onsuccess = () => {
+          out[i] = req.result;
+          if (--left === 0) resolve(out);
+        };
+        req.onerror = () => resolve(undefined);
+      });
+    } catch {
+      resolve(undefined);
+    }
+  });
+  if (!values || values.some((v) => v === undefined)) return undefined;
+  const [baseline, snapshots, ...steps] = values as [
+    Pick<StoredEditState, "loadedPersonIds" | "loadedFamilyIds">,
+    Pick<StoredEditState, "personSnapshots" | "familySnapshots" | "recordSnapshots">,
+    ...UndoEntry[],
+  ];
+  const { parts: _parts, ...rest } = stored as StoredEditState & { parts?: EditPartKeys };
+  return {
+    ...rest,
+    ...baseline,
+    ...snapshots,
+    undo: steps.slice(0, parts.undo.length) as UndoEntry[],
+    redo: steps.slice(parts.undo.length) as UndoEntry[],
+  };
+}
+
+/**
+ * Queue, on `store` within the caller's transaction, the writes that bring the
+ * parts of `edit` into the store, and return the keys that name them — or,
+ * with no `edit`, the deletes of any parts left. Updates {@link partsWritten}
+ * as if the transaction will commit; one that does not resets it.
+ */
+function queueEditParts(store: IDBObjectStore, edit: EditStateWrite | undefined): EditPartKeys | undefined {
+  let w = partsWritten;
+  if (!w) {
+    // The store's parts are not known: drop them all and write afresh.
+    store.delete(partRange());
+    w = partsWritten = { entryKeys: new WeakMap(), live: new Map() };
+  }
+  const newKey = (kind: string) => `${PART_PREFIX}${kind}${++partSeq}`;
+  const drop = (key: string) => {
+    const step = w.live.get(key);
+    if (step) w.entryKeys.delete(step);
+    w.live.delete(key);
+    store.delete(key);
+  };
+  if (!edit) {
+    for (const key of [...w.live.keys()]) drop(key);
+    w.baselineKey = w.snapshotsKey = undefined;
+    w.baselineToken = w.snapshotsToken = undefined;
+    return undefined;
+  }
+  if (!w.baselineKey || w.baselineToken !== edit.baseline.token) {
+    if (w.baselineKey) drop(w.baselineKey);
+    w.baselineKey = newKey("b");
+    store.put(edit.baseline.read(), w.baselineKey);
+    w.live.set(w.baselineKey, undefined);
+    w.baselineToken = edit.baseline.token;
+  }
+  if (!w.snapshotsKey || w.snapshotsToken !== edit.snapshots.token) {
+    if (w.snapshotsKey) drop(w.snapshotsKey);
+    w.snapshotsKey = newKey("s");
+    store.put(edit.snapshots.read(), w.snapshotsKey);
+    w.live.set(w.snapshotsKey, undefined);
+    w.snapshotsToken = edit.snapshots.token;
+  }
+  const used = new Set<string>([w.baselineKey, w.snapshotsKey]);
+  const keyOf = (step: UndoEntry): string => {
+    let key = w.entryKeys.get(step);
+    if (!key) {
+      key = newKey("u");
+      store.put(step, key);
+      w.entryKeys.set(step, key);
+      w.live.set(key, step);
+    }
+    used.add(key);
+    return key;
+  };
+  const undo = edit.undo.map(keyOf);
+  const redo = edit.redo.map(keyOf);
+  for (const key of [...w.live.keys()]) if (!used.has(key)) drop(key);
+  return { baseline: w.baselineKey, snapshots: w.snapshotsKey, undo, redo };
+}
+
 /**
  * Write the (possibly edited) main blob and the session in ONE transaction, so
  * a failure — or a tab closing — between the two can never persist an edited
@@ -313,20 +470,33 @@ export function saveSession(session: StoredSession): Promise<void> {
  * debounced writer can tell the user that restore-on-reload is broken instead
  * of failing silently forever.
  */
-export function saveMainAndSession(file: StoredFile | undefined, session: StoredSession): Promise<boolean> {
+export function saveMainAndSession(
+  file: StoredFile | undefined,
+  session: StoredSession,
+  /** The edit state, written in parts (see {@link EditStateWrite}); a
+   *  `session.editState` given instead is written whole, inline. */
+  edit?: EditStateWrite,
+): Promise<boolean> {
   if (!writable) return Promise.resolve(false);
   return withDb<boolean>(
     (db) =>
       new Promise((resolve) => {
+        const failed = () => {
+          partsWritten = null; // what the store holds of the parts is unknown now
+          resolve(false);
+        };
         try {
           const tx = db.transaction(file ? [FILES_STORE, SESSION_STORE] : [SESSION_STORE], "readwrite");
           if (file) tx.objectStore(FILES_STORE).put(file, "main");
-          tx.objectStore(SESSION_STORE).put({ ...session, schema: SESSION_SCHEMA }, SESSION_KEY);
+          const store = tx.objectStore(SESSION_STORE);
+          const parts = queueEditParts(store, session.editState ? undefined : edit);
+          const editState = edit && parts ? { ...edit.rest, parts } : session.editState;
+          store.put({ ...session, editState, schema: SESSION_SCHEMA }, SESSION_KEY);
           tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
-          tx.onabort = () => resolve(false);
+          tx.onerror = failed;
+          tx.onabort = failed;
         } catch {
-          resolve(false);
+          failed();
         }
       }),
     false,
@@ -341,7 +511,9 @@ export function clearWorkspace(): Promise<void> {
       idbDelete(db, FILES_STORE, LEGACY_MAIN_KEY),
       idbDelete(db, FILES_STORE, "compare"),
       idbDelete(db, SESSION_STORE, SESSION_KEY),
+      idbDelete(db, SESSION_STORE, partRange()),
     ]);
+    partsWritten = null;
   }, undefined);
 }
 

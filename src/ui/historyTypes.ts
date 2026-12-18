@@ -2,7 +2,7 @@ import type { Dataset, Family, GedNode, Individual } from "../gedcom/types";
 import { cloneNode } from "../gedcom/node";
 import {
   bumpSourceCacheVersion,
-  insertRecordAt,
+  insertRecordsAt,
   rebuildFamily,
   rebuildIndividual,
   rebuildNoteReferrers,
@@ -216,7 +216,9 @@ export function applyRecordPatches(dataset: Dataset, patches: RecordPatch[], dir
   // place, or a citation pointer resolves dangling until the next edit.
   const byPosition = [...patches].sort((a, b) => (a.index ?? Infinity) - (b.index ?? Infinity));
   const readded = new Map<RecordPatch, GedNode>();
-  const trlr: { at?: number } = {};
+  // Records that come back are put into the list together, once, after this
+  // pass: a splice per record moves the whole list each time.
+  const toInsert: { record: GedNode; index: number | undefined }[] = [];
   // The first record carrying each xref, read once for the shared records the
   // batch restores rather than searched for one by one.
   let byXref: Map<string, GedNode> | undefined;
@@ -237,16 +239,17 @@ export function applyRecordPatches(dataset: Dataset, patches: RecordPatch[], dir
         existing.value = restored.value;
         existing.children = restored.children;
       } else {
-        insertRecordAt(dataset.records, restored, patch.index, trlr);
+        toInsert.push({ record: restored, index: patch.index });
         byXref!.set(patch.id, restored);
       }
       sharedChanged = true;
     } else if (!(patch.type === "individual" ? dataset.individuals : dataset.families).has(patch.id)) {
       const restored = cloneNode(target);
-      insertRecordAt(dataset.records, restored, patch.index, trlr);
+      toInsert.push({ record: restored, index: patch.index });
       readded.set(patch, restored);
     }
   }
+  insertRecordsAt(dataset.records, toInsert);
   // A SOUR/OBJE these patches touch may now have a different FILE value or
   // existence than `getMediaAndSourceCtx`'s cache last saw — bumped before the
   // rebuilds below re-resolve citations against it.

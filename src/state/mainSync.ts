@@ -21,24 +21,57 @@ export interface SyncMark {
   version: number;
 }
 
+/** Ids the journal holds at most before it forgets its oldest entries — a
+ *  few whole-file passes on a large file. A mark older than what it still
+ *  holds is answered `null`, which every caller already takes as "sync it
+ *  all". */
+const MAX_JOURNAL_IDS = 2_000_000;
+
 /** Which main records changed since an edit version — fed by every edit
  *  version bump, reset when a main load restarts the edit version. */
 export class ChangeJournal {
-  private entries: { version: number; ids: readonly string[] | null }[] = [];
+  /** In ascending version order: versions only grow within an epoch. */
+  private entries: { version: number; ids: readonly string[] }[] = [];
+  private ids = 0;
+  /** A mark below this version can no longer be answered: a change no list
+   *  names came at it, or the entries up to it were forgotten. */
+  private floor = 0;
   private epoch = 0;
+
+  constructor(private readonly maxIds = MAX_JOURNAL_IDS) {}
 
   /** Forget everything: a main load set the edit version back to 0. Marks
    *  taken before cannot be answered any more — the versions restart, and a
    *  load that fails leaves the old file open to be edited from version 1. */
   reset(): void {
     this.entries = [];
+    this.ids = 0;
+    this.floor = 0;
     this.epoch++;
   }
 
   /** The edit version moved to `version` by changing the records `ids` —
    *  or, with `null`, by changing what no list names (a save's rebuild). */
   record(version: number, ids: Iterable<string> | null): void {
-    this.entries.push({ version, ids: ids ? [...ids] : null });
+    if (!ids) {
+      // No mark before it can be answered any more, so nothing before it is
+      // needed: a save empties the journal.
+      this.entries = [];
+      this.ids = 0;
+      this.floor = version;
+      return;
+    }
+    const list = [...ids];
+    this.entries.push({ version, ids: list });
+    this.ids += list.length;
+    if (this.ids <= this.maxIds) return;
+    let drop = 0;
+    while (this.ids > this.maxIds && drop < this.entries.length - 1) {
+      this.ids -= this.entries[drop].ids.length;
+      this.floor = this.entries[drop].version;
+      drop++;
+    }
+    this.entries = this.entries.slice(drop);
   }
 
   /** A mark for a copy that is in step with the live main at `version`. */
@@ -47,15 +80,21 @@ export class ChangeJournal {
   }
 
   /** The records changed after `mark`; null when that cannot be told — no
-   *  mark, one from before a reset, or a change no list names came after. */
+   *  mark, one from before a reset, or one older than what the journal still
+   *  holds (a change no list names came after it). */
   since(mark: SyncMark | undefined): Set<string> | null {
-    if (!mark || mark.epoch !== this.epoch) return null;
-    const out = new Set<string>();
-    for (const e of this.entries) {
-      if (e.version <= mark.version) continue;
-      if (!e.ids) return null;
-      for (const id of e.ids) out.add(id);
+    if (!mark || mark.epoch !== this.epoch || mark.version < this.floor) return null;
+    // The first entry after the mark, found by halving: a copy a step behind
+    // reads one entry, not the whole session's.
+    let lo = 0;
+    let hi = this.entries.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.entries[mid].version <= mark.version) lo = mid + 1;
+      else hi = mid;
     }
+    const out = new Set<string>();
+    for (let i = lo; i < this.entries.length; i++) for (const id of this.entries[i].ids) out.add(id);
     return out;
   }
 }
