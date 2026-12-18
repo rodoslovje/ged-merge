@@ -4138,3 +4138,16 @@ describe("two citations of one page folded into one", () => {
     expect(birth).toContain("3 NOTE godfather Peter Kos");
   });
 });
+
+describe("restating a source's flat place and period as coverage", () => {
+  it("leaves a flat PLAC carrying coordinates and a note where it is", async () => {
+    const { toStandardCoverage } = await import("./sourceReshape/apply");
+    const ds = dataset(
+      "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n0 @S1@ SOUR\n1 TITL Krstna knjiga Kranj\n1 PLAC Kranj\n2 MAP\n3 LATI N46.2\n3 LONG E14.3\n2 NOTE parish seat\n1 DATE 1800-1850\n0 TRLR\n",
+    );
+    const rec = ds.records.find((r) => r.xref === "@S1@")!;
+    toStandardCoverage(rec, "BIRT");
+    const text = serializeGedcom([rec]);
+    expect(text).toContain("1 PLAC Kranj\n2 MAP\n3 LATI N46.2\n3 LONG E14.3\n2 NOTE parish seat\n");
+  });
+});

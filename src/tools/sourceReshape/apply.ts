@@ -536,6 +536,10 @@ export function toStandardCoverage(
   const plac = firstChild(rec, "PLAC");
   const date = firstChild(rec, "DATE");
   if (!plac?.value?.trim() && !date?.value?.trim()) return undefined;
+  // A flat line carrying lines of its own (a place's coordinates, a note) is
+  // left where it is: the coverage takes only its text, and the lines under it
+  // would be deleted with it.
+  if (plac?.children.length || date?.children.length) return undefined;
   // A record that already states its coverage keeps it (see
   // applyStandardCoverage), so the flat lines are not restated there: they
   // may go only when the coverage already says what they say. A place or a
@@ -1549,8 +1553,9 @@ export function reshapeSources(
           fields.agency,
         );
       if (std && !hadCoverage) {
-        if (flatPlace) spliceChild(hit.rec, flatPlace);
-        if (flatDate) spliceChild(hit.rec, flatDate);
+        // Not one carrying lines of its own: they have no place in coverage.
+        if (flatPlace && !flatPlace.children.length) spliceChild(hit.rec, flatPlace);
+        if (flatDate && !flatDate.children.length) spliceChild(hit.rec, flatDate);
       }
       if (!std) {
         fillField(hit.rec, "AGNC", fields.agency);
