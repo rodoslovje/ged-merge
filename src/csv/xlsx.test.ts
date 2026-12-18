@@ -194,6 +194,20 @@ describe("readWorkbook", () => {
     expect(sheets[0].rows[0]).toEqual(["Janez", "", "", "Novak"]);
   });
 
+  it("skips a cell named past the last column instead of padding the row to it", async () => {
+    const sheets = await readWorkbook(
+      zip([
+        { name: "xl/workbook.xml", text: `<?xml version="1.0"?><workbook><sheets><sheet name="s" r:id="rId1"/></sheets></workbook>` },
+        { name: "xl/_rels/workbook.xml.rels", text: `<?xml version="1.0"?><Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>` },
+        {
+          name: "xl/worksheets/sheet1.xml",
+          text: sheet([`<row><c r="A1" t="inlineStr"><is><t>Janez</t></is></c><c r="ZZZZZZZZ1" t="inlineStr"><is><t>x</t></is></c></row>`]),
+        },
+      ]),
+    );
+    expect(sheets[0].rows[0]).toEqual(["Janez"]);
+  });
+
   it("reads numbers, booleans, empty cells and XML entities", async () => {
     const sheets = await readWorkbook(
       zip([

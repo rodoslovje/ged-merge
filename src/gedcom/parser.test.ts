@@ -238,6 +238,49 @@ describe("parseGedcom", () => {
     expect(serializeGedcom(parsed.records)).not.toContain("CONT");
   });
 
+  it("folds a broken-off line that starts with a big number into the text above", () => {
+    // A raw line break in a value, the next line opening with a phone number:
+    // read as level 38640123456789, it grew the level stack until the array
+    // length overflowed and the file could not be opened.
+    const text = ["0 HEAD", "0 @I1@ INDI", "1 NAME A /B/", "1 DSCR Tel.", "38640123456789 Mobile", "1 SEX M", "0 TRLR", ""].join("\n");
+    const parsed = parseGedcom(toBuffer(text));
+    const indi = parsed.records.find((r) => r.xref === "@I1@")!;
+    expect(indi.children.find((c) => c.tag === "DSCR")?.value).toBe("Tel.\n38640123456789 Mobile");
+    expect(indi.children.map((c) => c.tag)).toEqual(["NAME", "DSCR", "SEX"]);
+  });
+
+  it("folds a broken-off line that reads as text, not as a tag", () => {
+    const text = [
+      "0 HEAD", "0 @I1@ INDI", "1 DSCR Tall man, served in", "1945 Census of Ljubljana listed",
+      "1 SOUR @S1@", "2 PAGE p. 4, with", "3 sons and 2 daughters", "0 TRLR", "",
+    ].join("\n");
+    const parsed = parseGedcom(toBuffer(text));
+    const indi = parsed.records.find((r) => r.xref === "@I1@")!;
+    expect(indi.children.find((c) => c.tag === "DSCR")?.value).toBe("Tall man, served in\n1945 Census of Ljubljana listed");
+    const page = indi.children.find((c) => c.tag === "SOUR")!.children[0];
+    expect(page.value).toBe("p. 4, with\n3 sons and 2 daughters");
+    expect(page.children).toEqual([]);
+    expect(serializeGedcom(parsed.records)).not.toMatch(/^\d+ (CENSUS|SONS)\b/im);
+  });
+
+  it("keeps a misleveled uppercase line under a text line as a line", () => {
+    const text = ["0 HEAD", "0 @I1@ INDI", "1 NAME A /B/", "3 SOUR @S1@", "0 TRLR", ""].join("\n");
+    const indi = parseGedcom(toBuffer(text)).records.find((r) => r.xref === "@I1@")!;
+    expect(indi.children[0].children.map((c) => c.tag)).toEqual(["SOUR"]);
+  });
+
+  it("caps nesting so a hostile file of 20,000 levels still loads and saves", () => {
+    const lines = ["0 HEAD", "0 @I1@ INDI"];
+    for (let l = 1; l < 20000; l++) lines.push(`${l} _X`);
+    lines.push("0 TRLR", "");
+    const parsed = parseGedcom(toBuffer(lines.join("\n")));
+    let depth = 0;
+    for (let n = parsed.records.find((r) => r.xref === "@I1@"); n?.children.length; n = n.children[n.children.length - 1]) depth++;
+    expect(depth).toBeLessThanOrEqual(99);
+    expect(() => buildDataset(parsed)).not.toThrow();
+    expect(serializeGedcom(parsed.records)).toContain("0 TRLR");
+  });
+
   it("keeps both records that share an xref, renaming the earlier one", () => {
     const text = [
       "0 HEAD",

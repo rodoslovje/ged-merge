@@ -163,6 +163,58 @@ test("a calendar begun keeps its recipient when the charts open from someone els
   await expect(page.locator(".tree-title")).toContainText("Peter");
 });
 
+// Without a kept workspace the work still lasts the visit: the Calendar is one
+// chart among several, and a look at another one came back to an empty
+// calendar with its photos gone.
+test("the calendar's work and own photos survive a switch to another chart", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("input.file-input").first().setInputFiles(FAMILY);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator(".edit-person").waitFor();
+  await page.locator(".charts-open-btn").click();
+  await page.getByRole("tab", { name: "Calendar" }).click();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await page.getByLabel("Dedication").fill("For Ana");
+  await page.locator(".cal-field", { hasText: "What the picture shows" }).locator(".select-menu").click();
+  await page.locator('.dd-menu .dd-item[data-value="photos"]').click();
+  // A 1×1 PNG of one's own.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await page.locator('.cal-photo-picker input[type="file"]').setInputFiles({ name: "own.png", mimeType: "image/png", buffer: png });
+  await expect(page.locator(".cal-photo-picker .cal-thumb.active img")).toHaveCount(1);
+
+  await page.getByRole("tab", { name: "Tree" }).click();
+  await page.getByRole("tab", { name: "Calendar" }).click();
+  await expect(page.getByLabel("Dedication")).toHaveText("For Ana");
+  await expect(page.locator(".cal-photo-picker .cal-thumb.active img")).toHaveAttribute("src", /^blob:/);
+});
+
+// A damaged archive says so: its directory pointing past the end of the file
+// used to throw out of sight, and the button seemed to do nothing.
+test("a damaged calendar archive says it cannot be read", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("input.file-input").first().setInputFiles(FAMILY);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator(".edit-person").waitFor();
+  await page.locator(".charts-open-btn").click();
+  await page.getByRole("tab", { name: "Calendar" }).click();
+  // One central-directory entry whose local header lies far past the file.
+  const name = Buffer.from("calendar.json");
+  const cd = Buffer.alloc(46);
+  cd.writeUInt32LE(0x02014b50, 0);
+  cd.writeUInt16LE(name.length, 28);
+  cd.writeUInt32LE(0xfffffff0, 42);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(cd.length + name.length, 12);
+  eocd.writeUInt32LE(0, 16);
+  await page.locator('.cal-archive-row input[type="file"]').setInputFiles({
+    name: "calendar.zip", mimeType: "application/zip", buffer: Buffer.concat([cd, name, eocd]),
+  });
+  await expect(page.getByRole("alert")).toHaveText("This file is not a saved GED Merge calendar.");
+});
+
 test("without a kept workspace the wizard says how to keep the work", async ({ page }) => {
   await page.goto("/");
   await page.locator("input.file-input").first().setInputFiles(FAMILY);

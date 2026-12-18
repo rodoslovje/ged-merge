@@ -22,6 +22,10 @@ const MANGLED_LINE_RE = /^\s*\d+(?:\s|$|@?[A-Z_][A-Z0-9_]*(?:@|\s|$))/;
  *  main thread recognises the case by it (and shows a translated line). */
 export const NOT_GEDCOM = "not-gedcom";
 
+/** Deeper than any real file nests (the deepest standard structure is about
+ *  level 6; vendor extensions add a few): a line numbered past it is text. */
+const MAX_LEVEL = 99;
+
 /**
  * Parse raw GEDCOM bytes into a lossless line tree (`ParseResult`).
  *
@@ -294,6 +298,9 @@ export function* parseGedcomSteps(decoded: DecodeResult, options?: ParseOptions)
     if (atStyle === "bare") node.atBare = value;
     else if (atStyle === "doubled") atMixed.add(node);
 
+    // Where the line opens in the level stack: its own level, unless it is
+    // clamped to a shallower depth below.
+    let depth = level;
     if (level === 0) {
       // A new record closes every one before it: the open-line stack and the
       // text being continued now point into this one.
@@ -303,7 +310,25 @@ export function* parseGedcomSteps(decoded: DecodeResult, options?: ParseOptions)
       }
       roots.push(node);
     } else {
-      const parent = stack[level - 1];
+      // Past MAX_LEVEL there is no parent to have: the line is clamped like any
+      // other level jump, so no file nests deeper than a tree walk can recurse.
+      const parent = level > MAX_LEVEL ? undefined : stack[level - 1];
+      // A raw line break inside a value leaves the next physical line looking
+      // like a GEDCOM line when it starts with a number: `1945 Census of …`,
+      // `3 sons and 2 daughters`, a phone number. A level no file reaches, or
+      // a mixed-case word where the tag should be, says it is more of the text
+      // above — fold it there rather than make a tag of it (or, with a huge
+      // number, grow the level stack until the array length overflows).
+      const textLike = level > MAX_LEVEL || (spelling !== undefined && /[a-z]/.test(spelling) && !tag.startsWith("_"));
+      if (textLike && lastText && (!parent || parent === lastText)) {
+        fold(lastText, line);
+        warnings.push({
+          kind: "structure",
+          message: `Line that reads as text joined to the ${lastText.tag} line above it: ${truncate(line)}`,
+          line: i + 1,
+        });
+        continue;
+      }
       if (!parent) {
         // A line that happens to match the tag grammar (a digit, some words)
         // but doesn't fit the tree is almost always more of the same
@@ -318,7 +343,8 @@ export function* parseGedcomSteps(decoded: DecodeResult, options?: ParseOptions)
         // from tree position, so it re-emits at the clamped level). Promoting
         // it to a root would silently move the data out of its record.
         let ancestor: GedNode | undefined;
-        for (let l = Math.min(level, stack.length) - 1; l >= 0 && !ancestor; l--) ancestor = stack[l];
+        let at = Math.min(level, stack.length, MAX_LEVEL) - 1;
+        for (; at >= 0 && !(ancestor = stack[at]); at--);
         warnings.push({
           kind: "structure",
           message: `Line at level ${level} has no parent at level ${level - 1}; ${
@@ -328,13 +354,16 @@ export function* parseGedcomSteps(decoded: DecodeResult, options?: ParseOptions)
         });
         if (ancestor) ancestor.children.push(node);
         else roots.push(node); // nothing open at all — keep as a root rather than lose data
+        // Open it at the depth it was given, not at its own level: a stack
+        // indexed by a stray level of 38640123456789 cannot be allocated.
+        depth = at + 1;
       } else {
         parent.children.push(node);
       }
     }
 
-    stack[level] = node;
-    stack.length = level + 1; // discard deeper, now-stale entries
+    stack[depth] = node;
+    stack.length = depth + 1; // discard deeper, now-stale entries
     // A pointer (`1 NOTE @N1@`) holds no text to continue: folding the next
     // stray line into it would turn `3 DATE 1900` into note text.
     textBlob = (tag === "TEXT" || tag === "NOTE") && !isPointerNode(node) ? node : undefined;
@@ -395,9 +424,14 @@ function pooled(pool: Map<string, string>, value: string): string {
  * push), which across a 6-million-line file came to ~300 MB of empty slots.
  */
 function trimChildren(node: GedNode): void {
-  if (!node.children.length) return;
-  node.children = node.children.slice();
-  for (const child of node.children) trimChildren(child);
+  // Iterative: a malformed file can nest lines thousands deep, past the call
+  // stack a recursive walk has.
+  const todo = [node];
+  for (let n = todo.pop(); n; n = todo.pop()) {
+    if (!n.children.length) continue;
+    n.children = n.children.slice();
+    for (const child of n.children) todo.push(child);
+  }
 }
 
 /**

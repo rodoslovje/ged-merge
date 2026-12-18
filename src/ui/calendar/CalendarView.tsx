@@ -39,6 +39,7 @@ import { buildSiblingRow } from "../../chart/siblingRow";
 import { embedImages, escapeHtml, prepareDiagram, printDocument, siteLinkOf } from "../exportSvg";
 import { storedSiteAddress } from "../../publish/stored";
 import { clearSavedCalendars, readCalendarProgress, readSavedCalendar, savedCalendarPhotoIds, writeCalendarProgress, writeSavedCalendar } from "../../calendar/stored";
+import { readSessionCalendar, sessionPhotos, writeSessionCalendar } from "../../calendar/session";
 import { clearCalendarPhotos, getCalendarPhoto, newPhotoId, pruneCalendarPhotos, putCalendarPhoto, type StoredPhoto } from "../../calendar/photoStore";
 import { packCalendarArchive, unpackCalendarArchive } from "../../calendar/archive";
 import { useSettingsSlice } from "../SettingsContext";
@@ -427,7 +428,11 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   const defaults = useMemo(() => defaultWork(i18n.language, thisYear), [i18n.language, thisYear]);
   const restore = useCallback(
     (base: CalendarWork) => {
-      const saved = persistWorkspace && mainFileName ? readSavedCalendar(mainFileName, rootId, partnerId) : undefined;
+      // This visit's work first: a switch to another chart and back must find
+      // the calendar as it was left, kept in the browser or not.
+      const saved = mainFileName
+        ? readSessionCalendar(mainFileName, rootId, partnerId) ?? (persistWorkspace ? readSavedCalendar(mainFileName, rootId, partnerId) : undefined)
+        : undefined;
       // A recipient with nothing kept keeps the settings, not the choices.
       return saved
         ? mergeWork(base, saved, thisYear)
@@ -446,13 +451,15 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   // Saved only once the state is the one loaded for this key, so a switch of
   // recipient never writes the last one's work under the new one's name.
   useEffect(() => {
+    if (mainFileName && loadedKey === workKey) writeSessionCalendar(mainFileName, rootId, keptWork(work), partnerId);
     if (!persistWorkspace) { clearSavedCalendars(); void clearCalendarPhotos(); return; }
     if (mainFileName && loadedKey === workKey) writeSavedCalendar(mainFileName, rootId, keptWork(work), partnerId);
   }, [work, persistWorkspace, mainFileName, rootId, partnerId, loadedKey, workKey]);
 
   // User-added photos: bytes kept in memory (for .zip export) and in IndexedDB
   // when workspace persistence is on, hydrated back into object URLs on reload.
-  const ownBlobsRef = useRef<Map<string, StoredPhoto>>(new Map());
+  // The bytes outlive this view (see `sessionPhotos`), so a chart switch keeps them.
+  const ownBlobsRef = useRef<Map<string, StoredPhoto>>(sessionPhotos);
   const storedIdsRef = useRef<Set<string>>(new Set()); // ids known to be in IndexedDB
   const [ownUrls, setOwnUrls] = useState<Map<string, string>>(() => new Map());
   const ownUrlOf = useCallback((f: Extract<PhotoItem, { kind: "file" }>) => f.url || ownUrls.get(f.id) || "", [ownUrls]);
@@ -475,6 +482,16 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     return [...ids];
   }, [work.cover, work.monthPictures]);
   useEffect(() => {
+    // Photos already held this visit only need a URL for this view.
+    const unshown = referencedFileIds.filter((id) => ownBlobsRef.current.has(id));
+    if (unshown.length) {
+      setOwnUrls((prev) => {
+        if (unshown.every((id) => prev.has(id))) return prev;
+        const next = new Map(prev);
+        for (const id of unshown) if (!next.has(id)) next.set(id, URL.createObjectURL(ownBlobsRef.current.get(id)!.blob));
+        return next;
+      });
+    }
     const missing = referencedFileIds.filter((id) => !ownBlobsRef.current.has(id));
     if (!missing.length) return;
     let live = true;
@@ -511,9 +528,19 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   useEffect(() => () => { for (const url of ownUrlsRef.current.values()) URL.revokeObjectURL(url); }, []);
 
   const archiveInputRef = useRef<HTMLInputElement>(null);
-  const [archiveError, setArchiveError] = useState(false);
+  // What went wrong with the last archive or print, shown under the buttons
+  // rather than lost as an unhandled rejection.
+  const [archiveError, setArchiveError] = useState<"calendar.archive.invalid" | "calendar.archive.saveFailed" | "calendar.printFailed">();
   const saveArchive = async () => {
-    setArchiveError(false);
+    setArchiveError(undefined);
+    try {
+      await writeArchive();
+    } catch (err) {
+      console.error("[ged-merge] calendar save failed:", err);
+      setArchiveError("calendar.archive.saveFailed");
+    }
+  };
+  const writeArchive = async () => {
     const photos = new Map<string, StoredPhoto>();
     for (const id of referencedFileIds) {
       const stored = ownBlobsRef.current.get(id) ?? (await getCalendarPhoto(id));
@@ -528,9 +555,15 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
   const loadArchive = async (file: File) => {
-    setArchiveError(false);
-    const unpacked = await unpackCalendarArchive(await file.arrayBuffer());
-    if (!unpacked) { setArchiveError(true); return; }
+    setArchiveError(undefined);
+    let unpacked: Awaited<ReturnType<typeof unpackCalendarArchive>>;
+    try {
+      unpacked = await unpackCalendarArchive(await file.arrayBuffer());
+    } catch (err) {
+      console.error("[ged-merge] calendar load failed:", err);
+      unpacked = undefined;
+    }
+    if (!unpacked) { setArchiveError("calendar.archive.invalid"); return; }
     const addedUrls: [string, string][] = [];
     for (const [id, stored] of unpacked.photos) {
       ownBlobsRef.current.set(id, stored);
@@ -1180,10 +1213,14 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     const el = reviewRef.current;
     if (!el || printing) return;
     setPrinting(true);
+    setArchiveError(undefined);
     try {
       await afterPaint();
       const doc = await printSource(el, paper);
       await new Promise<void>((opened) => printDocument(doc, opened));
+    } catch (err) {
+      console.error("[ged-merge] calendar print failed:", err);
+      setArchiveError("calendar.printFailed");
     } finally {
       setPrinting(false);
     }
@@ -1576,7 +1613,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
               }}
             />
           </div>
-          {archiveError && <p className="settings-hint cal-tight" role="alert">{t("calendar.archive.invalid")}</p>}
+          {archiveError && <p className="settings-hint cal-tight" role="alert">{t(archiveError)}</p>}
           {tight.days && <p className="settings-hint cal-tight" role="status">{t("calendar.overflow.days")}</p>}
           {tight.page && <p className="settings-hint cal-tight" role="status">{t("calendar.overflow.page")}</p>}
           {!persistWorkspace && <p className="settings-hint">{t("calendar.notKept")}</p>}

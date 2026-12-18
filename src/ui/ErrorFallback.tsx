@@ -9,11 +9,14 @@ export function ErrorFallback({
   error,
   reset,
   title,
+  onClose,
 }: {
   error: Error;
   reset: () => void;
   /** Optional heading override; defaults to the generic app-error title. */
   title?: string;
+  /** Shown as a Close button where the failed part can be dismissed (a dialog). */
+  onClose?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -24,6 +27,11 @@ export function ErrorFallback({
         <button className="nav-btn primary" onClick={reset}>
           {t("error.retry")}
         </button>
+        {onClose && (
+          <button className="nav-btn" onClick={onClose}>
+            {t("error.close")}
+          </button>
+        )}
         <button className="nav-btn" onClick={() => window.location.reload()}>
           {t("error.reload")}
         </button>

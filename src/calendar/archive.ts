@@ -1,5 +1,5 @@
 import { zipFiles, type ZipFile } from "../publish/zip";
-import { zipEntries, zipEntryStream } from "../geo/zip";
+import { zipEntries, zipEntryBytes } from "../geo/zip";
 import type { StoredPhoto } from "./photoStore";
 
 /**
@@ -62,6 +62,13 @@ export async function packCalendarArchive(data: CalendarArchiveData): Promise<Ui
   return zipFiles([{ name: MANIFEST_PATH, data: json }, ...entries]);
 }
 
+// What an archive may inflate to: a photo straight off a camera is a few
+// megabytes, a scan some tens. A crafted entry that inflates to gigabytes
+// would take the tab — and the unsaved work in it — down.
+const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
+const MAX_PHOTO_BYTES = 100 * 1024 * 1024;
+const MAX_PHOTOS_BYTES = 1024 * 1024 * 1024;
+
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Read a saved calendar `.zip` back into its state and photos, or undefined if invalid. */
@@ -71,7 +78,7 @@ export async function unpackCalendarArchive(buffer: ArrayBuffer): Promise<Calend
   if (!manifestEntry) return undefined;
   let parsed: unknown;
   try {
-    const raw = await new Response(zipEntryStream(buffer, manifestEntry)).text();
+    const raw = new TextDecoder().decode(await zipEntryBytes(buffer, manifestEntry, MAX_MANIFEST_BYTES));
     parsed = JSON.parse(raw);
   } catch {
     return undefined;
@@ -81,12 +88,14 @@ export async function unpackCalendarArchive(buffer: ArrayBuffer): Promise<Calend
   const byPath = new Map(entries.map((e) => [e.name, e]));
   const photos = new Map<string, StoredPhoto>();
   const rawFiles = Array.isArray(parsed.files) ? parsed.files : [];
+  let budget = MAX_PHOTOS_BYTES;
   for (const item of rawFiles) {
     if (!isRecord(item) || typeof item.id !== "string" || typeof item.name !== "string" || typeof item.path !== "string") continue;
     const entry = byPath.get(item.path);
     if (!entry) continue;
     try {
-      const buf = await new Response(zipEntryStream(buffer, entry)).arrayBuffer();
+      const buf = await zipEntryBytes(buffer, entry, Math.min(MAX_PHOTO_BYTES, budget));
+      budget -= buf.byteLength;
       const type = typeof item.type === "string" ? item.type : "";
       photos.set(item.id, { blob: new Blob([buf], { type }), name: item.name });
     } catch {

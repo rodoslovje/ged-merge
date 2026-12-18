@@ -38,6 +38,10 @@ export function zipEntries(buffer: ArrayBuffer): ZipEntry[] {
     const commentLen = view.getUint16(off + 32, true);
     const localOff = view.getUint32(off + 42, true);
     const name = decoder.decode(bytes.subarray(off + 46, off + 46 + nameLen));
+    off += 46 + nameLen + extraLen + commentLen;
+    // A damaged or crafted directory can point past the buffer: such an entry
+    // is not there to read.
+    if (localOff + 30 > buffer.byteLength) continue;
     // The local header repeats the name/extra lengths (which may differ from
     // the central-directory entry's), so re-read them to find the data start.
     const localNameLen = view.getUint16(localOff + 26, true);
@@ -49,7 +53,6 @@ export function zipEntries(buffer: ArrayBuffer): ZipEntry[] {
       uncompressedSize,
       dataStart: localOff + 30 + localNameLen + localExtraLen,
     });
-    off += 46 + nameLen + extraLen + commentLen;
   }
   return entries;
 }
@@ -69,6 +72,36 @@ export function zipEntryStream(buffer: ArrayBuffer, entry: ZipEntry): ReadableSt
   if (entry.method === 0) return raw;
   if (entry.method === 8) return raw.pipeThrough(new DecompressionStream("deflate-raw"));
   throw new Error(`unsupported zip compression method ${entry.method}`);
+}
+
+/**
+ * One entry's bytes, inflated, refused past `maxBytes`: what the directory
+ * claims is checked first, then what really comes out, since a small entry can
+ * inflate to gigabytes.
+ */
+export async function zipEntryBytes(buffer: ArrayBuffer, entry: ZipEntry, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+  const tooLarge = () => new Error("zip entry too large");
+  if (entry.uncompressedSize > maxBytes) throw tooLarge();
+  const reader = zipEntryStream(buffer, entry).getReader();
+  const chunks: Uint8Array[] = [];
+  let read = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    read += value.byteLength;
+    if (read > maxBytes) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(read);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
 }
 
 /** Locate the End Of Central Directory record (signature `PK\x05\x06`) by
