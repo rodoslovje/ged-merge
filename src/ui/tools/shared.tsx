@@ -474,11 +474,12 @@ export function RenameToggle({
       className="tools-place-edit-btn tools-place-edit-cancel"
       onClick={onClose}
       title={t("tools.places.rename.cancel")}
+      aria-label={t("tools.places.rename.cancel")}
     >
       ✕
     </button>
   ) : (
-    <button className="tools-place-edit-btn" onClick={onOpen} title={title}>
+    <button className="tools-place-edit-btn" onClick={onOpen} title={title} aria-label={title}>
       ✎
     </button>
   );

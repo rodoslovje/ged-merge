@@ -195,6 +195,7 @@ export function PersonMedia({ raw, records, refCtx, editable, ownOnly }: Props) 
               type="button"
               className="person-card-detach person-media-delete"
               title={t("media.delete")}
+              aria-label={t("media.delete")}
               onClick={() => editable.onDelete(ref)}
             >
               &minus;
@@ -208,6 +209,7 @@ export function PersonMedia({ raw, records, refCtx, editable, ownOnly }: Props) 
           type="button"
           className="person-media-add"
           title={t("media.add")}
+          aria-label={t("media.add")}
           onClick={editable.onAdd}
         >
           +
@@ -283,6 +285,7 @@ export function EventMediaThumbs({ node, count, stamp }: { node: GedNode; count:
           type="button"
           className="person-card-detach person-media-delete"
           title={t("media.delete")}
+          aria-label={t("media.delete")}
           onClick={() => api.removeFrom(node, ref)}
         >
           &minus;

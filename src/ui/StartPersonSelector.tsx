@@ -206,7 +206,7 @@ export function StartPersonSelector({
     <div className={startId ? "start-selector" : "start-selector unset"}>
       <div className="start-control">
         {clickableStart ? (
-          <button type="button" className="start-icon start-icon-btn" title={startClickTitle ?? keyHint(t("start.goto"), KEY.home.toUpperCase())} onClick={onStartClick}>
+          <button type="button" className="start-icon start-icon-btn" title={startClickTitle ?? keyHint(t("start.goto"), KEY.home.toUpperCase())} aria-label={startClickTitle ?? t("start.goto")} onClick={onStartClick}>
             {glyph}
           </button>
         ) : (
@@ -229,6 +229,7 @@ export function StartPersonSelector({
           <button
             className="start-clear"
             title={t("start.clear")}
+            aria-label={t("start.clear")}
             onClick={() => {
               setQuery("");
               onClear();

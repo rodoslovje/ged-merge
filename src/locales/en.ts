@@ -30,6 +30,7 @@ export const en = {
   // cannot share one plural form, and Slovenian needs four of them per noun.
   "tools.running": "Working…",
   "tools.introToggle": "How it works",
+  "tools.treeToggle": "Expand or collapse",
   "tools.scan.cancelled": "Scan cancelled.",
   "tools.scan.rerun": "Run again",
   "tools.scan.error": "The scan failed: {{message}}",

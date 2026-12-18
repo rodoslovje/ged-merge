@@ -28,6 +28,7 @@ export const hr = {
   "mode.tools.tooltip": "Alati za održavanje koji rade na cijeloj glavnoj datoteci GEDCOM",
   "tools.running": "Obrađujem…",
   "tools.introToggle": "Kako radi",
+  "tools.treeToggle": "Proširi ili sažmi",
   "tools.scan.cancelled": "Pretraživanje je prekinuto.",
   "tools.scan.rerun": "Pokreni ponovno",
   "tools.scan.error": "Provjera nije uspjela: {{message}}",

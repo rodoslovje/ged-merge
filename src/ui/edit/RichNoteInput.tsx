@@ -161,6 +161,7 @@ export const RichNoteInput = forwardRef<
           className="input-clear"
           tabIndex={-1}
           title={t("edit.clearField", { field: title.split("\n")[0].toLowerCase() })}
+          aria-label={t("edit.clearField", { field: title.split("\n")[0].toLowerCase() })}
           onMouseDown={(e) => {
             e.preventDefault(); // keep the box focused so onBlur fires with the cleared value
             onClear();

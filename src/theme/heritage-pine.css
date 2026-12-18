@@ -141,6 +141,11 @@
   --radius:      8px;
   --radius-lg:   10px;
   --radius-pill: 999px;
+
+  /* ---- touch ---- */
+  /* The smallest tap area a phone gets for a control (index.css, ≤560 px):
+     the 44 px of Apple's and WCAG's target-size guidance. Theme-independent. */
+  --tap-min: 44px;
 }
 
 :root[data-theme="light"] {

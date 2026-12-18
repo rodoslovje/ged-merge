@@ -39,6 +39,7 @@ export function MarriedNameEditor({
         type="button"
         className="edit-link-remove"
         title={t("edit.removeName")}
+        aria-label={t("edit.removeName")}
         onClick={() => {
           commit((indi) => setMarriedName(indi, ""));
           setValue("");

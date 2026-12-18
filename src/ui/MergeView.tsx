@@ -169,6 +169,7 @@ export function MergeView({
         className={`nav-btn icon-only ${showFilters ? "active" : ""}`}
         onClick={() => setShowFilters((s) => !s)}
         title={keyHint(t("filter.title"), KEY.filter.toUpperCase())}
+        aria-label={t("filter.title")}
       >
         <svg style={{ display: "block" }} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
       </button>
@@ -332,6 +333,7 @@ export function MergeView({
           onClick={onSelectPrev}
           disabled={visibleIndex <= 0}
           title={keyHint(t("nav.prev"), "←")}
+          aria-label={t("nav.prev")}
         >
           ‹
         </button>
@@ -343,6 +345,7 @@ export function MergeView({
           onClick={onSelectNext}
           disabled={visibleIndex < 0 || visibleIndex >= visibleCount - 1}
           title={keyHint(t("nav.next"), "→")}
+          aria-label={t("nav.next")}
         >
           ›
         </button>

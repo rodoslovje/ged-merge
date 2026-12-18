@@ -126,6 +126,7 @@ export function OtherNamesEditor({
                 type="button"
                 className="edit-link-remove"
                 title={t("edit.removeName")}
+                aria-label={t("edit.removeName")}
                 onClick={() => commit((indi) => setNickname(indi, ""))}
               >
                 ×
@@ -150,6 +151,7 @@ export function OtherNamesEditor({
                 type="button"
                 className="edit-link-remove"
                 title={t("edit.removeName")}
+                aria-label={t("edit.removeName")}
                 onClick={() => commit((indi) => setMarriedName(indi, ""))}
               >
                 ×
@@ -169,6 +171,7 @@ export function OtherNamesEditor({
                   type="button"
                   className="edit-link-remove"
                   title={t("edit.removeName")}
+                  aria-label={t("edit.removeName")}
                   onClick={() => commit((indi) => removeAdditionalName(indi, i))}
                 >
                   ×
@@ -193,6 +196,7 @@ export function OtherNamesEditor({
                 type="button"
                 className="edit-link-remove"
                 title={t("edit.skipMergeName")}
+                aria-label={t("edit.skipMergeName")}
                 onClick={() => onTakeMergeNames?.((indi) => removeAdditionalName(indi, takenIndex(i)))}
               >
                 ×

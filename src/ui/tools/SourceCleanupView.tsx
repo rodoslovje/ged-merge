@@ -101,6 +101,7 @@ function RowEdit({
     <button
       className="tools-place-edit-btn"
       title={t(kind === "repo" ? "editRepo.title" : "editSource.title")}
+      aria-label={t(kind === "repo" ? "editRepo.title" : "editSource.title")}
       onClick={(e) => {
         e.stopPropagation();
         onEditRecord(xref, kind);
@@ -1397,7 +1398,7 @@ function ReshapeGroupRow({
     <li className="tools-tree-node">
       <div className="tools-tree-row">
         <input type="checkbox" className="tools-dup-check" checked={checked} onChange={onToggleCheck} />
-        <button className={`tools-pair-toggle ${open ? "open" : ""}`} onClick={onToggleOpen} aria-expanded={open}>
+        <button className={`tools-pair-toggle ${open ? "open" : ""}`} onClick={onToggleOpen} aria-expanded={open} aria-label={t("tools.treeToggle")}>
           ▶
         </button>
         <span
@@ -1416,6 +1417,7 @@ function ReshapeGroupRow({
             className="tools-issue-link"
             onClick={onEdit}
             title={editsRecord ? t("tools.sources.editRecordHint") : t("editSource.title")}
+            aria-label={editsRecord ? t("tools.sources.editRecordHint") : t("editSource.title")}
           >
             ✎
           </button>
@@ -1469,6 +1471,7 @@ function ReshapeGroupRow({
           onClick={onToggleRemove}
           aria-pressed={removeMarked}
           title={t(removeMarked ? "tools.sources.reshapeRemoveUndo" : "tools.sources.reshapeRemoveHint")}
+          aria-label={t(removeMarked ? "tools.sources.reshapeRemoveUndo" : "tools.sources.reshapeRemoveHint")}
         >
           {removeMarked ? "↩" : <TrashIcon />}
         </button>
@@ -1600,6 +1603,7 @@ function DupGroupRow({
           className={`tools-pair-toggle ${open ? "open" : ""}`}
           onClick={onToggleOpen}
           aria-expanded={open}
+          aria-label={t("tools.treeToggle")}
         >
           ▶
         </button>
@@ -1694,7 +1698,7 @@ function PageMediaRow({
     <li className="tools-tree-node">
       <div className="tools-tree-row">
         <input type="checkbox" className="tools-dup-check" checked={checked} onChange={onToggleCheck} />
-        <button className={`tools-pair-toggle ${open ? "open" : ""}`} onClick={onToggleOpen} aria-expanded={open}>
+        <button className={`tools-pair-toggle ${open ? "open" : ""}`} onClick={onToggleOpen} aria-expanded={open} aria-label={t("tools.treeToggle")}>
           ▶
         </button>
         <span className="tools-tree-label clickable" onClick={onToggleOpen} title={group.title}>
@@ -1826,7 +1830,7 @@ function RegroupRow({
     <li className="tools-tree-node">
       <div className="tools-tree-row">
         <input type="checkbox" className="tools-dup-check" checked={checked} onChange={onToggleCheck} />
-        <button className={`tools-pair-toggle ${open ? "open" : ""}`} onClick={onToggleOpen} aria-expanded={open}>
+        <button className={`tools-pair-toggle ${open ? "open" : ""}`} onClick={onToggleOpen} aria-expanded={open} aria-label={t("tools.treeToggle")}>
           ▶
         </button>
         <span className="tools-tree-label clickable" onClick={onToggleOpen} title={group.repoName}>

@@ -566,6 +566,7 @@ function MediaInfoEditor({
           type="button"
           className={`edit-name-chip private-toggle${fields.private ? " is-on" : ""}`}
           title={fields.private ? t("edit.privateOn") : (edit.privateUnavailable ?? t("edit.privateOff", { target: t("edit.privateTarget.media") }))}
+          aria-label={fields.private ? t("edit.privateOn") : (edit.privateUnavailable ?? t("edit.privateOff", { target: t("edit.privateTarget.media") }))}
           aria-pressed={fields.private}
           // Where the version has no privacy line for the item, the lock only
           // clears a flag the item already carries; it never sets one.
@@ -1185,6 +1186,7 @@ function MediaViewerOverlay({
               className={`person-media-tray-thumb ${i === index ? "active" : ""}`}
               onClick={() => setIndex(i)}
               aria-current={i === index}
+              aria-label={it.title || `${i + 1} / ${items.length}`}
             >
               {it.kind === "pdf" ? (
                 <span className="person-media-tray-doc" aria-hidden="true">📄</span>

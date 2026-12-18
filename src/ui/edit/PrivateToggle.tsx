@@ -22,6 +22,7 @@ export function PrivateToggle({ on, t, onToggle, target, hint, merge }: {
       type="button"
       className={`edit-name-chip private-toggle${shown ? " is-on" : ""}${merge ? " edit-name-chip--merge" : ""}`}
       title={hint ? `${title} (${hint})` : title}
+      aria-label={title}
       aria-pressed={shown}
       onClick={onToggle}
     >

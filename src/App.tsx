@@ -3090,6 +3090,7 @@ function AppContent() {
               className="nav-btn icon-only info-panel-close"
               onClick={() => setShowInfoPanel(false)}
               title={t("help.close")}
+              aria-label={t("help.close")}
             >
               ✕
             </button>

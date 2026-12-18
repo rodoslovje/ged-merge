@@ -911,6 +911,7 @@ function PlaceTreeRow({
             className={`tools-pair-toggle ${open ? "open" : ""}`}
             onClick={() => toggle(node, path)}
             aria-expanded={open}
+            aria-label={t("tools.treeToggle")}
           >
             ▶
           </button>
@@ -938,6 +939,7 @@ function PlaceTreeRow({
             className="tools-place-edit-btn"
             onClick={openEdit}
             title={t("tools.places.rename.open")}
+            aria-label={t("tools.places.rename.open")}
           >
             ✎
           </button>
@@ -947,6 +949,7 @@ function PlaceTreeRow({
             className="tools-place-edit-btn tools-place-edit-cancel"
             onClick={() => setEditing(false)}
             title={t("tools.places.rename.cancel")}
+            aria-label={t("tools.places.rename.cancel")}
           >
             ✕
           </button>
@@ -1007,6 +1010,7 @@ function PlaceTreeRow({
                 className="tools-place-edit-btn tools-place-coord-add"
                 aria-expanded={coordOpen}
                 title={t("tools.places.coord.add")}
+                aria-label={t("tools.places.coord.add")}
                 onClick={() => setCoordOpen((v) => !v)}
               >
                 <PinIcon />

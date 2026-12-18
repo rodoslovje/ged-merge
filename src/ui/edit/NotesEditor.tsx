@@ -173,6 +173,7 @@ export function NotesEditor({
             type="button"
             className="note-fold"
             title={t(collapsed ? "edit.noteExpand" : "edit.noteCollapse")}
+            aria-label={t(collapsed ? "edit.noteExpand" : "edit.noteCollapse")}
             aria-expanded={!collapsed}
             onClick={() => setFoldedAt(i, !collapsed)}
           >
@@ -188,6 +189,9 @@ export function NotesEditor({
               type="button"
               className={`note-chip-lock${note.private ? " is-on" : ""}`}
               title={lockBlocked
+                ? t("edit.notePrivateUnavailable", { version: target.version })
+                : t(note.private ? "edit.notePrivateOn" : "edit.notePrivateOff")}
+              aria-label={lockBlocked
                 ? t("edit.notePrivateUnavailable", { version: target.version })
                 : t(note.private ? "edit.notePrivateOn" : "edit.notePrivateOff")}
               aria-pressed={!!note.private}

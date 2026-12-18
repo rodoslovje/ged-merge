@@ -38,6 +38,7 @@ export function NicknameEditor({
         type="button"
         className="edit-link-remove"
         title={t("edit.removeName")}
+        aria-label={t("edit.removeName")}
         onClick={() => {
           commit((indi) => setNickname(indi, ""));
           setValue("");

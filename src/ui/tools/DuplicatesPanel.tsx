@@ -592,6 +592,7 @@ export function DuplicatesPanel({
                           className={`tools-pair-toggle ${unfolded ? "open" : ""}`}
                           onClick={() => toggleCluster(c.id, i)}
                           title={unfolded ? t("tools.duplicates.cluster.collapse") : t("tools.duplicates.cluster.expand")}
+                          aria-label={unfolded ? t("tools.duplicates.cluster.collapse") : t("tools.duplicates.cluster.expand")}
                           aria-expanded={unfolded}
                         >
                           ▶
@@ -656,6 +657,7 @@ export function DuplicatesPanel({
                           className={`tools-pair-toggle ${open ? "open" : ""}`}
                           onClick={() => togglePair(key, i)}
                           title={open ? t("tools.duplicates.hideCompare") : t("tools.duplicates.showCompare")}
+                          aria-label={open ? t("tools.duplicates.hideCompare") : t("tools.duplicates.showCompare")}
                           aria-expanded={open}
                         >
                           ▶

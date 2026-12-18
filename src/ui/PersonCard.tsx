@@ -118,7 +118,7 @@ export function PersonCard({ individual: recorded, roleLabel, placeholder, onSel
           </div>
         </button>
         {onRemove && (
-          <button type="button" className="person-card-detach" title={removeTooltip} onClick={onRemove}>
+          <button type="button" className="person-card-detach" title={removeTooltip} aria-label={removeTooltip} onClick={onRemove}>
             &minus;
           </button>
         )}

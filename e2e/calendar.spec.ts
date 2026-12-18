@@ -30,7 +30,7 @@ test("the family calendar walks from settings to a review of every page", async 
   const next = page.getByRole("button", { name: "Next page", exact: true });
   await next.click();
   await expect(page.locator(".cal-preview .cal-chart svg")).toHaveCount(1);
-  await page.getByLabel("Dedication").fill("For Ana, with love");
+  await page.getByRole("textbox", { name: "Dedication" }).fill("For Ana, with love");
   await expect(page.locator(".cal-preview .cal-dedication")).toHaveText("For Ana, with love");
   // The cover carries the calendar's own name until the givers type theirs.
   await expect(page.locator(".cal-preview .cal-cover-title")).toHaveText("Family calendar");
@@ -123,12 +123,12 @@ test("the calendar's work is kept while the workspace is", async ({ page }) => {
   await expect(page.locator(".cal-panel")).not.toContainText("Remember my work");
   await page.getByRole("radio", { name: /Sea/ }).click();
   await page.getByRole("button", { name: "Next page", exact: true }).click();
-  await page.getByLabel("Dedication").fill("For Ana");
+  await page.getByRole("textbox", { name: "Dedication" }).fill("For Ana");
 
   await page.getByRole("tab", { name: "Tree" }).click();
   await page.getByRole("tab", { name: "Calendar" }).click();
   // Back on the page it was left on.
-  await expect(page.getByLabel("Dedication")).toHaveText("For Ana");
+  await expect(page.getByRole("textbox", { name: "Dedication" })).toHaveText("For Ana");
   await page.getByRole("button", { name: "Previous page", exact: true }).click();
   await expect(page.getByRole("radio", { name: /Sea/ })).toHaveAttribute("aria-checked", "true");
 });
@@ -174,7 +174,7 @@ test("the calendar's work and own photos survive a switch to another chart", asy
   await page.locator(".charts-open-btn").click();
   await page.getByRole("tab", { name: "Calendar" }).click();
   await page.getByRole("button", { name: "Next page", exact: true }).click();
-  await page.getByLabel("Dedication").fill("For Ana");
+  await page.getByRole("textbox", { name: "Dedication" }).fill("For Ana");
   await page.locator(".cal-field", { hasText: "What the picture shows" }).locator(".select-menu").click();
   await page.locator('.dd-menu .dd-item[data-value="photos"]').click();
   // A 1×1 PNG of one's own.
@@ -184,7 +184,7 @@ test("the calendar's work and own photos survive a switch to another chart", asy
 
   await page.getByRole("tab", { name: "Tree" }).click();
   await page.getByRole("tab", { name: "Calendar" }).click();
-  await expect(page.getByLabel("Dedication")).toHaveText("For Ana");
+  await expect(page.getByRole("textbox", { name: "Dedication" })).toHaveText("For Ana");
   await expect(page.locator(".cal-photo-picker .cal-thumb.active img")).toHaveAttribute("src", /^blob:/);
 });
 

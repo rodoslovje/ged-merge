@@ -100,7 +100,7 @@ export function ChartFindBox({
             </span>
           )}
           {query && (
-            <button type="button" className="chart-find-clear" title={t("chartFind.clear")} onClick={find.clear}>
+            <button type="button" className="chart-find-clear" title={t("chartFind.clear")} aria-label={t("chartFind.clear")} onClick={find.clear}>
               ×
             </button>
           )}

@@ -217,7 +217,7 @@ export function CopyEventDialog({
               </button>
             )}
           </div>
-          <button className="modal-close" onClick={onCancel} title={t("help.close")}>×</button>
+          <button className="modal-close" onClick={onCancel} title={t("help.close")} aria-label={t("help.close")}>×</button>
         </div>
         <div className="modal-body copy-event-body">
           {summary && <div className="copy-event-summary gm-data">{summary}</div>}

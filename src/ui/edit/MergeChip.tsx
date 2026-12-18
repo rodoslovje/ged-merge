@@ -29,7 +29,7 @@ export function MergeChip({ children, className, t, onTake, onSkip }: MergeChipA
       >
         {children}
       </button>
-      <button type="button" className="edit-link-remove" title={t("edit.skipMergeValue")} onClick={onSkip}>
+      <button type="button" className="edit-link-remove" title={t("edit.skipMergeValue")} aria-label={t("edit.skipMergeValue")} onClick={onSkip}>
         ×
       </button>
     </span>
