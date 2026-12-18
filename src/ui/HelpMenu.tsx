@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { keyHint } from "../keyboard/shortcuts";
 import { DropdownMenu } from "./DropdownMenu";
 import { HelpIcon } from "./icons/HelpIcon";
 import { docPage } from "./docPages";
@@ -20,15 +21,7 @@ export function HelpMenu({ onShortcuts }: { onShortcuts: () => void }) {
         {
           items: [
             { value: "guide", label: t("help.title") },
-            {
-              value: "shortcuts",
-              label: (
-                <>
-                  {t("shortcuts.title")}
-                  <span className="dd-item-tag">?</span>
-                </>
-              ),
-            },
+            { value: "shortcuts", label: keyHint(t("shortcuts.title"), "?") },
           ],
         },
       ]}
