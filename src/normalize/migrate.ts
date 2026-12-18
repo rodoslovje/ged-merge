@@ -833,7 +833,8 @@ function upgradeDate(node: GedNode, ctx: MigrateCtx): void {
   }
 
   // BC era marker → BCE.
-  value = value.replace(/\b(\d+)\s*(?:B\.C\.|BC\b)/gi, "$1 BCE");
+  // "B.C.E." is the same marker spelled out; it must not leave its "E." behind.
+  value = value.replace(/\b(\d+)\s*(?:B\.\s?C\.(?:\s?E\b\.?)?|BCE?\b)/gi, "$1 BCE");
 
   // 7.0 spells a month in capitals (`4 Jan 2026` is no 7.0 date, exact or
   // not); 5.5.1 readers took any case.

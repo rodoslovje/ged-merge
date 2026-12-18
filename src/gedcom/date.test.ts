@@ -6,6 +6,14 @@ describe("dateText — a date's text for display", () => {
     expect(dateText(parseDate("@#DJULIAN@ 14 JAN 1700"))).toBe("JULIAN 14 JAN 1700");
     expect(dateText(parseDate("ABT @#DJULIAN@ 1700"))).toBe("JULIAN ABT 1700");
   });
+  it("drops the escape on both ends of a range", () => {
+    expect(dateText(parseDate("BET @#DJULIAN@ 1700 AND @#DJULIAN@ 1710"))).toBe("JULIAN BET 1700 AND 1710");
+    expect(dateText(parseDate("FROM @#DJULIAN@ 1 MAR 1700 TO @#DJULIAN@ 2 APR 1701"))).toBe("JULIAN FROM 1 MAR 1700 TO 2 APR 1701");
+    expect(parseDate("BET @#DJULIAN@ 1700 AND @#DJULIAN@ 1710")).toMatchObject({ calendar: "JULIAN", year: 1700, year2: 1710 });
+    // Two calendars: no one word can speak for both.
+    const mixed = "BET @#DJULIAN@ 1700 AND @#DGREGORIAN@ 1710";
+    expect(dateText(parseDate(mixed))).toBe(mixed);
+  });
   it("leaves every other value as the file wrote it", () => {
     expect(dateText(parseDate("JULIAN 14 JAN 1700"))).toBe("JULIAN 14 JAN 1700");
     expect(dateText(parseDate("14 JAN 1700"))).toBe("14 JAN 1700");
