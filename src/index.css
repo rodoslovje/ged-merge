@@ -8974,6 +8974,10 @@ button.research-target-name:focus-visible { color: var(--accent); text-decoratio
   padding: 10px 14px;
   margin-bottom: 10px;
 }
+/* The changes list is windowed (useVirtualList): its cards are spaced by the
+   column's gap, which the list measures, not by a margin it cannot see. */
+.preview-cards { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+.preview-cards > .preview-card { margin-bottom: 0; }
 .preview-card-head {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   margin-bottom: 6px;

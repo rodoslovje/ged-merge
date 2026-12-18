@@ -775,10 +775,11 @@ export function SourcesPanel({
             // Keyed by xref alone (unique; one synthetic no-repo bucket), so a
             // repo stays open across rebuilds even when sorting moves it.
             const repoKey = `r:${repo.xref ?? "none"}`;
+            const repoOpen = isOpen(repoKey) || filtered.openRepos.has(repo);
             return (
               <TreeRow
                 key={repoKey}
-                open={isOpen(repoKey) || filtered.openRepos.has(repo)}
+                open={repoOpen}
                 onToggle={() => openWith(repoKey, repoDescendants(repo))}
                 hasChildren={repo.sources.length > 0}
                 count={repo.sources.length}
@@ -801,14 +802,18 @@ export function SourcesPanel({
                 }
                 label={repo.xref ? repo.name || repo.xref : t("tools.sources.noRepo")}
               >
-                <ul className="tools-tree">
+                {/* A closed row's children are not built at all: a repository
+                    of thousands of sources costs nothing until it is opened. */}
+                {repoOpen && <ul className="tools-tree">
                   {repo.sources.map((src) => {
                     const srcKey = `s:${src.xref}`;
                     const hasKids = src.media.length > 0 || src.usedBy.length > 0;
+                    const srcOpen = isOpen(srcKey) || filtered.openSources.has(src);
+                    const beyond = srcOpen ? usesBeyondMedia(src) : [];
                     return (
                       <TreeRow
                         key={srcKey}
-                        open={isOpen(srcKey) || filtered.openSources.has(src)}
+                        open={srcOpen}
                         onToggle={() => openWith(srcKey, srcDescendants(src))}
                         hasChildren={hasKids}
                         count={src.usedBy.length}
@@ -834,7 +839,7 @@ export function SourcesPanel({
                           </>
                         }
                       >
-                        <MediaRows
+                        {srcOpen && <><MediaRows
                           entries={src.media}
                           dataset={dataset}
                           onNavigate={onNavigate}
@@ -845,15 +850,15 @@ export function SourcesPanel({
                           rowKey={(m) => `m:${m.xref}`}
                           iconFor={(m) => (m.url ? "🔗" : "🖼")}
                         />
-                        {usesBeyondMedia(src).length > 0 && (
+                        {beyond.length > 0 && (
                           <div className="tools-usage-block">
-                            <UsageList dataset={dataset} uses={usesBeyondMedia(src)} onNavigate={onNavigate} />
+                            <UsageList dataset={dataset} uses={beyond} onNavigate={onNavigate} />
                           </div>
-                        )}
+                        )}</>}
                       </TreeRow>
                     );
                   })}
-                </ul>
+                </ul>}
               </TreeRow>
             );
           })}

@@ -44,7 +44,7 @@ interface Props {
   changedPersonIds: Set<string> | undefined;
   /** Incoming people a branch marked in the Compare Tree — or a whole-file
    *  merge — adds on save. */
-  branchAddIds: Set<string>;
+  branchAddIds: Pick<ReadonlySet<string>, "has">;
   /** The save brings the whole incoming file: the relatives it adds say so. */
   wholeFile?: boolean;
   onChange: (next: CandidateDecision) => void;

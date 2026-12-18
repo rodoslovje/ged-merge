@@ -197,10 +197,17 @@ function buildUsageIndex(dataset: Dataset): {
  * named there again beneath the book reads as a duplicate.
  */
 export function usesBeyondMedia(src: SourceEntry): SourceUse[] {
-  const shown = new Set(src.media.flatMap((m) => m.usedBy.flatMap((u) => u.persons.map((p) => p.id))));
-  if (shown.size === 0) return src.usedBy;
-  return src.usedBy.filter((u) => u.persons.some((p) => !shown.has(p.id)));
+  // Asked again on every render of an open row: an entry is rebuilt whenever
+  // its source changes, so the answer is kept with the entry it was read from.
+  let uses = beyondMediaOf.get(src);
+  if (!uses) {
+    const shown = new Set(src.media.flatMap((m) => m.usedBy.flatMap((u) => u.persons.map((p) => p.id))));
+    uses = shown.size === 0 ? src.usedBy : src.usedBy.filter((u) => u.persons.some((p) => !shown.has(p.id)));
+    beyondMediaOf.set(src, uses);
+  }
+  return uses;
 }
+const beyondMediaOf = new WeakMap<SourceEntry, SourceUse[]>();
 
 /**
  * The `INDI`/`FAM` records that cite a single media object directly. Same shape

@@ -8,7 +8,7 @@ import { lastChangedText } from "../gedcom/chanCrea";
 import { familiesByMarriage } from "../gedcom/familySort";
 import { coupleAgesDisplay, lifespanWithAge } from "../gedcom/age";
 import { birthParentFamilies, isSameSexCouple } from "../gedcom/couple";
-import { childrenByTag, cloneNode, firstChild } from "../gedcom/node";
+import { childrenByTag, cloneNode, firstChild, sameClone } from "../gedcom/node";
 import { defaultStartId, primaryName } from "../match/relatives";
 import { splitFullName } from "../gedcom/name";
 import { AddPersonIcon } from "./icons/AddPersonIcon";
@@ -1390,8 +1390,8 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
     for (const xref of new Set([...before.keys(), ...after.keys()])) {
       const b = before.get(xref) ?? null;
       const a = after.get(xref);
-      const aClone = a ? cloneNode(a) : null;
-      if (JSON.stringify(b) !== JSON.stringify(aClone)) patches.push({ type: "record", id: xref, before: b, after: aClone });
+      if (b && a && sameClone(b, a)) continue; // untouched: no second copy, no serializing
+      patches.push({ type: "record", id: xref, before: b, after: a ? cloneNode(a) : null });
     }
     return patches;
   }

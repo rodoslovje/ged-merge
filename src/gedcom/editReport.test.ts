@@ -566,6 +566,24 @@ describe("buildEditReport", () => {
     expect(report.changes.some((c) => c.recordId === "@N1@")).toBe(true);
   });
 
+  it("reads every changed shared record through one index, not a scan each", () => {
+    // A Tools pass can rewrite tens of thousands of sources; a scan of the
+    // records per changed one made opening Save quadratic.
+    const text = Array.from({ length: 300 }, (_, i) => `0 @S${i}@ SOUR\n1 TITL Book ${i}\n`).join("");
+    const ds = dataset(wrap(text));
+    const snapshots = new Map(ds.records.filter((r) => r.tag === "SOUR").map((r) => {
+      const before = cloneNode(r);
+      r.children[0].value += " (2nd ed.)";
+      return [r.xref!, { value: before }] as const;
+    }));
+    let finds = 0;
+    const find = ds.records.find.bind(ds.records);
+    ds.records.find = ((...args: Parameters<typeof find>) => { finds++; return find(...args); }) as typeof ds.records.find;
+    const report = buildEditReport(new Set(), new Set(), ds, new Set(), new Set(), new Map(), new Map(), new Set(snapshots.keys()), snapshots);
+    expect(report.recordsChanged).toBe(300);
+    expect(finds).toBeLessThan(10);
+  });
+
   it("emits one placeholder change per changed record, labelled and kinded", () => {
     const report = buildEditReport(new Set(["@I1@"]), new Set(), ds(), loadedPeople, loadedFams);
 

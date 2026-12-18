@@ -4,7 +4,7 @@ import { associationsIn, isVoidAssociation } from "./assoc";
 import { parseDate } from "./date";
 import type { ChangeReport, FieldChange, FamilySpouseInfo } from "../merge/merge";
 import { displayName, nameTypeLabel } from "../match/relatives";
-import { childrenByTag, firstChild, nodesEqual } from "./node";
+import { childrenByTag, firstChild, nodesEqual, recordLookup } from "./node";
 import { parseName } from "./name";
 import { placeNodeCoord } from "./place";
 import { ADDRESS_CONTACT_TAGS, ADDRESS_PART_TAGS } from "./address";
@@ -1358,15 +1358,16 @@ export function buildEditReport(
   // audit was left to catch the record and could only report it as changed with
   // no detail. Diff them here instead, so they arrive described.
   const ownedRecordIds = new Set<string>();
+  const recordOf = recordLookup(dataset.records); // one index, not a scan per changed record
   for (const [id, snap] of recordSnapshots ?? []) {
     if (changedRecordIds?.has(id) || !snap.owner) continue;
-    const current = dataset.records.find((r) => r.xref === id);
+    const current = recordOf(id);
     if (current && nodesEqual(current, snap.value)) continue; // edited then undone
     ownedRecordIds.add(id);
   }
 
   for (const id of [...(changedRecordIds ?? []), ...ownedRecordIds]) {
-    const current = dataset.records.find((r) => r.xref === id);
+    const current = recordOf(id);
     const snapshot = recordSnapshots?.get(id)?.value;
     recordLabels[id] = sharedRecordLabel(id, current ?? snapshot);
     recordKinds[id] = "record";

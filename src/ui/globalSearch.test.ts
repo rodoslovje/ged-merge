@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { buildDataset } from "../gedcom/builder";
+import { parseGedcom } from "../gedcom/parser";
+import { rebuildIndividual, removeIndividual } from "../gedcom/edit";
 import type { GedEvent, Individual, PersonName } from "../gedcom/types";
 import type { MatchDecisionStatus } from "../review/types";
 import {
   buildSearchRows,
+  updateSearchRows,
   startSearchIndex,
   nameCollator,
   searchPeople,
@@ -299,5 +303,37 @@ describe("hasActiveFilters", () => {
     expect(hasActiveFilters(filters({ place: "kranj" }))).toBe(true);
     expect(hasActiveFilters(filters({ edited: true }))).toBe(true);
     expect(hasActiveFilters(filters({ maxKinship: 4 }))).toBe(true);
+  });
+});
+
+describe("updateSearchRows", () => {
+  const ds = () => buildDataset(parseGedcom(new TextEncoder().encode(
+    "0 HEAD\n" +
+    "0 @I1@ INDI\n1 NAME Ana /Kos/\n1 BIRT\n2 DATE 1900\n" +
+    "0 @I2@ INDI\n1 NAME Bor /Novak/\n1 FAMS @F1@\n" +
+    "0 @I3@ INDI\n1 NAME Cene /Zupan/\n1 NOTE @N1@\n" +
+    "0 @I4@ INDI\n1 NAME Ana /Kos/\n1 BIRT\n2 DATE 1880\n" +
+    "0 @F1@ FAM\n1 HUSB @I2@\n" +
+    "0 @N1@ NOTE a shared remark\n0 TRLR\n",
+  ).buffer));
+  const nameOf = (i: Individual) => i.names[0]?.full ?? i.id;
+
+  it("re-projects edited people and drops removed ones, as a rebuild would order them", () => {
+    const d = ds();
+    const before = buildSearchRows(d.individuals, nameOf, d.records);
+    // Renamed into another place in the order, and one person removed.
+    const bor = d.individuals.get("@I2@")!;
+    bor.raw.children.find((c) => c.tag === "NAME")!.value = "Aaron /Novak/";
+    rebuildIndividual(d, bor);
+    removeIndividual(d, d.individuals.get("@I4@")!);
+    const updated = updateSearchRows(before, new Set(["@I2@", "@I4@", "@F1@"]), d, nameOf);
+    expect(updated).toEqual(buildSearchRows(d.individuals, nameOf, d.records));
+    expect(updated!.map((r) => r.id)).toEqual(["@I2@", "@I1@", "@I3@"]);
+  });
+
+  it("asks for a rebuild when a shared record changed", () => {
+    const d = ds();
+    const rows = buildSearchRows(d.individuals, nameOf, d.records);
+    expect(updateSearchRows(rows, new Set(["@N1@"]), d, nameOf)).toBeNull();
   });
 });

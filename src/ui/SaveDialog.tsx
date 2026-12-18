@@ -15,7 +15,8 @@ import { EVENT_ORDER } from "../review/fields";
 import { MULTI, inLanguage, vendorTagInfo } from "../gedcom/vendorTags";
 import { charsetNotices } from "./charsetNotice";
 import { completeStructure, convertVersion, outputOptions, ownVersion, type OutputVersion } from "../save/outputFile";
-import { cloneNode } from "../gedcom/node";
+import { cloneNode, recordLookup } from "../gedcom/node";
+import { useVirtualList } from "./useVirtualList";
 
 /** At most this many of the conversion's rewrites are listed in the dialog;
  *  the change report carries them all. */
@@ -200,6 +201,11 @@ export function SaveDialog({
   }
 
   const groups = useMemo(() => groupByRecord(report), [report]);
+  // A whole-file pass can leave tens of thousands of changed records: only the
+  // cards near the viewport are mounted (short lists render whole).
+  const cards = useVirtualList({ count: groups.length, estimate: 120, itemsKey: groups });
+  // One index of the records, not a scan of them for every card on every render.
+  const recordOf = useMemo(() => (dataset ? recordLookup(dataset.records) : undefined), [dataset]);
 
   // What the download does to the file's encoding, when it isn't a no-op —
   // the same wording the health check shows before the user ever gets here.
@@ -423,7 +429,9 @@ export function SaveDialog({
                   label={t("preview.view.label")}
                 />
               </div>
-              {groups.map((g) => {
+              <div className="preview-cards">
+              <div className="v-spacer" style={{ height: cards.padTop }} ref={cards.topRef} aria-hidden />
+              {groups.slice(cards.start, cards.end).map((g) => {
                 const isEditRecord = editRecordIds?.has(g.id);
                 const kind = report.recordKinds[g.id];
                 const canNavigate = isEditRecord && kind === "individual" && !!onNavigate;
@@ -464,7 +472,7 @@ export function SaveDialog({
                 // Whether the record itself is flagged private, as it will stand
                 // in the saved file. A removed record has nothing left to read it
                 // from, and says so by simply not carrying the mark.
-                const sharedNode = kind === "record" ? dataset?.records.find((r) => r.xref === g.id) : undefined;
+                const sharedNode = kind === "record" ? recordOf?.(g.id) : undefined;
                 const recordPrivate =
                   kind === "individual" ? indi?.private
                   : kind === "family" ? dataset?.families.get(g.id)?.private
@@ -635,6 +643,8 @@ export function SaveDialog({
                   </div>
                 );
               })}
+              <div className="v-spacer" style={{ height: cards.padBottom }} ref={cards.bottomRef} aria-hidden />
+              </div>
             </section>
           ) : (
             <p className="preview-empty">{t("preview.nothing")}</p>
