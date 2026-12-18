@@ -1426,6 +1426,17 @@ describe("formatGedDate (numeric output)", () => {
     expect(formatGedDate(parseDate("12 FEB 1900"), profile)).toBe("1900-02-12");
   });
 
+  it("writes a month and year with the month word in a year-first style, so it reads back", () => {
+    // "1850-03" and "1850.03.__" are not dates, and "1850/03" reads as a dual year.
+    for (const sample of ["1989-02-20", "1989.02.20", "1989/02/20"]) {
+      const profile = inferDateProfile([sample]);
+      expect(formatGedDate(parseDate("MAR 1850"), profile)).toBe("MAR 1850");
+      expect(formatGedDate(parseDate("ABT MAR 1850"), profile)).toBe("ABT MAR 1850");
+      expect(parseDate(formatGedDate(parseDate("03.1850"), profile))).toMatchObject({ year: 1850, month: 3 });
+      expect(formatGedDate(parseDate("MAR 1850"), { ...profile, numeric: { ...profile.numeric!, placeholder: "_" } })).toBe("MAR 1850");
+    }
+  });
+
   it("keeps a date that names its calendar exactly as written", () => {
     // Reshaping "@#DJULIAN@ 14 JAN 1700" to "14.01.1700" would restate a Julian
     // date as a Gregorian one ten days from where the file put it.

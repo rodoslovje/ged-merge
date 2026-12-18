@@ -202,7 +202,7 @@ function formatParts(
   day: number | undefined,
   profile: DateFormatProfile,
 ): string {
-  if (profile.numeric) return formatNumeric(year, month, day, profile.numeric);
+  if (profile.numeric) return formatNumeric(year, month, day, profile.numeric, profile.monthTokens);
   if (year === undefined) return "";
   if (month === undefined) return String(year);
   const mon = profile.monthTokens[month] ?? String(month);
@@ -216,6 +216,7 @@ function formatNumeric(
   month: number | undefined,
   day: number | undefined,
   fmt: NonNullable<DateFormatProfile["numeric"]>,
+  monthTokens: string[],
 ): string {
   const sep = fmt.separator;
   const ph = fmt.placeholder;
@@ -234,9 +235,13 @@ function formatNumeric(
   if (y === undefined) return "";
 
   if (day === undefined) {
+    // A year-first layout has no month-year form that reads back as a date:
+    // "1850-03" and "1850.03.__" are not dates, and "1850/03" reads as a dual
+    // year. The month word says it in any layout.
+    if (fmt.order === "YMD") return year !== undefined ? `${monthTokens[month] ?? String(month)} ${year}` : "";
     // Unknown day: fill it with a placeholder if the main uses one, otherwise
-    // drop the slot ("MM.YYYY" / "YYYY.MM").
-    if (!ph) return fmt.order === "YMD" ? `${y}${sep}${mm}` : `${mm}${sep}${y}`;
+    // drop the slot ("MM.YYYY").
+    if (!ph) return `${mm}${sep}${y}`;
     return joinNumeric(ph.repeat(2), mm, y, fmt);
   }
   const dd = fmt.padDay ? String(day).padStart(2, "0") : String(day);
