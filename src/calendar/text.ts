@@ -92,6 +92,39 @@ export interface EntryOptions {
   large?: boolean;
 }
 
+/** How the calendar names one person, as read from the file. */
+export interface PersonNaming {
+  /** Living by the file's reading, or flagged private: named by the choice. */
+  hidden: boolean;
+  /** Flagged private (RESN/_PRIV): no name under any choice. */
+  private: boolean;
+  /** The whole name. */
+  full: string;
+  /** The first given name, when there is one. */
+  firstGiven?: string;
+  /** What the calendar's names choice keeps of a living person's name. */
+  kept?: string;
+  /** The leading surname. */
+  surname?: string;
+  /** The word for someone the calendar names no further: the kinship to the
+   *  recipient, else "Living". */
+  fallback: () => string;
+}
+
+/** The name, the given name and the surname the calendar writes for a person.
+ *  A hidden person never falls back to the whole name — a choice that keeps
+ *  nothing (no given name to keep) writes the kinship word instead — and a
+ *  person flagged private keeps no name at all, as on every chart and the
+ *  family website. */
+export function calendarNaming(p: PersonNaming): { name: string; given: string; surname?: string } {
+  if (p.private) {
+    const word = p.fallback();
+    return { name: word, given: word };
+  }
+  if (!p.hidden) return { name: p.full, given: p.firstGiven || p.full, surname: p.surname };
+  return { name: p.kept || p.fallback(), given: p.firstGiven || p.fallback(), surname: p.surname };
+}
+
 /** A name on a day cell. The living go by the choice — `words.name` already
  *  carries it, the cell only shortens the given name to the first one; the
  *  dead of a memorial day by their full name. */

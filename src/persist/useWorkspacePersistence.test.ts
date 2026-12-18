@@ -436,8 +436,14 @@ describe("useWorkspacePersistence: toggle, clear and verify", () => {
     const ws = await idb.loadWorkspace();
     expect(await ws.main!.blob.text()).toBe(textOf(ds));
     expect(ws.compare).toMatchObject({ fileName: "in.csv", isCsv: true });
+    // The family calendars and their own photos go with the workspace.
+    const photos = await import("../calendar/photoStore");
+    await photos.putCalendarPhoto("p1", new Blob(["jpg"]), "summer.jpg");
+    storage.set("gedmerge.calendar", "{}");
     rig.update({ persistEnabled: false });
     await vi.waitFor(async () => expect((await idb.loadWorkspace()).main).toBeUndefined());
+    await vi.waitFor(async () => expect(await photos.getCalendarPhoto("p1")).toBeUndefined());
+    expect(storage.has("gedmerge.calendar")).toBe(false);
   });
 
   it("turning caching on in a second tab says the other tab has it, and writes nothing", async () => {
@@ -460,12 +466,19 @@ describe("useWorkspacePersistence: toggle, clear and verify", () => {
     expect(await (await idb.loadWorkspace()).main!.blob.text()).toBe(TEXT);
   });
 
-  it("Clear cached data wipes the workspace, the place decisions and the media folder", async () => {
+  it("Clear cached data wipes the workspace, the place decisions, the calendars and the media folder", async () => {
     await plant();
     const geo = await import("./geoDb");
+    const photos = await import("../calendar/photoStore");
+    await photos.putCalendarPhoto("p1", new Blob(["jpg"]), "summer.jpg");
+    storage.set("gedmerge.calendar", "{}");
+    storage.set("gedmerge.calendar.progress", "{}");
     const rig = await mount({ persistEnabled: false });
     await rig.api.handleClearCache();
     expect((await idb.loadWorkspace()).main).toBeUndefined();
+    expect(await photos.getCalendarPhoto("p1")).toBeUndefined();
+    expect(storage.has("gedmerge.calendar")).toBe(false);
+    expect(storage.has("gedmerge.calendar.progress")).toBe(false);
     expect(geo.clearDecisions).toHaveBeenCalled();
     expect(rig.opts.clearMediaFolder).toHaveBeenCalled();
     expect(rig.toasts).toEqual(["settings.data.cleared"]);

@@ -2,7 +2,9 @@
  * Local IndexedDB store for user-added calendar photos ("Add your own photo").
  * `localStorage` cannot hold image bytes and `blob:` URLs die on reload, so
  * each added file is stored here under a stable id when workspace persistence
- * is on and re-hydrated into an object URL on the next visit.
+ * is on and re-hydrated into an object URL on the next visit. A photo no kept
+ * calendar names any more is pruned (`pruneCalendarPhotos`), and the whole
+ * store goes with the rest of the workspace ("Clear cached data", caching off).
  */
 
 const DB_NAME = "gedmerge-calendar-photos";
@@ -79,5 +81,28 @@ export async function clearCalendarPhotos(): Promise<void> {
     db.close();
   } catch {
     // Nothing to clear where storage is unavailable.
+  }
+}
+
+/** Delete every stored photo whose id is not in `keep` — the ids the kept
+ *  calendars (and the one open now) still show. */
+export async function pruneCalendarPhotos(keep: ReadonlySet<string>): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.getAllKeys();
+      req.onsuccess = () => {
+        for (const key of req.result) if (typeof key !== "string" || !keep.has(key)) store.delete(key);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+    db.close();
+  } catch {
+    // Nothing to prune where storage is unavailable.
   }
 }

@@ -10,7 +10,8 @@ import { MAP_PLACES, nearestFirst, residencePins, type MapPlace } from "../../ca
 import { MapPicture } from "./MapPicture";
 import { renderBasemap } from "./basemap";
 import { RichNoteInput } from "../edit/RichNoteInput";
-import { LIVING_NAMES, nameAndKinship, factDate, factSentence, monthName, yearsAgo, type LivingNames, type PersonWords } from "../../calendar/text";
+import { LIVING_NAMES, calendarNaming, nameAndKinship, factDate, factSentence, monthName, yearsAgo, type LivingNames, type PersonWords } from "../../calendar/text";
+import { livingLabelFor } from "../../chart/nodeDisplay";
 import { createKinshipResolver } from "../../match/kinship";
 import { marriedSurnamesOf, primaryName } from "../../match/relatives";
 import { isDeceased, isPresumedLiving, lifespanOf } from "../../gedcom/lifespan";
@@ -37,9 +38,9 @@ import { ANCESTOR_KEY_PREFIX } from "../../chart/treeLayout";
 import { buildSiblingRow } from "../../chart/siblingRow";
 import { embedImages, escapeHtml, prepareDiagram, printDocument, siteLinkOf } from "../exportSvg";
 import { storedSiteAddress } from "../../publish/stored";
-import { clearSavedCalendars, readCalendarProgress, readSavedCalendar, writeCalendarProgress, writeSavedCalendar } from "../../calendar/stored";
+import { clearSavedCalendars, readCalendarProgress, readSavedCalendar, savedCalendarPhotoIds, writeCalendarProgress, writeSavedCalendar } from "../../calendar/stored";
 import { readSessionCalendar, sessionPhotos, writeSessionCalendar } from "../../calendar/session";
-import { clearCalendarPhotos, getCalendarPhoto, newPhotoId, putCalendarPhoto, type StoredPhoto } from "../../calendar/photoStore";
+import { clearCalendarPhotos, getCalendarPhoto, newPhotoId, pruneCalendarPhotos, putCalendarPhoto, type StoredPhoto } from "../../calendar/photoStore";
 import { packCalendarArchive, unpackCalendarArchive } from "../../calendar/archive";
 import { useSettingsSlice } from "../SettingsContext";
 import { CALENDAR_CSS, calendarPrintCss } from "./calendarCss";
@@ -459,6 +460,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   // when workspace persistence is on, hydrated back into object URLs on reload.
   // The bytes outlive this view (see `sessionPhotos`), so a chart switch keeps them.
   const ownBlobsRef = useRef<Map<string, StoredPhoto>>(sessionPhotos);
+  const storedIdsRef = useRef<Set<string>>(new Set()); // ids known to be in IndexedDB
   const [ownUrls, setOwnUrls] = useState<Map<string, string>>(() => new Map());
   const ownUrlOf = useCallback((f: Extract<PhotoItem, { kind: "file" }>) => f.url || ownUrls.get(f.id) || "", [ownUrls]);
   const addOwnFiles = useCallback(
@@ -468,10 +470,9 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
         const url = URL.createObjectURL(f);
         ownBlobsRef.current.set(id, { blob: f, name: f.name });
         setOwnUrls((prev) => new Map(prev).set(id, url));
-        if (persistWorkspace) void putCalendarPhoto(id, f, f.name);
         return { kind: "file", id, url, name: f.name };
       }),
-    [persistWorkspace],
+    [],
   );
   const referencedFileIds = useMemo(() => {
     const ids = new Set<string>();
@@ -500,12 +501,31 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       for (const [id, stored] of got) {
         if (!stored || ownBlobsRef.current.has(id)) continue;
         ownBlobsRef.current.set(id, stored);
+        storedIdsRef.current.add(id);
         added.push([id, URL.createObjectURL(stored.blob)]);
       }
       if (added.length) setOwnUrls((prev) => new Map([...prev, ...added]));
     });
     return () => { live = false; };
   }, [referencedFileIds]);
+  // While the workspace is kept, every photo the calendar shows is in
+  // IndexedDB — also one added before caching was switched on — and a photo
+  // no kept calendar shows any more is deleted.
+  useEffect(() => {
+    if (!persistWorkspace) { storedIdsRef.current.clear(); return; }
+    const toStore = referencedFileIds.filter((id) => !storedIdsRef.current.has(id) && ownBlobsRef.current.has(id));
+    void Promise.all(
+      toStore.map((id) => {
+        storedIdsRef.current.add(id);
+        const { blob, name } = ownBlobsRef.current.get(id)!;
+        return putCalendarPhoto(id, blob, name);
+      }),
+    ).then(() => pruneCalendarPhotos(new Set([...savedCalendarPhotoIds(), ...referencedFileIds])));
+  }, [referencedFileIds, persistWorkspace]);
+  // Object URLs are released with the view.
+  const ownUrlsRef = useRef(ownUrls);
+  useEffect(() => { ownUrlsRef.current = ownUrls; }, [ownUrls]);
+  useEffect(() => () => { for (const url of ownUrlsRef.current.values()) URL.revokeObjectURL(url); }, []);
 
   const archiveInputRef = useRef<HTMLInputElement>(null);
   // What went wrong with the last archive or print, shown under the buttons
@@ -548,7 +568,6 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     for (const [id, stored] of unpacked.photos) {
       ownBlobsRef.current.set(id, stored);
       addedUrls.push([id, URL.createObjectURL(stored.blob)]);
-      if (persistWorkspace) void putCalendarPhoto(id, stored.blob, stored.name);
     }
     if (addedUrls.length) setOwnUrls((prev) => new Map([...prev, ...addedUrls]));
     const nextRoot = unpacked.rootId && mainDs.individuals.has(unpacked.rootId) ? unpacked.rootId : rootId;
@@ -643,7 +662,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   // cells, the lines, the captions and the charts; the dead by their full name.
   const livingNameOf = useCallback(
     (p: Individual | undefined): string | undefined => {
-      if (!p) return undefined;
+      if (!p || p.private) return undefined; // flagged private: no name under any choice
       const n = primaryName(p);
       if (livingNames === "full") return nameOf(p);
       const sur = leadingSurnameOf(p);
@@ -660,20 +679,29 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     },
     [livingNames, nameOf, leadingSurnameOf],
   );
+  const naming = useCallback(
+    (id: string) => {
+      const p = mainDs.individuals.get(id);
+      if (!p) return { name: id, given: id };
+      return calendarNaming({
+        hidden: isPresumedLiving(p, mainDs) || !!p.private,
+        private: !!p.private,
+        full: nameOf(p),
+        firstGiven: primaryName(p)?.given?.split(/\s+/)[0],
+        kept: livingNameOf(p),
+        surname: leadingSurnameOf(p),
+        fallback: () => coupleKinship(id) ?? livingLabelFor(t, p.sex),
+      });
+    },
+    [mainDs, nameOf, coupleKinship, livingNameOf, leadingSurnameOf, t],
+  );
   const words: PersonWords = useMemo(() => ({
-    name: (id) => {
-      const p = mainDs.individuals.get(id);
-      if (!p) return id;
-      return ((isPresumedLiving(p, mainDs) || p.private) && livingNameOf(p)) || nameOf(p);
-    },
-    given: (id) => {
-      const p = mainDs.individuals.get(id);
-      return primaryName(p!)?.given?.split(/\s+/)[0] || (p ? nameOf(p) : id);
-    },
-    surname: (id) => leadingSurnameOf(mainDs.individuals.get(id)),
+    name: (id) => naming(id).name,
+    given: (id) => naming(id).given,
+    surname: (id) => naming(id).surname,
     kinship: coupleKinship,
     sex: (id) => mainDs.individuals.get(id)?.sex,
-  }), [mainDs, nameOf, coupleKinship, livingNameOf, leadingSurnameOf]);
+  }), [mainDs, naming, coupleKinship]);
 
   // Photos: each person's first image, resolved through the linked media folder.
   const media = useMediaFolder();
