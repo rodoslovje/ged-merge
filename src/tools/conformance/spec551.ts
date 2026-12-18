@@ -100,7 +100,8 @@ export const SPEC_551: SpecTable = {
     "DATE-exact": ["DX", ""],
     // NOTE_STRUCTURE: 5.5.1 dropped 5.5's citations under a note, but
     // exporters (Legacy) still write them; the check keeps 5.5's shape rather
-    // than fault a habit nothing can repair. GED Merge itself writes none.
+    // than fault a habit nothing can repair. A conversion to 5.5.1 keeps a
+    // note's citations as _NOTE_SOUR instead.
     NOTE: ["@NOTE?", "SOUR=SOUR-CIT:0M"],
     "SOUR-CIT": ["@SOUR?", "PAGE:01 EVEN=CIT-EVEN:01 DATA=CIT-DATA:01 QUAY:01 OBJE=OBJE-LINK:0M NOTE:0M TEXT:0M"],
     "CIT-EVEN": ["T", "ROLE:01"],

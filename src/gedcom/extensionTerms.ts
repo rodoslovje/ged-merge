@@ -163,11 +163,11 @@ export const GEDMERGE_TAGS: readonly OwnTag[] = [
   {
     tag: "_NOTE_SOUR",
     meaning: {
-      en: "a source citation on a pointer to a shared note (a SOUR under NOTE @N1@, as GEDCOM 5.5 allowed), kept when the file is converted to GEDCOM 7.0, whose pointer to a shared note has no lines of its own",
-      sl: "navedba vira pri kazalcu na zapis opombe (SOUR pod NOTE @N1@, kot ga je dovoljeval GEDCOM 5.5), ohranjena ob pretvorbi datoteke v GEDCOM 7.0, kjer kazalec na zapis opombe nima svojih vrstic",
-      hr: "navod izvora uz pokazivač na zapis bilješke (SOUR pod NOTE @N1@, kako je dopuštao GEDCOM 5.5), zadržan pri pretvorbi datoteke u GEDCOM 7.0, u kojem pokazivač na zapis bilješke nema vlastitih redaka",
+      en: "a source citation on a pointer to a shared note (a SOUR under NOTE @N1@, as GEDCOM 5.5 allowed), kept when the file is converted to GEDCOM 7.0, whose pointer to a shared note has no lines of its own; and, in a GEDCOM 5.5.1 file, a citation on a text note, which GEDCOM 7.0 allows and GEDCOM 5.5.1 does not",
+      sl: "navedba vira pri kazalcu na zapis opombe (SOUR pod NOTE @N1@, kot ga je dovoljeval GEDCOM 5.5), ohranjena ob pretvorbi datoteke v GEDCOM 7.0, kjer kazalec na zapis opombe nima svojih vrstic; v datoteki GEDCOM 5.5.1 pa tudi navedba vira pri besedilni opombi, ki jo GEDCOM 7.0 dovoljuje, GEDCOM 5.5.1 pa ne",
+      hr: "navod izvora uz pokazivač na zapis bilješke (SOUR pod NOTE @N1@, kako je dopuštao GEDCOM 5.5), zadržan pri pretvorbi datoteke u GEDCOM 7.0, u kojem pokazivač na zapis bilješke nema vlastitih redaka; u datoteci GEDCOM 5.5.1 i navod izvora uz tekstualnu bilješku, koji GEDCOM 7.0 dopušta, a GEDCOM 5.5.1 ne",
     },
-    context: "under a pointer to a shared note (SNOTE @N1@ in GEDCOM 7.0, NOTE @N1@ in GEDCOM 5.5.1), with the citation's own lines beneath it",
+    context: "under a pointer to a shared note (SNOTE @N1@ in GEDCOM 7.0, NOTE @N1@ in GEDCOM 5.5.1), or under a text NOTE in GEDCOM 5.5.1, with the citation's own lines beneath it",
   },
   {
     tag: "_REFN",

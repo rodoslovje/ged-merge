@@ -1189,9 +1189,17 @@ export function voidAsNote(node: GedNode): GedNode | undefined {
   const role = isAsso ? firstChild(node, "ROLE") : undefined;
   const rela = isAsso ? firstChild(node, "RELA")?.value?.trim() : undefined;
   const roleText = (role && (firstChild(role, "PHRASE")?.value?.trim() || ROLE_TO_RELA[role.value?.trim().toUpperCase() ?? ""])) || rela;
-  const note = plain("NOTE", roleText ? `${phrase} (${roleText})` : phrase);
+  // The pointer's other lines (a link's PEDI, an association's own notes)
+  // are said in the note's text, as SLGC's are: 5.5.1's inline note holds no
+  // lines but its citations, which stay citations, as _NOTE_SOUR.
+  const rest = node.children.filter((c) => c.tag !== "PHRASE" && c.tag !== "ROLE" && c.tag !== "RELA" && !ownNotes.includes(c));
+  const said = rest.filter((c) => c.tag !== "SOUR" && !c.tag.startsWith("_")).flatMap((c) => spellOut(c).map((l) => `  ${l}`));
+  const text = roleText ? `${phrase} (${roleText})` : phrase;
+  const note = plain("NOTE", [text, ...said].join("\n"));
   note.level = node.level;
-  note.children = node.children.filter((c) => c.tag !== "PHRASE" && c.tag !== "ROLE" && c.tag !== "RELA" && !ownNotes.includes(c));
+  note.children = rest
+    .filter((c) => c.tag === "SOUR" || c.tag.startsWith("_"))
+    .map((c) => (c.tag === "SOUR" ? retag(c, NOTE_CITATION_EXTENSION) : c));
   return note;
 }
 
