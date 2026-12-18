@@ -415,15 +415,21 @@ describe("migrateVersion 7.0 → 5.5.1", () => {
     expect(childrenByTag(record(records, "@I9@"), "ASSO")).toHaveLength(0);
   });
 
-  it("leaves a spouseless family's ASSO where it is rather than dropping it", () => {
+  it("says a spouseless family's ASSO in a note in its place rather than dropping it", () => {
     const { records } = migrated(
       "7.0",
-      "0 @F1@ FAM\n1 CHIL @I1@\n1 ASSO @I2@\n2 ROLE WITN\n0 @I1@ INDI\n0 @I2@ INDI\n",
+      "0 @F1@ FAM\n1 CHIL @I1@\n1 ASSO @I2@\n2 ROLE WITN\n2 SOUR @S1@\n1 MARR\n2 ASSO @I2@\n3 ROLE OTHER\n4 PHRASE best man\n" +
+        "0 @I1@ INDI\n0 @I2@ INDI\n0 @S1@ SOUR\n",
       "5.5.1",
     );
-    // Nowhere to send it, and an unexpected structure a reader can still find
-    // beats one that is gone.
-    expect(childrenByTag(record(records, "@F1@"), "ASSO")).toHaveLength(1);
+    // Nowhere to send it: what it said stays where a reader can find it, in
+    // a line 5.5.1 allows there.
+    const fam = record(records, "@F1@");
+    expect(childrenByTag(fam, "ASSO")).toHaveLength(0);
+    expect(firstChild(fam, "NOTE")!.value).toBe("ASSO @I2@\n  RELA witness");
+    expect(firstChild(fam, "NOTE")!.children.map((c) => `${c.tag} ${c.value}`)).toEqual(["_NOTE_SOUR @S1@"]);
+    expect(findByPath(fam, ["MARR", "NOTE"])!.value).toBe("ASSO @I2@\n  RELA best man");
+    expect(findings(records, "5.5.1")).toEqual([]);
   });
 
   it("maps EXID back to legacy identifier tags or to REFN", () => {

@@ -1267,9 +1267,10 @@ export function voidCitation(node: GedNode): GedNode | undefined {
  * is not recoverable afterwards, and every move is named in the normalization
  * report, so the reshaping is the user's to see rather than a silent one.
  *
- * A family that records neither spouse has nowhere to send its associations, so
- * they stay where they are: an unexpected structure a reader can still find beats
- * a dropped one it cannot.
+ * A family that records neither spouse has nowhere to send its associations:
+ * each is said in a note in its place (which the family and its events take),
+ * its citations kept under the note as `_NOTE_SOUR` — a line a reader can still
+ * find, rather than one 5.5.1 does not allow there.
  *
  * Runs after the `ROLE` → `RELA` rewrite, on records rather than on single nodes,
  * because a move needs both containers at once.
@@ -1308,7 +1309,24 @@ function downgradeAssoPlacement(records: GedNode[], ctx: MigrateCtx): void {
   for (const rec of records) {
     if (rec.tag !== "INDI" && rec.tag !== "FAM") continue;
     const host = rec.tag === "INDI" ? rec : spouseOf(rec);
-    if (!host) continue;
+    if (!host) {
+      for (const container of [rec, ...rec.children]) {
+        container.children = container.children.map((assoc) => {
+          if (assoc.tag !== "ASSO") return assoc;
+          const isCitation = (c: GedNode) => c.tag === "SOUR";
+          const note: GedNode = {
+            level: assoc.level,
+            tag: "NOTE",
+            value: spellOut(assoc, (c) => !isCitation(c)).join("\n"),
+            children: assoc.children.filter(isCitation).map((c) => retag(c, NOTE_CITATION_EXTENSION)),
+          };
+          ctx.changed++;
+          ctx.onChange(`${container.tag}.${describe(assoc)}`, `${container.tag}.NOTE (text)`);
+          return note;
+        });
+      }
+      continue;
+    }
 
     // The record's own children first (a FAM's record-level associations), then
     // each event's. Snapshot both lists: the move mutates them.
