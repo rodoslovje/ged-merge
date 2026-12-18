@@ -2963,3 +2963,20 @@ describe("createMediaRecord FORM dialect", () => {
     expect(formOf(createMediaRecord(ds.records, "https://en.geneanet.org/cemetery/view/3", "7.0"))).toBe("text/html");
   });
 });
+
+describe("createMediaRecord — the FORM a new media file gets", () => {
+  it.each([
+    ["5.5.1", "scans/grave.heic", "heic"],
+    ["5.5.1", "C:\\letters\\letter.docx", "docx"],
+    ["7.0", "scans/grave.heic", "application/x-heic"],
+    ["7.0", "photo.JPG", "image/jpeg"],
+    ["7.0", "scans/letter", "application/octet-stream"],
+  ] as const)("in %s, %s → FORM %s, and the file stays conforming", (version, file, form) => {
+    const ds = buildDataset(parseGedcom(new TextEncoder().encode(
+      `0 HEAD\n1 GEDC\n2 VERS ${version}\n0 TRLR\n`).buffer));
+    const before = validateConformance(ds);
+    const obje = createMediaRecord(ds.records, file, version);
+    expect(firstChild(firstChild(obje, "FILE")!, "FORM")?.value).toBe(form);
+    expect(validateConformance(ds)).toEqual(before);
+  });
+});

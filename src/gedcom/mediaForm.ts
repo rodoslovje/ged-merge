@@ -48,6 +48,21 @@ export function fileFormOf(file: string, mime = false): string | undefined {
   return form && mime ? (EXT_TO_MIME[form] ?? form) : form;
 }
 
+/**
+ * The `FORM` a new media file is written with, which both versions require
+ * under `FILE`: {@link fileFormOf}'s, else the name's own extension (`heic`,
+ * `docx` — 7.0's type for it, a private one where none is registered, see
+ * {@link mimeFormOf}). A 7.0 file with no extension says only "some bytes"
+ * (`application/octet-stream`); a 5.5.1 one has no token to say, so none.
+ */
+export function newFileFormOf(file: string, mime = false): string | undefined {
+  const known = fileFormOf(file, mime);
+  if (known) return known;
+  const ext = /\.([a-z0-9]{1,8})$/i.exec(file.trim().replace(/[?#].*$/, ""))?.[1].toLowerCase();
+  if (ext) return mime ? mimeFormOf(ext) : ext;
+  return mime ? "application/octet-stream" : undefined;
+}
+
 /** A 5.5.1 `FORM` token as 7.0's media type. A format with no registered
  *  type keeps its name in a private subtype (`application/x-xyz`), which a
  *  downgrade reads back; octet-stream would say only "some bytes". */

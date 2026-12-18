@@ -1,7 +1,7 @@
 import { clearObjeNodeCache, CROP_EXTENSION, isPointer, objeInfoOf, type CropRegion } from "../source";
 import { childrenByTag, firstChild, removeChildren } from "../node";
 import { mediaContainerOf, type MediaAddress } from "../media";
-import { fileFormOf } from "../mediaForm";
+import { newFileFormOf } from "../mediaForm";
 import type { Dataset, GedNode } from "../types";
 import { EVENT_CHILD_ORDER, FAM_CHILD_ORDER, INDI_CHILD_ORDER, insertOrdered, insertRecord, nextXref } from "./shared";
 import { bumpSourceCacheVersion, getMediaAndSourceCtx, memoOnContent } from "./cache";
@@ -50,7 +50,7 @@ export function createMediaRecord(
   reserved?: ReadonlySet<string>,
 ): GedNode {
   const fileNode: GedNode = { level: 1, tag: "FILE", value: url, children: [] };
-  const form = fileFormOf(url, version === "7.0");
+  const form = newFileFormOf(url, version === "7.0");
   if (form) fileNode.children.push({ level: 2, tag: "FORM", value: form, children: [] });
   const raw: GedNode = {
     level: 0,
@@ -82,7 +82,7 @@ export function createMediaRecord(
  *  FORM is its extension token, as `createMediaRecord` writes it there. */
 function buildObjeNode(level: number, file: string, title?: string): GedNode {
   const fileNode: GedNode = { level: level + 1, tag: "FILE", value: file, children: [] };
-  const form = fileFormOf(file);
+  const form = newFileFormOf(file);
   if (form) fileNode.children.push({ level: level + 2, tag: "FORM", value: form, children: [] });
   const node: GedNode = { level, tag: "OBJE", children: [fileNode] };
   const trimmedTitle = title?.trim();
