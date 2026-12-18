@@ -30,6 +30,7 @@ import { SerializedMain } from "./serializedMain";
 import type { ChangeJournal } from "../state/mainSync";
 import { useSettingsSlice } from "../ui/SettingsContext";
 import { clearStoredPublish } from "../publish/stored";
+import { clearCalendarStorage } from "../calendar/stored";
 import { targetFileKey } from "../normalize/target";
 
 export interface WorkspacePersistenceOptions {
@@ -347,7 +348,8 @@ export function useWorkspacePersistence(opts: WorkspacePersistenceOptions) {
     if (!(await opts.confirmDialog(t("settings.data.clearConfirm"), t("confirm.continue")))) return;
     // …and the border tiles kept from OpenHistoricalMap, which say which
     // regions were looked at.
-    await Promise.all([clearWorkspace(), clearDecisions(), clearOhmTiles()]);
+    // The family calendars and their own photos are part of the workspace too.
+    await Promise.all([clearWorkspace(), clearDecisions(), clearOhmTiles(), clearCalendarStorage()]);
     // The Family website's remembered choices are part of the workspace too.
     clearStoredPublish();
     opts.clearMediaFolder();
@@ -450,6 +452,7 @@ export function useWorkspacePersistence(opts: WorkspacePersistenceOptions) {
     if (!settingOn) {
       void clearWorkspace();
       clearStoredPublish();
+      void clearCalendarStorage();
       return;
     }
     // Turned on in this session: the cache has not been claimed yet.

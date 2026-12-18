@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearSavedCalendars, readCalendarProgress, readSavedCalendar, writeCalendarProgress, writeSavedCalendar } from "./stored";
+import { clearSavedCalendars, readCalendarProgress, readSavedCalendar, savedCalendarPhotoIds, writeCalendarProgress, writeSavedCalendar } from "./stored";
 
 describe("saved calendars", () => {
   const store = new Map<string, string>();
@@ -10,6 +10,15 @@ describe("saved calendars", () => {
       setItem: (k: string, v: string) => void store.set(k, v),
       removeItem: (k: string) => void store.delete(k),
     } as Storage;
+  });
+
+  it("name the own photos they still show", () => {
+    const photos = (...ids: string[]) => ({ kind: "photos", items: ids.map((id) => ({ kind: "file", id, name: `${id}.jpg` })) });
+    writeSavedCalendar("Novak.ged", "@I1@", { cover: photos("p1"), monthPictures: [photos("p2"), { kind: "tree" }] });
+    writeSavedCalendar("Kos.ged", "@I3@", { cover: { kind: "photos", items: [{ kind: "person", id: "@I3@" }] }, monthPictures: [photos("p4")] });
+    expect([...savedCalendarPhotoIds()].sort()).toEqual(["p1", "p2", "p4"]);
+    clearSavedCalendars();
+    expect(savedCalendarPhotoIds().size).toBe(0);
   });
 
   it("are kept per file and recipient, and forgotten all at once", () => {

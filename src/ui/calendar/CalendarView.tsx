@@ -37,8 +37,8 @@ import { ANCESTOR_KEY_PREFIX } from "../../chart/treeLayout";
 import { buildSiblingRow } from "../../chart/siblingRow";
 import { embedImages, escapeHtml, prepareDiagram, printDocument, siteLinkOf } from "../exportSvg";
 import { storedSiteAddress } from "../../publish/stored";
-import { clearSavedCalendars, readCalendarProgress, readSavedCalendar, writeCalendarProgress, writeSavedCalendar } from "../../calendar/stored";
-import { clearCalendarPhotos, getCalendarPhoto, newPhotoId, putCalendarPhoto, type StoredPhoto } from "../../calendar/photoStore";
+import { clearSavedCalendars, readCalendarProgress, readSavedCalendar, savedCalendarPhotoIds, writeCalendarProgress, writeSavedCalendar } from "../../calendar/stored";
+import { clearCalendarPhotos, getCalendarPhoto, newPhotoId, pruneCalendarPhotos, putCalendarPhoto, type StoredPhoto } from "../../calendar/photoStore";
 import { packCalendarArchive, unpackCalendarArchive } from "../../calendar/archive";
 import { useSettingsSlice } from "../SettingsContext";
 import { CALENDAR_CSS, calendarPrintCss } from "./calendarCss";
@@ -452,6 +452,7 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
   // User-added photos: bytes kept in memory (for .zip export) and in IndexedDB
   // when workspace persistence is on, hydrated back into object URLs on reload.
   const ownBlobsRef = useRef<Map<string, StoredPhoto>>(new Map());
+  const storedIdsRef = useRef<Set<string>>(new Set()); // ids known to be in IndexedDB
   const [ownUrls, setOwnUrls] = useState<Map<string, string>>(() => new Map());
   const ownUrlOf = useCallback((f: Extract<PhotoItem, { kind: "file" }>) => f.url || ownUrls.get(f.id) || "", [ownUrls]);
   const addOwnFiles = useCallback(
@@ -461,10 +462,9 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
         const url = URL.createObjectURL(f);
         ownBlobsRef.current.set(id, { blob: f, name: f.name });
         setOwnUrls((prev) => new Map(prev).set(id, url));
-        if (persistWorkspace) void putCalendarPhoto(id, f, f.name);
         return { kind: "file", id, url, name: f.name };
       }),
-    [persistWorkspace],
+    [],
   );
   const referencedFileIds = useMemo(() => {
     const ids = new Set<string>();
@@ -483,12 +483,31 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
       for (const [id, stored] of got) {
         if (!stored || ownBlobsRef.current.has(id)) continue;
         ownBlobsRef.current.set(id, stored);
+        storedIdsRef.current.add(id);
         added.push([id, URL.createObjectURL(stored.blob)]);
       }
       if (added.length) setOwnUrls((prev) => new Map([...prev, ...added]));
     });
     return () => { live = false; };
   }, [referencedFileIds]);
+  // While the workspace is kept, every photo the calendar shows is in
+  // IndexedDB — also one added before caching was switched on — and a photo
+  // no kept calendar shows any more is deleted.
+  useEffect(() => {
+    if (!persistWorkspace) { storedIdsRef.current.clear(); return; }
+    const toStore = referencedFileIds.filter((id) => !storedIdsRef.current.has(id) && ownBlobsRef.current.has(id));
+    void Promise.all(
+      toStore.map((id) => {
+        storedIdsRef.current.add(id);
+        const { blob, name } = ownBlobsRef.current.get(id)!;
+        return putCalendarPhoto(id, blob, name);
+      }),
+    ).then(() => pruneCalendarPhotos(new Set([...savedCalendarPhotoIds(), ...referencedFileIds])));
+  }, [referencedFileIds, persistWorkspace]);
+  // Object URLs are released with the view.
+  const ownUrlsRef = useRef(ownUrls);
+  useEffect(() => { ownUrlsRef.current = ownUrls; }, [ownUrls]);
+  useEffect(() => () => { for (const url of ownUrlsRef.current.values()) URL.revokeObjectURL(url); }, []);
 
   const archiveInputRef = useRef<HTMLInputElement>(null);
   const [archiveError, setArchiveError] = useState(false);
@@ -515,7 +534,6 @@ export function CalendarView({ mainDs, mainFileName, rootId: hubRootId, backLabe
     for (const [id, stored] of unpacked.photos) {
       ownBlobsRef.current.set(id, stored);
       addedUrls.push([id, URL.createObjectURL(stored.blob)]);
-      if (persistWorkspace) void putCalendarPhoto(id, stored.blob, stored.name);
     }
     if (addedUrls.length) setOwnUrls((prev) => new Map([...prev, ...addedUrls]));
     const nextRoot = unpacked.rootId && mainDs.individuals.has(unpacked.rootId) ? unpacked.rootId : rootId;
