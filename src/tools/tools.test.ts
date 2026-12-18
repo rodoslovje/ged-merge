@@ -2691,6 +2691,8 @@ describe("buildSourceTree", () => {
     expect(src.usedBy.map((u) => u.persons[0].id).sort()).toEqual(["@I1@", "@I2@"]);
     // Janez is under page 42 already; only Ana, who cites the book alone, stays beneath it.
     expect(usesBeyondMedia(src).map((u) => u.persons[0].id)).toEqual(["@I2@"]);
+    // Read once per entry: every render of the open row asks again.
+    expect(usesBeyondMedia(src)).toBe(usesBeyondMedia(src));
   });
 
   it("nests REPO → SOUR → OBJE and tracks the records that cite them", () => {
