@@ -426,7 +426,12 @@ export function prepareDownload(
   const headSour = firstChild(records.find((r) => r.tag === "HEAD") ?? line("HEAD"), "SOUR")?.value;
   const fixes = completeStructure(records, version, true, author);
   const restated = from === version && restatesAs551(records, version, strict) ? restateAs551(records) : null;
-  const conversion = from === version ? (restated?.length ? restated : null) : convertVersion(records, from, version);
+  // A strict save in the file's own version still gives every record an id
+  // that version accepts (a 7.0 file's `@i1@` → `@I1@`), as a conversion does.
+  const renamed: string[] = [];
+  if (from === version && strict) renameXrefs(records, version === "7.0", (before, after) => renamed.push(`${before} → ${after}`));
+  const own = [...(restated ?? []), ...renamed];
+  const conversion = from === version ? (own.length ? own : null) : convertVersion(records, from, version);
   ensureUtf8Charset(records, { version, charset: ds.charset });
   stampHeadSource(records, { version }, date);
   if (version === "7.0") writeSchema(records, headSour);

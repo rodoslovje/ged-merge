@@ -201,6 +201,31 @@ describe("prepareDownload — a 5.5 or 5.5.5 file in a strict 5.5.1 target", () 
   });
 });
 
+describe("prepareDownload — a strict save in the file's own version", () => {
+  const text = ["0 HEAD", "1 GEDC", "2 VERS 7.0", "1 SUBM @u1@", "0 @u1@ SUBM", "1 NAME Ana",
+    "0 @i1@ INDI", "1 NAME Ana /Novak/", "1 FAMS @f1@", "0 @f1@ FAM", "1 WIFE @i1@", "0 TRLR", ""].join("\n");
+  const prepared = (strict: boolean) => {
+    const ds = parse(text);
+    const { conversion } = prepareDownload(ds.records, ds, "7.0", when, undefined, false, strict);
+    const back = parse(serializeGedcom(ds.records, outputOptions(ds, "7.0")));
+    return { conversion, back };
+  };
+
+  it("gives a 7.0 file's lowercase ids the uppercase 7.0 requires, pointers and all", () => {
+    const { conversion, back } = prepared(true);
+    expect(validateConformance(back)).toEqual([]);
+    expect(back.records.map((r) => r.xref).filter(Boolean)).toEqual(["@U1@", "@I1@", "@F1@"]);
+    expect(serializeGedcom(back.records)).toContain("1 FAMS @F1@\n");
+    expect(conversion).toContain("INDI @i1@ → INDI @I1@");
+  });
+
+  it("keeps them in a file kept with its variations", () => {
+    const { conversion, back } = prepared(false);
+    expect(conversion).toBeNull();
+    expect(back.records.map((r) => r.xref).filter(Boolean)).toEqual(["@u1@", "@i1@", "@f1@"]);
+  });
+});
+
 describe("writeSchema — GEDCOM 7 extension tags", () => {
   it("declares every extension tag a 7.0 file uses, after GEDC, in uppercase as the lines are written", () => {
     const { lines } = download([
