@@ -678,6 +678,18 @@ describe("convertVersion — structures the conversion must leave valid", () => 
       .toEqual(["(godfather)", "(midwife)", "HUSB", "(witness at the font)"]);
   });
 
+  it("spells a 7.0 initiatory (INIL) out as a note in 5.5.1, one way", () => {
+    const text = HEAD_70 + "0 @U1@ SUBM\n1 NAME Ana\n0 @S1@ SOUR\n1 TITL Temple records\n0 @I1@ INDI\n" +
+      "1 INIL\n2 DATE 12 MAR 1900\n2 TEMP SLAKE\n2 STAT COMPLETED\n3 DATE 1 JAN 2000\n2 NOTE by proxy\n2 SOUR @S1@\n3 PAGE 4\n0 TRLR\n";
+    const { records, findings, changes } = converted("7.0", text, "5.5.1");
+    expect(findings).toEqual([]);
+    const note = firstChild(record(records, "@I1@"), "NOTE")!;
+    expect(note.value).toBe("INIL\n  DATE 12 MAR 1900\n  TEMP SLAKE\n  STAT COMPLETED\n    DATE 1 JAN 2000\n  NOTE by proxy");
+    expect(note.children.map((c) => `${c.tag} ${c.value} / ${childValue(c, "PAGE")}`)).toEqual(["_NOTE_SOUR @S1@ / 4"]);
+    expect(changes).toContain("INDI.INIL → INDI.NOTE (text)");
+    expect(firstChild(record(records, "@I1@"), "INIL")).toBeUndefined();
+  });
+
   it("keeps a 7.0 inline note's citations as _NOTE_SOUR in 5.5.1, and back", () => {
     const text = HEAD_70 + "0 @U1@ SUBM\n1 NAME Ana\n0 @S1@ SOUR\n1 TITL Register\n0 @I1@ INDI\n1 NOTE Born at home\n2 SOUR @S1@\n3 PAGE 4\n0 TRLR\n";
     const { records, findings } = converted("7.0", text, "5.5.1");

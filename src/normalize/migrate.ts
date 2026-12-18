@@ -1100,6 +1100,28 @@ function spellOut(node: GedNode, keep: (child: GedNode) => boolean = () => true)
   return out;
 }
 
+/**
+ * 7.0's LDS initiatory (`INIL`) has no 5.5.1 form, and GED Merge declares no
+ * extension for it: what it says — its date, temple, place, status and notes
+ * — is kept as a note in its place, its citations under the note as
+ * `_NOTE_SOUR` (as an inline note's are). One way: the note stays a note.
+ */
+function downgradeInitiatory(indi: GedNode, ctx: MigrateCtx): void {
+  indi.children = indi.children.map((inil) => {
+    if (inil.tag !== "INIL") return inil;
+    const isCitation = (c: GedNode) => c.tag === "SOUR";
+    const note: GedNode = {
+      level: inil.level,
+      tag: "NOTE",
+      value: spellOut(inil, (c) => !isCitation(c)).join("\n"),
+      children: inil.children.filter(isCitation).map((c) => retag(c, NOTE_CITATION_EXTENSION)),
+    };
+    ctx.changed++;
+    ctx.onChange(`INDI.${describe(inil)}`, "INDI.NOTE (text)");
+    return note;
+  });
+}
+
 function downgradeVoidPointers(records: GedNode[], ctx: MigrateCtx): void {
   walkNodes(records, (node) => {
     // A child's sealing must name the family (5.5.1's SLGC.FAMC is {1:1}),
@@ -1295,6 +1317,7 @@ function downgrade(records: GedNode[], ctx: MigrateCtx): void {
         report(ctx, retag(resn, OBJE_RESN_EXTENSION), before);
       }
     }
+    if (rec.tag === "INDI") downgradeInitiatory(rec, ctx);
     // 5.5.1's family has no FACT: its generic event says the same, the
     // fact's own TYPE naming what it is.
     if (rec.tag === "FAM") {
