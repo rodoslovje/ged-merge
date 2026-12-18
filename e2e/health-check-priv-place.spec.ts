@@ -22,6 +22,6 @@ test("health check: _PRIV on a person and _PRIV on a note are two findings", asy
 
   const rows = page.locator(".tools-issue", { hasText: "_PRIV" });
   await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: "_PRIV stands in for a structure GEDCOM 7.0 has of its own (1×)" })).toHaveCount(1);
-  await expect(rows.filter({ hasText: "Custom tag _PRIV (2×)" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "_PRIV records something GEDCOM 7.0 has a standard line for (1×)" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Non-standard tag _PRIV (2×)" })).toHaveCount(1);
 });

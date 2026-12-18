@@ -36,7 +36,7 @@ test("old _FILN/_PERI lines become the repository's call number and the title", 
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   await page.getByText("Health check", { exact: true }).first().click();
   await page.getByRole("tab", { name: /GEDCOM .* compliance/ }).click();
-  const filn = page.locator(".tools-issue", { hasText: "Custom tag _FILN" });
+  const filn = page.locator(".tools-issue", { hasText: "Non-standard tag _FILN" });
   await expect(filn).toBeVisible();
 
   // A program's bare tag is a deviation of its own, with the page that
@@ -51,8 +51,8 @@ test("old _FILN/_PERI lines become the repository's call number and the title", 
   expect(pageText).toContain("without the underscore that marks an extension");
 
   await filn.getByRole("button", { name: "Write the standard way" }).click();
-  await expect(page.locator(".tools-issue", { hasText: "Custom tag _FILN" })).toHaveCount(0);
-  await expect(page.locator(".tools-issue", { hasText: "Custom tag _PERI" })).toHaveCount(0);
+  await expect(page.locator(".tools-issue", { hasText: "Non-standard tag _FILN" })).toHaveCount(0);
+  await expect(page.locator(".tools-issue", { hasText: "Non-standard tag _PERI" })).toHaveCount(0);
 
   const text = await save(page);
   expect(text).toContain("1 TITL Obituary, Slovenec\n1 REPO @R1@\n2 CALN 123");

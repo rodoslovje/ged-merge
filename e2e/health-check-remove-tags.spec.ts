@@ -29,7 +29,7 @@ test("extension tags are removed together from the custom-tags list", async ({ p
   await expect(page.locator(".tools-issue", { hasText: "_FOO" })).toBeVisible();
   await expect(page.locator(".tools-issue .tools-pick:not(.tools-pick--blank)")).toHaveCount(0);
 
-  await page.locator(".tools-chip", { hasText: "Custom tags" }).click();
+  await page.locator(".tools-chip", { hasText: "Non-standard tags" }).click();
   await expect(page.locator(".tools-issue .tools-pick:not(.tools-pick--blank)")).toHaveCount(3);
   await page.locator(".tools-issue", { hasText: "_FOO" }).locator(".tools-pick").check();
   await page.locator(".tools-issue", { hasText: "_BAZ" }).locator(".tools-pick").check();
@@ -38,7 +38,7 @@ test("extension tags are removed together from the custom-tags list", async ({ p
   await expect(page.locator(".confirm-dialog")).toContainText("_FOO, _BAZ");
   await page.getByRole("button", { name: "Apply fix" }).click();
 
-  await page.locator(".tools-chip", { hasText: "Custom tags" }).click();
+  await page.locator(".tools-chip", { hasText: "Non-standard tags" }).click();
   await expect(page.locator(".tools-issue", { hasText: "_BAR" })).toBeVisible();
   await expect(page.locator(".tools-issue", { hasText: "_FOO" })).toHaveCount(0);
   await expect(page.locator(".tools-issue", { hasText: "_BAZ" })).toHaveCount(0);

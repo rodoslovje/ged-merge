@@ -31,7 +31,7 @@ test("the demo file's estimates match Batch, and one fix-all leaves the judgment
   for (const left of ["Death before birth", "Event outside lifespan", "Born after a parent's death", "Disconnected people", "Living over 99"]) {
     await expect(chip(page, left)).toBeVisible();
   }
-  for (const gone of ["Broken links", "Duplicate pointers", "Same couple twice", "Sex vs. role", "No sex", "No vital dates", "Undated marriage", "Unparseable dates", "Dangling references"]) {
+  for (const gone of ["Broken links", "Links listed twice", "Same couple twice", "Sex vs. role", "No sex", "No vital dates", "Undated marriage", "Unreadable dates", "Links to missing records"]) {
     await expect(chip(page, gone)).toHaveCount(0);
   }
 });

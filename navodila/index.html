@@ -1600,7 +1600,7 @@
                   vrstica ponudi rojstvo, kot ga oceni paketno opravilo, <strong>→ ABT 1670</strong>;</li>
                 <li><strong>poroka brez datuma</strong> — poroka para je zapisana brez datuma; vrstica ponudi oceno
                   poroke, enako kot paketno opravilo, <strong>→ BEF 23 OCT 1762</strong>;</li>
-                <li>pokvarjene ali enosmerne družinske povezave in podvojeni kazalci;</li>
+                <li>pokvarjene, enosmerne ali podvojene družinske povezave;</li>
                 <li><strong>isti par dvakrat</strong> — isti osebi sta kot par zapisani v več družinah, otroci, poroka in
                   opombe pa so lahko razdeljeni med te zapise; najdba poimenuje partnerja in zapise;</li>
                 <li><strong>sorodstvene zanke</strong> — oseba, ki je sama svoj prednik;</li>
@@ -1695,19 +1695,19 @@
                 5.5.5 ali 7.0 — in označi:
               </p>
               <ul>
-                <li><strong>kazalce na napačen zapis</strong> — na primer povezavo na družino staršev, ki kaže na
+                <li><strong>povezave na napačno vrsto zapisa</strong> — na primer povezavo na družino staršev, ki kaže na
                   osebo, ali prazen kazalec <em>@VOID@</em> zunaj GEDCOM 7.0;</li>
                 <li><strong>ponovljene vrstice</strong> — dve vrstici SEX pri isti osebi ali dva datuma pri enem
                   dogodku;</li>
-                <li><strong>manjkajoče vrstice</strong> — glavo datoteke 5.5.1 brez vrstice CHAR, medijsko datoteko
+                <li><strong>manjkajoče obvezne vrstice</strong> — glavo datoteke 5.5.1 brez vrstice CHAR, medijsko datoteko
                   brez vrstice FORM ali preveden kraj brez vrstice LANG;</li>
-                <li><strong>oznake na napačnem mestu</strong> — standardno oznako pod vrstico, ki je ne sme imeti; vsaka
+                <li><strong>vrstice na napačnem mestu</strong> — standardno oznako pod vrstico, ki je ne sme imeti; vsaka
                   taka navada se izpiše enkrat, s številom pojavitev;</li>
                 <li><strong>nestandardne vrednosti</strong> — vrednost zunaj standardnega seznama v vrsticah SEX, PEDI,
                   QUAY, RESN, ROLE, MEDI, TYPE imena in drugih vrsticah z naštetimi vrednostmi;</li>
                 <li><strong>napačno zapisane vrednosti</strong> — vrstico AGE ali LANG, ki ni zapisana po pravilih
                   standarda;</li>
-                <li><strong>neveljavne ID-je zapisov</strong> — z gumbom <strong>Popravi identifikator</strong> dobi
+                <li><strong>ID-je zapisov, ki jih standard ne sprejme</strong> — z gumbom <strong>Popravi identifikator</strong> dobi
                   zapis vira, opombe ali medija identifikator, ki ga različica dovoljuje in ga nima noben drug zapis;
                   vsi kazalci na zapis se posodobijo.</li>
               </ul>
@@ -1786,9 +1786,9 @@
             <ul>
               <li>pri pokvarjenih povezavah se odstranijo mrtvi in enosmerni družinski kazalci med osebami in
                 družinami;</li>
-              <li>pri neobstoječih sklicih se odstranijo vsi drugi kazalci, katerih ciljni zapis manjka — navedbe
+              <li>pri povezavah na manjkajoče zapise se odstranijo vsi drugi kazalci, katerih ciljni zapis manjka — navedbe
                 virov, opomb in medijev, povezave med osebami ter družinske povezave znotraj dogodka;</li>
-              <li>podvojeni kazalci se odpravijo;</li>
+              <li>podvojene povezave se odpravijo;</li>
               <li>družinski zapisi istega para se zložijo v enega, vanj pa se prenesejo vsi otroci, dogodki, opombe
                 in viri;</li>
               <li>nedoločeni zakonci dobijo spol svoje vloge (mož → moški, žena → ženska);</li>

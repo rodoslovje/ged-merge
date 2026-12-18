@@ -1569,7 +1569,7 @@
               Scans every individual and family for data problems and groups them by category: no name, no sex, no vital
               dates (each row offers the birth the Batch estimate gives, <strong>→ ABT 1670</strong>), an
               <strong>undated marriage</strong> (a couple's marriage recorded without a date, offered the Batch
-              marriage estimate, <strong>→ BEF 23 OCT 1762</strong>), disconnected records, broken or one-way family links, duplicate pointers, the <strong>same couple
+              marriage estimate, <strong>→ BEF 23 OCT 1762</strong>), disconnected records, broken or one-way family links, links listed twice, the <strong>same couple
               twice</strong> (the same two people recorded as a couple in more than one family — the children, marriage
               and notes may be split between the records; the finding names the partner and the records), <strong>pedigree
               loops</strong> (a person who is their own ancestor), <strong>sex vs. role</strong> conflicts (a female
@@ -1636,14 +1636,14 @@
             </p>
             <p>
               The structure pass also holds the file to the GEDCOM standard its header declares — 5.5, 5.5.1, 5.5.5
-              or 7.0 — line by line: <strong>pointers to the wrong record</strong> (a parent-family link that points
+              or 7.0 — line by line: <strong>links to the wrong kind of record</strong> (a parent-family link that points
               at a person, or the <em>@VOID@</em> null pointer outside 7.0), <strong>repeated lines</strong>
-              (two SEX lines on one person, two dates on one event), <strong>missing lines</strong> (a 5.5.1 header
+              (two SEX lines on one person, two dates on one event), <strong>missing required lines</strong> (a 5.5.1 header
               without its CHAR line, a media file without its FORM, a translated place without its LANG),
-              <strong>tags out of place</strong> (a standard tag under a line that cannot carry it, listed once per
+              <strong>lines in the wrong place</strong> (a standard tag under a line that cannot carry it, listed once per
               habit with a count), <strong>non-standard values</strong> (a value outside the standard's list in SEX,
               PEDI, QUAY, RESN, ROLE, MEDI, a name's TYPE and the other enumerated lines), <strong>malformed
-              values</strong> (an AGE or LANG written outside its grammar) and <strong>malformed record ids</strong>,
+              values</strong> (an AGE or LANG written outside its grammar) and <strong>record IDs the standard doesn't accept</strong>,
               where <strong>Fix the ID</strong> gives a source, note or media record an id the version accepts and no
               other record holds, and every reference to it follows.
               Extension tags such as <em>_UID</em> are allowed anywhere and not judged. Findings of one kind are listed once, with a count: a misplaced
@@ -1713,9 +1713,9 @@
             </p>
             <ul>
               <li>broken links: dead and one-way family pointers between people and families are cleared;</li>
-              <li>dangling references: every other pointer whose target record is missing is cleared — source, note
+              <li>links to missing records: every other pointer whose target record is missing is cleared — source, note
                 and media citations, associations, and family links nested inside an event;</li>
-              <li>duplicate pointers: repeated links are de-duplicated;</li>
+              <li>links listed twice: repeated links are de-duplicated;</li>
               <li>same-couple families: a couple's family records fold into one, carrying every child, event, note
                 and source across;</li>
               <li>no sex: unspecified spouses take the sex of their role (husband → male, wife → female);</li>
