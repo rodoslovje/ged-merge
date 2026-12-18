@@ -2,7 +2,7 @@ import type { GedcomVersion, GedNode } from "../gedcom/types";
 import { RELA_TO_ROLE, ROLE_TO_RELA, VOID_XREF } from "../gedcom/assoc";
 import { firstChild, childrenByTag } from "../gedcom/node";
 import { moveAssociation } from "../gedcom/edit";
-import { hangMediaLinesUnderFile, MIME_TO_EXT, mimeFormOf, relevelRecords } from "../gedcom/mediaForm";
+import { filePathOf, fileUriOf, hangMediaLinesUnderFile, MIME_TO_EXT, mimeFormOf, relevelRecords } from "../gedcom/mediaForm";
 import { readSex, SEX_X_EXTENSION } from "../gedcom/sex";
 import { NAME_TYPES_551, nameType70, splitSlashName } from "../gedcom/name";
 import { FS_EXID_TYPE, FS_VENDOR_TAGS, isFsExidType } from "../gedcom/exid";
@@ -10,6 +10,7 @@ import { allowsChild, enumValuesAt } from "../tools/conformance/allows";
 import { languageNameOf, languageTagOf } from "../gedcom/languageId";
 import { isHtmlNote } from "../gedcom/noteHtml";
 import { walkNodes } from "./walk";
+import { formatAge, parseAge } from "../gedcom/ageValue";
 
 /**
  * GEDCOM version migration: rewrite the compare file's version-specific
@@ -541,8 +542,9 @@ function upgrade(records: GedNode[], ctx: MigrateCtx): void {
       report(ctx, node, before);
     } else if (node.tag === "OBJE" && node.children.length > 0) {
       upgradeObje(node, ctx);
-    } else if (node.tag === "SOUR" && node.level > 0 && !isPointer(node.value?.trim())) {
-      upgradeTextCitation(node, ctx);
+    } else if (node.tag === "SOUR" && node.level > 0) {
+      if (!isPointer(node.value?.trim())) upgradeTextCitation(node, ctx);
+      upgradeCitationRoles(node, ctx);
     } else if (node.tag === "SEX" && node.value !== undefined) {
       const letter = { MALE: "M", FEMALE: "F", UNKNOWN: "U" }[node.value.trim().toUpperCase()];
       if (letter && node.value !== letter) {
@@ -572,7 +574,7 @@ function upgradeHtmlNote(node: GedNode, ctx: MigrateCtx): void {
 
 /** The extension a shared-note pointer's own citations are kept under in 7.0
  *  (see {@link keepNoteCitations}). */
-const NOTE_CITATION_EXTENSION = "_NOTE_SOUR";
+export const NOTE_CITATION_EXTENSION = "_NOTE_SOUR";
 
 /**
  * 5.5 let a pointer to a shared note carry citations (`1 NOTE @N1@` /
@@ -607,7 +609,7 @@ function upgradeExtensionNode(node: GedNode, ctx: MigrateCtx): boolean {
   // NOTE_DOWNGRADES) are 7.0 structures again.
   if ((node.tag === "NOTE" || node.tag === "SNOTE") && !isPointer(node.value)) {
     for (const c of node.children) {
-      const up = NOTE_UPGRADES[c.tag];
+      const up = NOTE_UPGRADES[c.tag] ?? (c.tag === NOTE_CITATION_EXTENSION ? "SOUR" : undefined);
       if (up) report(ctx, retag(c, up), `${node.tag}.${describe(c)}`);
     }
     return false;
@@ -698,6 +700,24 @@ export function untypedEvents(rec: GedNode): Array<{ node: GedNode; type: string
  * the name it hung on. Lines under the `_MARNM` (a citation, a note) go with it.
  */
 function upgradeMarriedNames(indi: GedNode, ctx: MigrateCtx): void {
+  // A married name some programs write on the person itself (`1 _MARNM Ana
+  // /Kos/`, or the surname alone): a NAME of its own where it stands. Its
+  // `index` of -1 tells the way back it stood on the record.
+  const primary = indi.children.find((c) => c.tag === "NAME");
+  for (const child of indi.children) {
+    if (child.tag !== "_MARNM" || child.upgradedFrom) continue;
+    const raw = child.value?.trim() ?? "";
+    if (!raw) continue;
+    const before = describe(child);
+    const written = child.value;
+    if (!raw.includes("/")) {
+      const given = (splitSlashName(primary?.value ?? "")?.before ?? "").trim();
+      child.value = given ? `${given} /${raw}/` : `/${raw}/`;
+    }
+    child.children.unshift({ level: child.level + 1, tag: "TYPE", value: MARRIED_TYPE, children: [] });
+    upgradeVendor(child, "NAME", { index: -1, value: written });
+    report(ctx, child, before);
+  }
   for (let i = 0; i < indi.children.length; i++) {
     const name = indi.children[i];
     if (name.tag !== "NAME" || name.upgradedFrom) continue;
@@ -736,6 +756,18 @@ function downgradeMarriedNames(indi: GedNode, ctx: MigrateCtx): void {
     const from = node.upgradedFrom;
     if (from?.tag !== "_MARNM") {
       host = node;
+      continue;
+    }
+    if (from.index === -1) {
+      // One that stood on the person goes back there, as it was written.
+      const before = describe(node);
+      node.tag = "_MARNM";
+      node.value = from.value;
+      if (from.spelling) node.spelling = from.spelling;
+      delete node.upgradedFrom;
+      node.children = node.children.filter((c) => !(c.tag === "TYPE" && c.value?.trim().toUpperCase() === MARRIED_TYPE));
+      ctx.changed++;
+      ctx.onChange(before, `INDI.${describe(node)}`);
       continue;
     }
     if (!host) continue;
@@ -791,14 +823,23 @@ function upgradeDate(node: GedNode, ctx: MigrateCtx): void {
   let phrase: string | undefined;
 
   // `INT <date> (<phrase>)` → the inner date + PHRASE; `(<phrase>)` → PHRASE only.
+  // 7.0 has no INT: one with no phrase is its date, and a phrase after any
+  // other date (`31 JAN 1850 (whatever)`) is that date's PHRASE.
   const int = value.match(/^INT\.?\s+(.*?)\s*\((.*)\)\s*$/i);
+  const bareInt = value.match(/^INT\.?\s+([^()]+)$/i);
   const pure = value.match(/^\((.*)\)$/);
+  const trailing = value.match(/^([^()]*\d[^()]*?)\s*\((.*)\)$/);
   if (int) {
     value = int[1];
     phrase = int[2];
+  } else if (bareInt) {
+    value = bareInt[1].trim();
   } else if (pure) {
     value = "";
     phrase = pure[1];
+  } else if (trailing) {
+    value = trailing[1];
+    phrase = trailing[2];
   }
 
   // An escape written before the qualifier (`@#DJULIAN@ ABT 1700`, against
@@ -816,6 +857,12 @@ function upgradeDate(node: GedNode, ctx: MigrateCtx): void {
     if (!cal) return m;
     return cal === "GREGORIAN" ? "" : `${cal} `;
   });
+  // A calendar 7.0 does not have (5.5.1's @#DROMAN@, @#DUNKNOWN@) has no 7.0
+  // date: the value is kept, in words, as the date's PHRASE alone.
+  if (/@#D[^@]+@/.test(value)) {
+    phrase ??= value.replace(/@#D([^@]+)@\s*/g, "$1 ").replace(/\s+/g, " ").trim();
+    value = "";
+  }
 
   // Dual (Old Style/New Style) years: `1648/49` → `1649`, original kept as
   // phrase. Guarded against numeric slash dates (`1989/01/05`), which the
@@ -873,7 +920,9 @@ function signedYear(datePart: string): number | undefined {
  *  keyword, title-cased, as the age's PHRASE). */
 const AGE_KEYWORDS: Record<string, string> = { CHILD: "< 8y", INFANT: "< 1y", STILLBORN: "0y" };
 
-/** 5.5.1 age keywords → bounded 7.0 ages; normalize unit casing and bare years. */
+/** 5.5.1 age keywords → bounded 7.0 ages; any other age in 7.0's exact
+ *  grammar (`12Y3M` → `12y 3m`, `<5y` → `< 5y`, a bare number → years).
+ *  Words the grammar cannot read stay as written, for the health check. */
 function upgradeAge(node: GedNode, ctx: MigrateCtx): void {
   const original = node.value!;
   const keyword = original.trim().toUpperCase();
@@ -882,10 +931,8 @@ function upgradeAge(node: GedNode, ctx: MigrateCtx): void {
   if (bounded) {
     value = bounded;
   } else {
-    value = original
-      .trim()
-      .replace(/(\d+)\s*([YMWD])/gi, (_m, n: string, u: string) => `${n}${u.toLowerCase()}`)
-      .replace(/^([<>]?\s*)(\d+)$/, "$1$2y"); // bare number means years
+    const age = parseAge(original);
+    value = age ? formatAge(age, "7.0") : original;
   }
   if (value === original) return;
   const before = describe(node);
@@ -1032,6 +1079,15 @@ function upgradeObje(node: GedNode, ctx: MigrateCtx): void {
     report(ctx, moved, `OBJE-level ${describe(moved)}`);
   }
   for (const file of childrenByTag(node, "FILE")) {
+    // 7.0's FILE is a URI reference (`file:///C:/My%20Scans/a.jpg`); the path
+    // as written is remembered, so the way back gives it back.
+    const uri = file.value === undefined ? undefined : fileUriOf(file.value);
+    if (uri !== undefined && uri !== file.value) {
+      const before = describe(file);
+      file.upgradedFrom = { tag: "FILE", value: file.value };
+      file.value = uri;
+      report(ctx, file, before);
+    }
     const form = firstChild(file, "FORM");
     if (!form) continue;
     const before = describe(form);
@@ -1097,6 +1153,28 @@ function spellOut(node: GedNode, keep: (child: GedNode) => boolean = () => true)
   };
   go(node, "  ");
   return out;
+}
+
+/**
+ * 7.0's LDS initiatory (`INIL`) has no 5.5.1 form, and GED Merge declares no
+ * extension for it: what it says — its date, temple, place, status and notes
+ * — is kept as a note in its place, its citations under the note as
+ * `_NOTE_SOUR` (as an inline note's are). One way: the note stays a note.
+ */
+function downgradeInitiatory(indi: GedNode, ctx: MigrateCtx): void {
+  indi.children = indi.children.map((inil) => {
+    if (inil.tag !== "INIL") return inil;
+    const isCitation = (c: GedNode) => c.tag === "SOUR";
+    const note: GedNode = {
+      level: inil.level,
+      tag: "NOTE",
+      value: spellOut(inil, (c) => !isCitation(c)).join("\n"),
+      children: inil.children.filter(isCitation).map((c) => retag(c, NOTE_CITATION_EXTENSION)),
+    };
+    ctx.changed++;
+    ctx.onChange(`INDI.${describe(inil)}`, "INDI.NOTE (text)");
+    return note;
+  });
 }
 
 function downgradeVoidPointers(records: GedNode[], ctx: MigrateCtx): void {
@@ -1166,9 +1244,17 @@ export function voidAsNote(node: GedNode): GedNode | undefined {
   const role = isAsso ? firstChild(node, "ROLE") : undefined;
   const rela = isAsso ? firstChild(node, "RELA")?.value?.trim() : undefined;
   const roleText = (role && (firstChild(role, "PHRASE")?.value?.trim() || ROLE_TO_RELA[role.value?.trim().toUpperCase() ?? ""])) || rela;
-  const note = plain("NOTE", roleText ? `${phrase} (${roleText})` : phrase);
+  // The pointer's other lines (a link's PEDI, an association's own notes)
+  // are said in the note's text, as SLGC's are: 5.5.1's inline note holds no
+  // lines but its citations, which stay citations, as _NOTE_SOUR.
+  const rest = node.children.filter((c) => c.tag !== "PHRASE" && c.tag !== "ROLE" && c.tag !== "RELA" && !ownNotes.includes(c));
+  const said = rest.filter((c) => c.tag !== "SOUR" && !c.tag.startsWith("_")).flatMap((c) => spellOut(c).map((l) => `  ${l}`));
+  const text = roleText ? `${phrase} (${roleText})` : phrase;
+  const note = plain("NOTE", [text, ...said].join("\n"));
   note.level = node.level;
-  note.children = node.children.filter((c) => c.tag !== "PHRASE" && c.tag !== "ROLE" && c.tag !== "RELA" && !ownNotes.includes(c));
+  note.children = rest
+    .filter((c) => c.tag === "SOUR" || c.tag.startsWith("_"))
+    .map((c) => (c.tag === "SOUR" ? retag(c, NOTE_CITATION_EXTENSION) : c));
   return note;
 }
 
@@ -1221,9 +1307,10 @@ export function voidCitation(node: GedNode): GedNode | undefined {
  * is not recoverable afterwards, and every move is named in the normalization
  * report, so the reshaping is the user's to see rather than a silent one.
  *
- * A family that records neither spouse has nowhere to send its associations, so
- * they stay where they are: an unexpected structure a reader can still find beats
- * a dropped one it cannot.
+ * A family that records neither spouse has nowhere to send its associations:
+ * each is said in a note in its place (which the family and its events take),
+ * its citations kept under the note as `_NOTE_SOUR` — a line a reader can still
+ * find, rather than one 5.5.1 does not allow there.
  *
  * Runs after the `ROLE` → `RELA` rewrite, on records rather than on single nodes,
  * because a move needs both containers at once.
@@ -1262,7 +1349,24 @@ function downgradeAssoPlacement(records: GedNode[], ctx: MigrateCtx): void {
   for (const rec of records) {
     if (rec.tag !== "INDI" && rec.tag !== "FAM") continue;
     const host = rec.tag === "INDI" ? rec : spouseOf(rec);
-    if (!host) continue;
+    if (!host) {
+      for (const container of [rec, ...rec.children]) {
+        container.children = container.children.map((assoc) => {
+          if (assoc.tag !== "ASSO") return assoc;
+          const isCitation = (c: GedNode) => c.tag === "SOUR";
+          const note: GedNode = {
+            level: assoc.level,
+            tag: "NOTE",
+            value: spellOut(assoc, (c) => !isCitation(c)).join("\n"),
+            children: assoc.children.filter(isCitation).map((c) => retag(c, NOTE_CITATION_EXTENSION)),
+          };
+          ctx.changed++;
+          ctx.onChange(`${container.tag}.${describe(assoc)}`, `${container.tag}.NOTE (text)`);
+          return note;
+        });
+      }
+      continue;
+    }
 
     // The record's own children first (a FAM's record-level associations), then
     // each event's. Snapshot both lists: the move mutates them.
@@ -1294,6 +1398,7 @@ function downgrade(records: GedNode[], ctx: MigrateCtx): void {
         report(ctx, retag(resn, OBJE_RESN_EXTENSION), before);
       }
     }
+    if (rec.tag === "INDI") downgradeInitiatory(rec, ctx);
     // 5.5.1's family has no FACT: its generic event says the same, the
     // fact's own TYPE naming what it is.
     if (rec.tag === "FAM") {
@@ -1320,6 +1425,10 @@ function downgrade(records: GedNode[], ctx: MigrateCtx): void {
     if (node.tag === "NOTE" && !isPointer(node.value)) {
       for (const c of node.children) {
         if (c.tag in NOTE_DOWNGRADES) report(ctx, retag(c, NOTE_DOWNGRADES[c.tag]), `NOTE.${describe(c)}`);
+        // 5.5.1's inline note cites nothing (its note record still does): a
+        // 7.0 note's citation is kept under the extension a note pointer's
+        // already uses, and comes back on the way up.
+        else if (c.tag === "SOUR" && node.level > 0) report(ctx, retag(c, NOTE_CITATION_EXTENSION), `NOTE.${describe(c)}`);
       }
     }
     // Every pointer line, whatever it names: 5.5.1 has no `SNOTE` tag, so one
@@ -1336,7 +1445,8 @@ function downgrade(records: GedNode[], ctx: MigrateCtx): void {
       downgradeAsso(node, ctx);
     } else if (node.tag === "EXID" && node.level > 0) {
       downgradeExid(node, ctx);
-    } else if (node.tag === "SOUR" && node.level > 0 && isPointer(node.value)) {
+    } else if (node.tag === "SOUR" && node.level > 0) {
+      // A citation of no record (@VOID@) may have become text already.
       downgradeCitationRoles(node, ctx);
     } else if (node.tag === "OBJE" && node.children.length > 0) {
       downgradeObje(node, ctx);
@@ -1457,6 +1567,36 @@ function downgradeAsso(node: GedNode, ctx: MigrateCtx): void {
 }
 
 /**
+ * A citation's role in the event it cites (`SOUR.EVEN.ROLE`), the way up:
+ * 7.0 spells its roles in capitals and writes any other as `OTHER` with the
+ * words as its `PHRASE`. 5.5.1's `(godfather)` is the role its words name
+ * where there is one (`GODP`, the words kept on the `PHRASE` as the
+ * association's are), else `OTHER`.
+ */
+function upgradeCitationRoles(citation: GedNode, ctx: MigrateCtx): void {
+  const set = enumValuesAt("7.0", ["INDI", "SOUR", "EVEN", "ROLE"]) ?? [];
+  for (const even of childrenByTag(citation, "EVEN")) {
+    for (const role of childrenByTag(even, "ROLE")) {
+      const value = role.value?.trim() ?? "";
+      if (!value || value.startsWith("_") || set.includes(value)) continue;
+      const before = `EVEN.${describe(role)}`;
+      const hit = set.find((v) => v.toLowerCase() === value.toLowerCase());
+      if (hit) {
+        role.value = hit;
+      } else {
+        const text = /^\((.*)\)$/.exec(value)?.[1].trim() ?? value;
+        const known = RELA_TO_ROLE[text.toLowerCase()];
+        role.value = known ?? "OTHER";
+        const phrase = known ? (text !== ROLE_TO_RELA[known] ? text : undefined) : text;
+        if (phrase && !firstChild(role, "PHRASE")) role.children.unshift(plain("PHRASE", phrase));
+      }
+      ctx.changed++;
+      ctx.onChange(before, `EVEN.${describe(role)}`);
+    }
+  }
+}
+
+/**
  * A citation's role in the event it cites (`SOUR.EVEN.ROLE`). 5.5.1 knows six
  * roles and takes any other in brackets, in words: 7.0's `OTHER` with its
  * `PHRASE` becomes `(the phrase)`, a role 5.5.1 has no word for becomes its
@@ -1515,6 +1655,18 @@ function restoreVendor(node: GedNode, tag: string): GedNode {
 
 function downgradeObje(node: GedNode, ctx: MigrateCtx): void {
   for (const file of childrenByTag(node, "FILE")) {
+    // A URI reference as the plain path 5.5.1 readers open — the one the
+    // file had, while the URI still says it.
+    if (file.value !== undefined) {
+      const from = file.upgradedFrom;
+      const path = from?.tag === "FILE" && from.value !== undefined && fileUriOf(from.value) === file.value ? from.value : filePathOf(file.value);
+      delete file.upgradedFrom;
+      if (path !== file.value) {
+        const before = describe(file);
+        file.value = path;
+        report(ctx, file, before);
+      }
+    }
     const form = firstChild(file, "FORM");
     if (!form) continue;
     const before = describe(form);

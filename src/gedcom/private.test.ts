@@ -66,6 +66,21 @@ describe("setPrivateFlag", () => {
     setPrivateFlag(r2, true, "RESN", "5.5.1");
     expect(r2.children.find((c) => c.tag === "RESN")?.value).toBe("privacy");
   });
+
+  it.each([
+    ["7.0", "CONFIDENTIAL, LOCKED", "LOCKED, PRIVACY"],
+    ["7.0", "LOCKED", "LOCKED, PRIVACY"],
+    ["5.5.1", "locked", "privacy"],
+  ] as const)("joins an existing %s RESN %s rather than write a second one", (version, existing, after) => {
+    const records = parseGedcom(new TextEncoder().encode(
+      `0 HEAD\n1 GEDC\n2 VERS ${version}\n0 @I1@ INDI\n1 RESN ${existing}\n0 TRLR\n`).buffer).records;
+    const before = validateConformance({ records });
+    const indi = records.find((r) => r.tag === "INDI")!;
+    setPrivateFlag(indi, true, "RESN", version);
+    expect(indi.children.filter((c) => c.tag === "RESN").map((c) => c.value)).toEqual([after]);
+    expect(isPrivateNode(indi)).toBe(true);
+    expect(validateConformance({ records })).toEqual(before);
+  });
 });
 
 describe("privateFlagWritable", () => {

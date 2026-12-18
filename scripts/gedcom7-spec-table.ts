@@ -71,6 +71,7 @@ function payloadCode(struct: string, payload: string): string {
   if (p === "type-Enum") return `E:${enumOf.get(struct)}`;
   if (p === "type-List#Enum") return `L:${enumOf.get(struct)}`;
   if (p === "type-Date#exact") return "DX";
+  if (p === "type-Date#period") return "DP";
   if (p.startsWith("type-Date")) return "D";
   if (p === "type-Latitude") return "LAT";
   if (p === "type-Longitude") return "LON";

@@ -38,6 +38,11 @@ describe("sameMediaFile", () => {
     expect(sameMediaFile("media\\krsti\\Scan1.JPG", "krsti/scan1.jpg")).toBe(true);
   });
 
+  it("reads a 7.0 URI reference's escapes as the characters they stand for", () => {
+    expect(sameMediaFile("file:///C:/My%20Scans/krsti/grob%201.jpg", "krsti/grob 1.jpg")).toBe(true);
+    expect(sameMediaFile("slike/100%.jpg", "slike/100%.jpg")).toBe(true);
+  });
+
   it("never matches two different files that merely share a basename", () => {
     expect(sameMediaFile("poroke/scan1.jpg", "krsti/scan1.jpg")).toBe(false);
     expect(sameMediaFile("a/b/scan1.jpg", "x/b2/scan1.jpg")).toBe(false);

@@ -855,6 +855,7 @@ export const hr = {
   "tools.validate.struct.issue.badAge": "Dob {{sample}} nije zapisana u standardnom obliku (na primjer 42y 3m)",
   "tools.validate.struct.issue.badLang": "LANG {{sample}} nije jezična oznaka BCP 47 (na primjer en, hr, de-AT)",
   "tools.validate.struct.issue.inexactDate": "{{parent}} {{sample}}: standard ovdje zahtijeva točan datum s danom, mjesecom i godinom (na primjer 5 MAR 2020) ({{count}}×)",
+  "tools.validate.struct.issue.badPeriod": "{{parent}} {{sample}}: GEDCOM {{version}} ovdje zahtijeva razdoblje, zapisano kao FROM … TO … (na primjer FROM 1931 TO 1931)",
   "tools.validate.struct.issue.badLati": "LATI {{sample}} nije zemljopisna širina u standardnom obliku (N ili S i decimalni stupnjevi, na primjer N46.05)",
   "tools.validate.struct.issue.badLong": "LONG {{sample}} nije zemljopisna dužina u standardnom obliku (E ili W i decimalni stupnjevi, na primjer E14.51)",
   "tools.validate.struct.issue.xrefLong": "ID zapisa {{xref}} dulji je od 22 znaka, koliko dopušta GEDCOM {{version}}",

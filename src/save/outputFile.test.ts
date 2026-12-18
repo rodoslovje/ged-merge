@@ -167,6 +167,65 @@ describe("downloadVersion — the version every download is written in", () => {
   });
 });
 
+describe("prepareDownload — a 5.5 or 5.5.5 file in a strict 5.5.1 target", () => {
+  const prepared = (vers: string, body: string[], strict: boolean) => {
+    const ds = parse(["0 HEAD", "1 SOUR Other", "1 SUBM @U1@", "1 GEDC", ...vers.split("|"), "1 CHAR ANSEL",
+      "0 @U1@ SUBM", "1 NAME Ana", ...body, "0 TRLR", ""].join("\n"));
+    const { conversion } = prepareDownload(ds.records, ds, "5.5.1", when, undefined, false, strict);
+    const back = parse(serializeGedcom(ds.records, outputOptions(ds, "5.5.1")));
+    return { conversion, back, issues: validateConformance(back) };
+  };
+  const media = ["0 @I1@ INDI", "1 OBJE", "2 FORM jpg", "2 FILE a.jpg", "2 TITL Portrait", "0 @O1@ OBJE", "1 FORM jpg", "1 TITL Grave", "1 FILE b.jpg"];
+
+  it("restates 5.5 as 5.5.1: the version, and media lines moved under FILE", () => {
+    const { conversion, back, issues } = prepared("2 VERS 5.5|2 FORM LINEAGE-LINKED", media, true);
+    expect(issues).toEqual([]);
+    const head = back.records.find((r) => r.tag === "HEAD")!;
+    expect(head.children.find((c) => c.tag === "GEDC")!.children.map((c) => `${c.tag} ${c.value}`)).toEqual(["VERS 5.5.1", "FORM LINEAGE-LINKED"]);
+    expect(serializeGedcom(back.records)).toContain("1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n3 TITL Portrait\n");
+    expect(serializeGedcom(back.records)).toContain("0 @O1@ OBJE\n1 FILE b.jpg\n2 FORM jpg\n2 TITL Grave\n");
+    expect(conversion).toContain("GEDC.VERS 5.5 → GEDC.VERS 5.5.1");
+  });
+
+  it("restates 5.5.5 as 5.5.1: the version, and no VERS under FORM", () => {
+    const { conversion, back, issues } = prepared("2 VERS 5.5.5|2 FORM LINEAGE-LINKED|3 VERS 5.5.5", [], true);
+    expect(issues).toEqual([]);
+    expect(serializeGedcom(back.records)).toContain("1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n");
+    expect(conversion).toEqual(["GEDC.VERS 5.5.5 → GEDC.VERS 5.5.1", "FORM.VERS 5.5.5 → —"]);
+  });
+
+  it("keeps the declared version of a file kept with its variations", () => {
+    const { conversion, back } = prepared("2 VERS 5.5|2 FORM LINEAGE-LINKED", media, false);
+    expect(conversion).toBeNull();
+    expect(serializeGedcom(back.records)).toContain("2 VERS 5.5\n");
+  });
+});
+
+describe("prepareDownload — a strict save in the file's own version", () => {
+  const text = ["0 HEAD", "1 GEDC", "2 VERS 7.0", "1 SUBM @u1@", "0 @u1@ SUBM", "1 NAME Ana",
+    "0 @i1@ INDI", "1 NAME Ana /Novak/", "1 FAMS @f1@", "0 @f1@ FAM", "1 WIFE @i1@", "0 TRLR", ""].join("\n");
+  const prepared = (strict: boolean) => {
+    const ds = parse(text);
+    const { conversion } = prepareDownload(ds.records, ds, "7.0", when, undefined, false, strict);
+    const back = parse(serializeGedcom(ds.records, outputOptions(ds, "7.0")));
+    return { conversion, back };
+  };
+
+  it("gives a 7.0 file's lowercase ids the uppercase 7.0 requires, pointers and all", () => {
+    const { conversion, back } = prepared(true);
+    expect(validateConformance(back)).toEqual([]);
+    expect(back.records.map((r) => r.xref).filter(Boolean)).toEqual(["@U1@", "@I1@", "@F1@"]);
+    expect(serializeGedcom(back.records)).toContain("1 FAMS @F1@\n");
+    expect(conversion).toContain("INDI @i1@ → INDI @I1@");
+  });
+
+  it("keeps them in a file kept with its variations", () => {
+    const { conversion, back } = prepared(false);
+    expect(conversion).toBeNull();
+    expect(back.records.map((r) => r.xref).filter(Boolean)).toEqual(["@u1@", "@i1@", "@f1@"]);
+  });
+});
+
 describe("writeSchema — GEDCOM 7 extension tags", () => {
   it("declares every extension tag a 7.0 file uses, after GEDC, in uppercase as the lines are written", () => {
     const { lines } = download([

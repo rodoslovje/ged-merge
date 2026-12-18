@@ -903,6 +903,7 @@ export const sl = {
   "tools.validate.struct.issue.badAge": "Starost {{sample}} ni zapisana v standardni obliki (na primer 42y 3m)",
   "tools.validate.struct.issue.badLang": "LANG {{sample}} ni jezikovna oznaka BCP 47 (na primer en, sl, de-AT)",
   "tools.validate.struct.issue.inexactDate": "{{parent}} {{sample}}: standard tu zahteva točen datum z dnevom, mesecem in letom (na primer 5 MAR 2020) ({{count}}×)",
+  "tools.validate.struct.issue.badPeriod": "{{parent}} {{sample}}: GEDCOM {{version}} tu zahteva obdobje, zapisano kot FROM … TO … (na primer FROM 1931 TO 1931)",
   "tools.validate.struct.issue.badLati": "LATI {{sample}} ni zemljepisna širina v standardni obliki (N ali S in decimalne stopinje, na primer N46.05)",
   "tools.validate.struct.issue.badLong": "LONG {{sample}} ni zemljepisna dolžina v standardni obliki (E ali W in decimalne stopinje, na primer E14.51)",
   "tools.validate.struct.issue.xrefLong": "ID zapisa {{xref}} je daljši od 22 znakov, kolikor jih dovoljuje GEDCOM {{version}}",

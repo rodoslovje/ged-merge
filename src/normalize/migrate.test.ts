@@ -428,15 +428,21 @@ describe("migrateVersion 7.0 → 5.5.1", () => {
     expect(childrenByTag(record(records, "@I9@"), "ASSO")).toHaveLength(0);
   });
 
-  it("leaves a spouseless family's ASSO where it is rather than dropping it", () => {
+  it("says a spouseless family's ASSO in a note in its place rather than dropping it", () => {
     const { records } = migrated(
       "7.0",
-      "0 @F1@ FAM\n1 CHIL @I1@\n1 ASSO @I2@\n2 ROLE WITN\n0 @I1@ INDI\n0 @I2@ INDI\n",
+      "0 @F1@ FAM\n1 CHIL @I1@\n1 ASSO @I2@\n2 ROLE WITN\n2 SOUR @S1@\n1 MARR\n2 ASSO @I2@\n3 ROLE OTHER\n4 PHRASE best man\n" +
+        "0 @I1@ INDI\n0 @I2@ INDI\n0 @S1@ SOUR\n",
       "5.5.1",
     );
-    // Nowhere to send it, and an unexpected structure a reader can still find
-    // beats one that is gone.
-    expect(childrenByTag(record(records, "@F1@"), "ASSO")).toHaveLength(1);
+    // Nowhere to send it: what it said stays where a reader can find it, in
+    // a line 5.5.1 allows there.
+    const fam = record(records, "@F1@");
+    expect(childrenByTag(fam, "ASSO")).toHaveLength(0);
+    expect(firstChild(fam, "NOTE")!.value).toBe("ASSO @I2@\n  RELA witness");
+    expect(firstChild(fam, "NOTE")!.children.map((c) => `${c.tag} ${c.value}`)).toEqual(["_NOTE_SOUR @S1@"]);
+    expect(findByPath(fam, ["MARR", "NOTE"])!.value).toBe("ASSO @I2@\n  RELA best man");
+    expect(findings(records, "5.5.1")).toEqual([]);
   });
 
   it("maps EXID back to legacy identifier tags or to REFN", () => {
@@ -656,6 +662,131 @@ describe("convertVersion — structures the conversion must leave valid", () => 
     completeStructure(ds.records, to);
     return { records: ds.records, changes, findings: validateConformance({ records: ds.records }) };
   }
+
+  it("leaves no 5.5.1 date form in the 7.0 file: INT, a trailing phrase, a calendar 7.0 lacks", () => {
+    const { records, findings } = converted(
+      "5.5.1",
+      HEAD_551 + "0 @U1@ SUBM\n1 NAME Ana\n0 @I1@ INDI\n1 BIRT\n2 DATE INT 1850\n1 CHR\n2 DATE 31 JAN 1850 (feast of St. Peter)\n" +
+        "1 DEAT\n2 DATE @#DROMAN@ 1850\n1 BURI\n2 DATE @#DUNKNOWN@ 12 MAR 1850\n1 CONF\n2 DATE INT 1850 (about Easter)\n0 TRLR\n",
+      "7.0",
+    );
+    expect(findings).toEqual([]);
+    const indi = record(records, "@I1@");
+    const said = (tag: string) => {
+      const date = findByPath(indi, [tag, "DATE"])!;
+      return [date.value ?? "", childValue(date, "PHRASE") ?? ""];
+    };
+    expect(said("BIRT")).toEqual(["1850", ""]);
+    expect(said("CHR")).toEqual(["31 JAN 1850", "feast of St. Peter"]);
+    expect(said("DEAT")).toEqual(["", "ROMAN 1850"]);
+    expect(said("BURI")).toEqual(["", "UNKNOWN 12 MAR 1850"]);
+    expect(said("CONF")).toEqual(["1850", "about Easter"]);
+  });
+
+  it("writes a married name on the person (1 _MARNM) up as a NAME of its own, and back", () => {
+    const { records, findings } = converted(
+      "5.5.1",
+      HEAD_551 + "0 @U1@ SUBM\n1 NAME Ana\n0 @I1@ INDI\n1 NAME Ana /Novak/\n1 _MARNM Kos\n1 _MARNM Ana Marija /Horvat/\n0 TRLR\n",
+      "7.0",
+    );
+    expect(findings).toEqual([]);
+    const names = () => record(records, "@I1@").children.map((c) => `${c.tag} ${c.value}${firstChild(c, "TYPE") ? ` [${childValue(c, "TYPE")}]` : ""}`);
+    expect(names()).toEqual(["NAME Ana /Novak/", "NAME Ana /Kos/ [MARRIED]", "NAME Ana Marija /Horvat/ [MARRIED]"]);
+    convertVersion(records, "7.0", "5.5.1");
+    expect(names()).toEqual(["NAME Ana /Novak/", "_MARNM Kos", "_MARNM Ana Marija /Horvat/"]);
+  });
+
+  it("writes a media path as the URI reference 7.0's FILE is, and gives the path back", () => {
+    const { records, findings } = converted(
+      "5.5.1",
+      HEAD_551 + "0 @U1@ SUBM\n1 NAME Ana\n0 @O1@ OBJE\n1 FILE C:\\My Scans\\grob 1.jpg\n2 FORM jpg\n" +
+        "0 @O2@ OBJE\n1 FILE slike/Kranjč.jpg\n2 FORM jpg\n0 TRLR\n",
+      "7.0",
+    );
+    expect(findings).toEqual([]);
+    const file = (x: string) => firstChild(record(records, x), "FILE")!.value;
+    expect([file("@O1@"), file("@O2@")]).toEqual(["file:///C:/My%20Scans/grob%201.jpg", "slike/Kranjč.jpg"]);
+    convertVersion(records, "7.0", "5.5.1");
+    expect([file("@O1@"), file("@O2@")]).toEqual(["C:\\My Scans\\grob 1.jpg", "slike/Kranjč.jpg"]);
+  });
+
+  it("writes a 7.0 file: URI down as the plain path 5.5.1 readers open", () => {
+    const { records, findings } = converted(
+      "7.0",
+      HEAD_70 + "0 @U1@ SUBM\n1 NAME Ana\n0 @O1@ OBJE\n1 FILE file:///D:/Family%20photos/a.jpg\n2 FORM image/jpeg\n0 TRLR\n",
+      "5.5.1",
+    );
+    expect(findings).toEqual([]);
+    expect(firstChild(record(records, "@O1@"), "FILE")!.value).toBe("D:/Family photos/a.jpg");
+  });
+
+  it("writes ages up in 7.0's exact grammar", () => {
+    const { records, findings } = converted(
+      "5.5.1",
+      HEAD_551 + "0 @U1@ SUBM\n1 NAME Ana\n0 @I1@ INDI\n1 BIRT\n2 AGE 12y3m\n1 DEAT\n2 AGE <5y\n1 BURI\n2 AGE 12Y\n1 CHR\n2 AGE > 1y  2d\n1 CREM\n2 AGE about forty\n0 TRLR\n",
+      "7.0",
+    );
+    const indi = record(records, "@I1@");
+    expect(["BIRT", "DEAT", "BURI", "CHR", "CREM"].map((t) => findByPath(indi, [t, "AGE"])!.value))
+      .toEqual(["12y 3m", "< 5y", "12y", "> 1y 2d", "about forty"]);
+    // Only the words no grammar reads are left for the health check.
+    expect(findings.map((i) => `${i.messageKey.split(".").pop()} ${i.sample}`)).toEqual(["badAge about forty"]);
+  });
+
+  it("writes a citation's role up as 7.0's: capitals, the role its words name, or OTHER", () => {
+    const { records, findings } = converted(
+      "5.5.1",
+      HEAD_551 + "0 @U1@ SUBM\n1 NAME Ana\n0 @S1@ SOUR\n1 TITL Register\n0 @I1@ INDI\n1 BIRT\n" +
+        "2 SOUR @S1@\n3 EVEN BIRT\n4 ROLE (godfather)\n2 SOUR @S1@\n3 EVEN BIRT\n4 ROLE (midwife)\n" +
+        "2 SOUR @S1@\n3 EVEN BIRT\n4 ROLE Husb\n2 SOUR text citation\n3 EVEN BIRT\n4 ROLE (witness at the font)\n0 TRLR\n",
+      "7.0",
+    );
+    expect(findings).toEqual([]);
+    const roles = record(records, "@I1@").children[0].children.map((sour) => {
+      const role = findByPath(sour, ["EVEN", "ROLE"])!;
+      return `${role.value}${childValue(role, "PHRASE") ? ` / ${childValue(role, "PHRASE")}` : ""}`;
+    });
+    expect(roles).toEqual(["GODP / godfather", "OTHER / midwife", "HUSB", "OTHER / witness at the font"]);
+    // And down again, the words as they were.
+    const down = convertVersion(records, "7.0", "5.5.1");
+    expect(down.length).toBeGreaterThan(0);
+    expect(record(records, "@I1@").children[0].children.map((sour) => findByPath(sour, ["EVEN", "ROLE"])!.value))
+      .toEqual(["(godfather)", "(midwife)", "HUSB", "(witness at the font)"]);
+  });
+
+  it("says a pointer to no record's other lines in its 5.5.1 note, keeping its citations", () => {
+    const text = HEAD_70 + "0 @U1@ SUBM\n1 NAME Ana\n0 @S1@ SOUR\n1 TITL Register\n0 @I1@ INDI\n" +
+      "1 FAMC @VOID@\n2 PHRASE Unknown parents\n2 PEDI BIRTH\n" +
+      "1 ASSO @VOID@\n2 PHRASE Janez\n2 ROLE GODP\n2 SOUR @S1@\n3 PAGE 4\n2 NOTE a farmer\n0 TRLR\n";
+    const { records, findings } = converted("7.0", text, "5.5.1");
+    expect(findings).toEqual([]);
+    const notes = record(records, "@I1@").children.filter((c) => c.tag === "NOTE");
+    expect(notes.map((n) => n.value)).toEqual(["Unknown parents\n  PEDI BIRTH", "Janez (godparent)\n  NOTE a farmer"]);
+    expect(notes[0].children).toEqual([]);
+    expect(notes[1].children.map((c) => `${c.tag} ${c.value} / ${childValue(c, "PAGE")}`)).toEqual(["_NOTE_SOUR @S1@ / 4"]);
+  });
+
+  it("spells a 7.0 initiatory (INIL) out as a note in 5.5.1, one way", () => {
+    const text = HEAD_70 + "0 @U1@ SUBM\n1 NAME Ana\n0 @S1@ SOUR\n1 TITL Temple records\n0 @I1@ INDI\n" +
+      "1 INIL\n2 DATE 12 MAR 1900\n2 TEMP SLAKE\n2 STAT COMPLETED\n3 DATE 1 JAN 2000\n2 NOTE by proxy\n2 SOUR @S1@\n3 PAGE 4\n0 TRLR\n";
+    const { records, findings, changes } = converted("7.0", text, "5.5.1");
+    expect(findings).toEqual([]);
+    const note = firstChild(record(records, "@I1@"), "NOTE")!;
+    expect(note.value).toBe("INIL\n  DATE 12 MAR 1900\n  TEMP SLAKE\n  STAT COMPLETED\n    DATE 1 JAN 2000\n  NOTE by proxy");
+    expect(note.children.map((c) => `${c.tag} ${c.value} / ${childValue(c, "PAGE")}`)).toEqual(["_NOTE_SOUR @S1@ / 4"]);
+    expect(changes).toContain("INDI.INIL → INDI.NOTE (text)");
+    expect(firstChild(record(records, "@I1@"), "INIL")).toBeUndefined();
+  });
+
+  it("keeps a 7.0 inline note's citations as _NOTE_SOUR in 5.5.1, and back", () => {
+    const text = HEAD_70 + "0 @U1@ SUBM\n1 NAME Ana\n0 @S1@ SOUR\n1 TITL Register\n0 @I1@ INDI\n1 NOTE Born at home\n2 SOUR @S1@\n3 PAGE 4\n0 TRLR\n";
+    const { records, findings } = converted("7.0", text, "5.5.1");
+    expect(findings).toEqual([]);
+    const note = firstChild(record(records, "@I1@"), "NOTE")!;
+    expect(note.children.map((c) => `${c.tag} ${c.value}`)).toEqual(["_NOTE_SOUR @S1@"]);
+    convertVersion(records, "5.5.1", "7.0");
+    expect(note.children.map((c) => `${c.tag} ${c.value}`)).toEqual(["SOUR @S1@"]);
+  });
 
   it("migrates the submitter record up: shared note, inline media, RIN", () => {
     const { records, changes, findings } = converted(

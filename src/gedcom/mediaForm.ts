@@ -48,6 +48,56 @@ export function fileFormOf(file: string, mime = false): string | undefined {
   return form && mime ? (EXT_TO_MIME[form] ?? form) : form;
 }
 
+/**
+ * The `FORM` a new media file is written with, which both versions require
+ * under `FILE`: {@link fileFormOf}'s, else the name's own extension (`heic`,
+ * `docx` — 7.0's type for it, a private one where none is registered, see
+ * {@link mimeFormOf}). A 7.0 file with no extension says only "some bytes"
+ * (`application/octet-stream`); a 5.5.1 one has no token to say, so none.
+ */
+export function newFileFormOf(file: string, mime = false): string | undefined {
+  const known = fileFormOf(file, mime);
+  if (known) return known;
+  const ext = /\.([a-z0-9]{1,8})$/i.exec(file.trim().replace(/[?#].*$/, ""))?.[1].toLowerCase();
+  if (ext) return mime ? mimeFormOf(ext) : ext;
+  return mime ? "application/octet-stream" : undefined;
+}
+
+/**
+ * A 5.5.1 `FILE` path as the URI reference 7.0's `FILE` is: separators as
+ * `/`, a Windows drive (`C:\scans\a.jpg`) or share (`\\pc\scans`) as a
+ * `file:` URI, and the characters a URI cannot hold (a space, `"`, `<`, `|`
+ * and the like, a `%` that starts no escape) percent-encoded. Letters beyond
+ * ASCII (`č`) stay as written. A web link keeps its form, spaces aside.
+ */
+export function fileUriOf(path: string): string {
+  const p = path.trim();
+  const encode = (s: string) =>
+    s.replace(/%(?![0-9A-Fa-f]{2})/g, "%25").replace(/[\x00-\x20"<>\\^`{|}\x7f]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+  if (/^[a-z][a-z0-9+.-]+:/i.test(p)) return p.replace(/ /g, "%20");
+  let s = p.replace(/\\/g, "/");
+  if (/^[a-z]:\//i.test(s)) s = `file:///${s}`;
+  else if (s.startsWith("//")) s = `file:${s}`;
+  return encode(s);
+}
+
+/** The way back for {@link fileUriOf}: a `file:` URI or a local reference as
+ *  the plain path 5.5.1 readers open (`file:///C:/a%20b.jpg` → `C:/a b.jpg`).
+ *  A web link stays a link. */
+export function filePathOf(uri: string): string {
+  const u = uri.trim();
+  if (/^[a-z][a-z0-9+.-]+:/i.test(u) && !/^file:/i.test(u)) return u;
+  // file:///C:/a → C:/a; file:///home/a → /home/a; file://pc/a → //pc/a.
+  const path = u.replace(/^file:(?:\/\/\/(?=[a-z]:\/)|\/\/(?=\/)|(?=\/\/))/i, "");
+  return path.replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
+    try {
+      return decodeURIComponent(m);
+    } catch {
+      return m;
+    }
+  });
+}
+
 /** A 5.5.1 `FORM` token as 7.0's media type. A format with no registered
  *  type keeps its name in a private subtype (`application/x-xyz`), which a
  *  downgrade reads back; octet-stream would say only "some bytes". */

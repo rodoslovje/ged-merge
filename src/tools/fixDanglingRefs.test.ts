@@ -131,9 +131,10 @@ describe("fixDanglingRefs repairs rather than deletes", () => {
       "2 DATE 1900",
       "2 NOTE FAMC @F9@\n  ADOP BOTH",
       "1 NOTE OBJE @O9@\n  _PRIM Y",
-      // A note keeps what hangs under it as lines.
+      // A note keeps what hangs under it as lines, a citation as 5.5.1's
+      // inline note can hold one.
       "1 NOTE NOTE @N9@",
-      "2 SOUR @S1@",
+      "2 _NOTE_SOUR @S1@",
       "3 PAGE p. 3",
       // …and a pointer with nothing under it still just goes.
     ]);

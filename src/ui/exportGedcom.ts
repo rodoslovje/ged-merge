@@ -26,7 +26,7 @@ export function branchGedcomText(
   const { records } = extractBranch(ds, personIds, { redactLiving: !!redactLiving, livingName: redactLiving, version });
   // Records are clones; downloads are UTF-8 bytes, stamped, complete — a 5.5.1
   // branch without a submitter gets one named after the reader (Settings).
-  prepareDownload(records, ds, version, undefined, author);
+  prepareDownload(records, ds, version, undefined, author, false, target.strict);
   return serializeGedcom(records, outputOptions(ds, version));
 }
 

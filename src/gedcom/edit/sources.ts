@@ -13,7 +13,7 @@ export const SOUR_TRAILING_TAGS = ["REPO", "CHAN", "CREA"] as const;
 export const SOUR_FIELD_TRAILING = ["OBJE", "REPO", "CHAN", "CREA"] as const;
 import { bumpSourceCacheVersion, getMediaAndSourceCtx, memoOnContent } from "./cache";
 import { createMediaRecord, referencedObjeXrefs } from "./media";
-import { fileFormOf, relevel } from "../mediaForm";
+import { newFileFormOf, relevel } from "../mediaForm";
 import { removeNoteRecordIfOrphaned, setSharedNoteText, type SharedNoteCtx } from "./notes";
 
 /** Fields for a newly authored `SOUR` record — see `createSourceRecord`. */
@@ -561,7 +561,7 @@ export function setSourceRecordFields(
         bumpSourceCacheVersion(records);
       }
     } else if (url && files.length === 0) {
-      const form = fileFormOf(url, sourceWriteVersion(overrides) === "7.0");
+      const form = newFileFormOf(url, sourceWriteVersion(overrides) === "7.0");
       objeNode.children.unshift({
         level: objeNode.level + 1,
         tag: "FILE",

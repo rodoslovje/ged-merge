@@ -9,6 +9,7 @@ import { vendorTagInfo } from "../../gedcom/vendorTags";
 import { eventTypeFor } from "../../normalize/migrate";
 import { isUnparseable } from "../fixDates";
 import { standardCoordValue } from "../../gedcom/place";
+import { datePeriodOf, isDatePeriod } from "../../gedcom/datePeriod";
 import type { SpecTable } from "./types";
 import { compile, type Compiled, type Struct } from "./compile";
 import { SPEC_55, SPEC_551, SPEC_555 } from "./spec551";
@@ -139,8 +140,9 @@ export function tableFor(records: GedNode[]): SpecTable | undefined {
 const POINTER_RE = /^@[^@#][^@]*@$/;
 /** 5.5.x AGE: `< 12y 3m 2d`, `CHILD`, … Units in order, each optional. */
 const AGE_551 = /^[<>]?\s*(?:CHILD|INFANT|STILLBORN|(?=\d)(?:\d+y)?\s*(?:\d+m)?\s*(?:\d+d)?)$/i;
-/** 7.0 AGE: the same, plus weeks, minus the keywords. */
-const AGE_70 = /^[<>]?\s*(?=\d)(?:\d+y)?\s*(?:\d+m)?\s*(?:\d+w)?\s*(?:\d+d)?$/i;
+/** 7.0 AGE: `[< |> ]` and the units present, in order, lower case, one
+ *  space apart (`> 12y 3m`); weeks added, the keywords gone. */
+const AGE_70 = /^(?:[<>] )?(?:\d+y(?: \d+m)?(?: \d+w)?(?: \d+d)?|\d+m(?: \d+w)?(?: \d+d)?|\d+w(?: \d+d)?|\d+d)$/;
 /** BCP 47, by shape: a 2–8 letter language subtag and any 1–8 character subtags. */
 const BCP47 = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
 const MONTHS = "JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC";
@@ -215,9 +217,11 @@ function checkRecord(rec: GedNode, ctx: Ctx): void {
   const loc: Loc = { path: () => indices.join("."), where: () => tags.join(".") };
 
   const walk = (node: GedNode, structId: string, parent?: GedNode): void => {
-    const struct = spec.structs.get(structId);
-    if (!struct) return;
-    checkPayload(node, struct, loc, ctx, base);
+    const found = spec.structs.get(structId);
+    if (!found) return;
+    checkPayload(node, found, loc, ctx, base);
+    // A line with a pointer and a text shape is held to the one it has.
+    const struct = found.pointer && POINTER_RE.test(node.value?.trim() ?? "") ? found.pointer : found;
     if (!node.children.length && !struct.required.length) return;
 
     let seen: Map<string, GedNode[]> | undefined;
@@ -504,6 +508,8 @@ function checkPayload(
     emit("enumValue", fix ? "enumCase" : "enumValue", fix ? { allowed, standard: fix } : { allowed }, fix);
   } else if (payload === "D") {
     checkCalendar(value, spec.is70, emit);
+  } else if (payload === "DP") {
+    if (!isDatePeriod(value, spec.is70)) emit("valueFormat", "badPeriod", {}, datePeriodOf(value));
   } else if (payload === "DX") {
     // A date that does not parse at all is "Unparseable dates".
     if (!(spec.is70 ? EXACT_70 : EXACT_551).test(value) && !isUnparseable(value)) tallyInexact(node, value, loc, ctx, base);

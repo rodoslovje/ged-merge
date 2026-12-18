@@ -140,5 +140,14 @@ export function setPrivateFlag(
     }
   }
   node.children = kept;
-  if (on) node.children.push(markerNode(node, style, version));
+  if (!on) return;
+  const marker = markerNode(node, style, version);
+  // RESN appears once: a restriction already there (`LOCKED`) takes the
+  // privacy beside it in 7.0's list, and gives way to it in 5.5.1's single
+  // value, where privacy is the stronger of the two (as the conversion ranks
+  // them).
+  const resn = marker.tag === "RESN" ? kept.find((c) => c.tag === "RESN") : undefined;
+  if (!resn) node.children.push(marker);
+  else if (version === "7.0") resn.value = `${resn.value}, ${marker.value}`;
+  else resn.value = marker.value;
 }

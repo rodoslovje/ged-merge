@@ -343,6 +343,30 @@ describe("value formats and record ids", () => {
     for (const bad of ["73", "0", "39-40", "about 40"]) expect(kinds(age(bad)), bad).toEqual(["badAge"]);
     expect(age("2y 3w", check70)).toEqual([]);
     expect(kinds(age("CHILD", check70))).toEqual(["badAge"]);
+    // 7.0's grammar is exact: a space after the bound, one between units,
+    // units in lower case.
+    for (const ok of ["42y 3m 2d", "< 1y", "> 5m", "3w", "1y 2w"]) expect(age(ok, check70), ok).toEqual([]);
+    for (const bad of ["12y3m", "<5y", "12Y", "42y  3m", "3m 1y"]) expect(kinds(age(bad, check70)), bad).toEqual(["badAge"]);
+  });
+
+  it("holds a source's coverage and 7.0's NO.DATE to a date period", () => {
+    const cover = (v: string, check = check551) => check(`0 @S1@ SOUR\n1 TITL T\n1 DATA\n2 EVEN CENS\n3 DATE ${v}`);
+    for (const check of [check551, check70]) {
+      for (const ok of ["FROM 1931 TO 1931", "FROM 1800", "TO 31 MAR 1931", "FROM JULIAN 1700 TO 1710"]) expect(cover(ok, check), ok).toEqual([]);
+      expect(cover("1931", check)).toMatchObject([{ messageKey: "tools.validate.struct.issue.badPeriod", fix: "FROM 1931 TO 1931" }]);
+      expect(cover("BET 1800 AND 1850", check)).toMatchObject([{ fix: "FROM 1800 TO 1850" }]);
+      expect(cover("1896-1911", check)).toMatchObject([{ fix: "FROM 1896 TO 1911" }]);
+      // An estimate states no period: reported, with no fix to guess.
+      expect(cover("ABT 1850", check)).toMatchObject([{ messageKey: "tools.validate.struct.issue.badPeriod", fix: undefined }]);
+    }
+    expect(kinds(check70(`0 @I1@ INDI\n1 NO MARR\n2 DATE 1900`))).toEqual(["badPeriod"]);
+    expect(check70(`0 @I1@ INDI\n1 NO MARR\n2 DATE FROM 1900`)).toEqual([]);
+  });
+
+  it("allows no lines beneath a 5.5.1 multimedia link that is a pointer", () => {
+    expect(kinds(check551(`0 @I1@ INDI\n1 OBJE @O1@\n2 TITL Portrait\n0 @O1@ OBJE\n1 FILE a.jpg\n2 FORM jpg`))).toEqual(["misplaced"]);
+    // The inline link keeps its own lines.
+    expect(check551(`0 @I1@ INDI\n1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n2 TITL Portrait`)).toEqual([]);
   });
 
   it("checks 7.0's LANG as a BCP 47 tag", () => {
@@ -811,7 +835,7 @@ describe("fixConformance", () => {
     expect(out).toMatch(/0 @S3@ SOUR\n1 TITL [^\n]+\n1 DATA\n2 EVEN DEAT\n3 PLAC Vojsko\n/);
     // Each register of a label closed by its place keeps its own years.
     expect(out).toMatch(/0 @S4@ SOUR\n1 TITL [^\n]+\n1 DATA\n2 EVEN (BIRT|BAPM)\n3 DATE FROM 1759 TO 1812\n3 PLAC Ravna Gora\n2 EVEN MARR\n3 DATE FROM 1800 TO 1805\n3 PLAC Ravna Gora\n/);
-    expect(out).toContain("0 @S5@ SOUR\n1 TITL United States, Census, 1930\n1 DATA\n2 EVEN CENS\n3 DATE 1930\n");
+    expect(out).toContain("0 @S5@ SOUR\n1 TITL United States, Census, 1930\n1 DATA\n2 EVEN CENS\n3 DATE FROM 1930 TO 1930\n");
     expect(out).toContain("1 DATE 2010\n1 PLAC Provo, UT, USA\n");
     // A register that does not say which: the generic event, in its parish.
     expect(out).toContain("0 @S7@ SOUR\n1 TITL Matricula 00879 | Kranj Šmartin\n1 DATA\n2 EVEN EVEN\n3 PLAC Kranj Šmartin\n");
@@ -885,7 +909,7 @@ describe("fixConformance", () => {
     // The census: its town and county are the place, its date the census's;
     // the year the date already says goes, the roll is the call number, and
     // the location is the repository the source already points at.
-    expect(out).toContain("0 @S1@ SOUR\n1 REPO @R1@\n2 CALN SI_ZAL_LJU/0504 336\n1 TITL Popis prebivalstva Ljubljana, Sredina - Stari trg\n1 DATA\n2 EVEN CENS\n3 DATE 31 MAR 1931\n3 PLAC Ljubljana, Slovenija\n0 @S2@");
+    expect(out).toContain("0 @S1@ SOUR\n1 REPO @R1@\n2 CALN SI_ZAL_LJU/0504 336\n1 TITL Popis prebivalstva Ljubljana, Sredina - Stari trg\n1 DATA\n2 EVEN CENS\n3 DATE FROM 31 MAR 1931 TO 31 MAR 1931\n3 PLAC Ljubljana, Slovenija\n0 @S2@");
     // A book: no coverage to state, so its town stays; its location has no
     // repository to be, and becomes the agency.
     expect(out).toContain("0 @S2@ SOUR\n1 TITL Naše korenine\n1 TOWN Kranj\n1 DATA\n2 AGNC Mestna knjižnica Kranj\n0 @R1@");
@@ -906,7 +930,7 @@ describe("fixConformance", () => {
 1 TITL Popis prebivalstva Ljubljana, Sredina - Stari trg
 1 DATA
 2 EVEN CENS
-3 DATE 31 MAR 1931
+3 DATE FROM 31 MAR 1931 TO 31 MAR 1931
 0 @S2@ SOUR
 1 TOWN Kranj
 1 CENY 1900
@@ -932,14 +956,14 @@ describe("fixConformance", () => {
     expect(countFixableConformance(ds, "templateFields")).toBe(4);
     const patches = fixConformance(ds, "templateFields");
     const out = serializeGedcom(ds.records, ds);
-    expect(out).toContain("0 @S1@ SOUR\n1 TITL Popis prebivalstva Ljubljana, Sredina - Stari trg\n1 DATA\n2 EVEN CENS\n3 DATE 31 MAR 1931\n3 PLAC Ljubljana, Slovenija\n0 @S2@");
-    expect(out).toContain("0 @S2@ SOUR\n1 TITL Popis prebivalstva Kranj\n1 DATA\n2 EVEN CENS\n3 DATE 1900\n3 PLAC Kranj\n0 @S3@");
+    expect(out).toContain("0 @S1@ SOUR\n1 TITL Popis prebivalstva Ljubljana, Sredina - Stari trg\n1 DATA\n2 EVEN CENS\n3 DATE FROM 31 MAR 1931 TO 31 MAR 1931\n3 PLAC Ljubljana, Slovenija\n0 @S2@");
+    expect(out).toContain("0 @S2@ SOUR\n1 TITL Popis prebivalstva Kranj\n1 DATA\n2 EVEN CENS\n3 DATE FROM 1900 TO 1900\n3 PLAC Kranj\n0 @S3@");
     // The coverage has no date, and the flat one says the census year in
     // full: it becomes the coverage's, not lost with the year.
-    expect(out).toContain("0 @S3@ SOUR\n1 TITL Popis prebivalstva Ljubljana, Sredina - Stari trg\n1 DATA\n2 EVEN CENS\n3 DATE 31 MAR 1931\n3 PLAC Ljubljana, Slovenija\n0 @S4@");
+    expect(out).toContain("0 @S3@ SOUR\n1 TITL Popis prebivalstva Ljubljana, Sredina - Stari trg\n1 DATA\n2 EVEN CENS\n3 DATE FROM 31 MAR 1931 TO 31 MAR 1931\n3 PLAC Ljubljana, Slovenija\n0 @S4@");
     // A flat date of another year (the publisher's) stays; the census year
     // is the coverage's.
-    expect(out).toContain("0 @S4@ SOUR\n1 DATE 2010\n1 TITL 1940 United States Federal Census\n1 DATA\n2 EVEN CENS\n3 DATE 1940\n0 TRLR");
+    expect(out).toContain("0 @S4@ SOUR\n1 DATE 2010\n1 TITL 1940 United States Federal Census\n1 DATA\n2 EVEN CENS\n3 DATE FROM 1940 TO 1940\n0 TRLR");
     expect(validateConformance(ds).filter((i) => ["@S1@", "@S2@", "@S3@"].includes(i.recordId ?? ""))).toEqual([]);
 
     applyRecordPatches(ds, patches, "undo");

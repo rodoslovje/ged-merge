@@ -19,6 +19,8 @@
  *  - `"D"`       a date, `"A"` an age, `"G"` a language tag
  *  - `"DX"`      an exact date: day, month and year (`5 MAR 2020`) — a
  *                change or creation stamp, the header's date
+ *  - `"DP"`      a date period: `FROM <date>`, `TO <date>` or both — a
+ *                source's coverage, 7.0's `NO.DATE`
  *  - `"LAT"`     a latitude, `N`/`S` and decimal degrees (`N46.05`);
  *                `"LON"` a longitude, `E`/`W` likewise
  *
@@ -35,5 +37,10 @@ export interface SpecTable {
   /** Level-0 tag → the record structure's id. */
   roots: Record<string, string>;
   structs: Record<string, [payload: string, children: string]>;
+  /** The children a structure that has a pointer *or* text shape takes when
+   *  its line holds a pointer, where they differ from the text shape's (5.5.1's
+   *  `OBJE @O1@` link takes none; its inline `OBJE` takes `FILE` and `TITL`).
+   *  Same notation as a structure's children. */
+  pointerForms?: Record<string, string>;
   enums: Record<string, string>;
 }

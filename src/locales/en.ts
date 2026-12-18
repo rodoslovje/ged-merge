@@ -795,6 +795,7 @@ export const en = {
   "tools.validate.struct.issue.badAge": "AGE {{sample}} is not in the standard form (such as 42y 3m)",
   "tools.validate.struct.issue.badLang": "LANG {{sample}} is not a BCP 47 language tag (such as en, sl, de-AT)",
   "tools.validate.struct.issue.inexactDate": "{{parent}} {{sample}}: the standard wants an exact date here, with day, month and year (such as 5 MAR 2020) ({{count}}×)",
+  "tools.validate.struct.issue.badPeriod": "{{parent}} {{sample}}: GEDCOM {{version}} wants a period here, written FROM … TO … (such as FROM 1931 TO 1931)",
   "tools.validate.struct.issue.badLati": "LATI {{sample}} is not a latitude in the standard form (N or S and decimal degrees, such as N46.05)",
   "tools.validate.struct.issue.badLong": "LONG {{sample}} is not a longitude in the standard form (E or W and decimal degrees, such as E14.51)",
   "tools.validate.struct.issue.xrefLong": "Record id {{xref}} is longer than the 22 characters GEDCOM {{version}} allows",

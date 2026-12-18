@@ -23,7 +23,7 @@ import { clearEventAuditStamps, noteCtx, rebuildNoteReferrers, pruneUnreferenced
 import { detectPrivacyStyle, isPrivateNode, setPrivateFlag } from "./gedcom/private";
 import { hasPendingAdds, pendingAddsSettled } from "./ui/source/pendingAdds";
 import { atEscapeFor, serializeGedcom, serializeGedcomBlob } from "./gedcom/serialize";
-import { outputOptions, ownVersion, prepareDownload, type OutputVersion } from "./save/outputFile";
+import { declaredVersion, outputOptions, ownVersion, prepareDownload, restatesAs551, type OutputVersion } from "./save/outputFile";
 import { formatReport, INDI_HANDLED, mergePlaceFormat, type ImportBranchRequest, type WholeFileImport } from "./merge/merge";
 import { branchImportRecords } from "./merge/branchSize";
 import { wholeFileSummary } from "./merge/wholeFile";
@@ -2421,12 +2421,14 @@ function AppContent() {
     // file: a missing header, trailer or declaration is supplied, and said so.
     // Saved in the other GEDCOM version, the records are converted first (see
     // convertVersion) and the report lists what the conversion rewrote.
-    const from = ownVersion(mainDataset);
+    // A 5.5 or 5.5.5 file saved as strict 5.5.1 is restated as 5.5.1.
+    const restated = restatesAs551(mainDataset.records, version, target.strict);
+    const from = restated ? declaredVersion(mainDataset.records)! : ownVersion(mainDataset);
     const author = submitterOf(settings);
     // A conversion rewrites records all over the file, and an edit-only
     // preview shares the untouched ones with the live file: take them over.
     if (from !== version) ownRecords(preview.records, mainDataset.records);
-    const { fixes, conversion } = prepareDownload(preview.records, mainDataset, version, undefined, author, true);
+    const { fixes, conversion } = prepareDownload(preview.records, mainDataset, version, undefined, author, true, target.strict);
     for (const fix of fixes) fileNotes.push(t(`preview.fix.${fix}`, { name: submitterName(author) }));
     if (conversion) {
       fileNotes.push(t("changeReport.note.converted", { from, to: version, count: conversion.length }));
