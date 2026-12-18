@@ -1244,7 +1244,7 @@ function AppContent() {
 
   // A file kept in its own format says so each time it is opened — the reader
   // may want a GEDCOM version instead, and Settings → GEDCOM is where to
-  // choose it — until Don't show again silences it for that file (Later, for a
+  // choose it — until Don't show again silences it for that file (its ×, for a
   // week). Once per
   // load (`mainLoadGen`): a save's in-place rebuild is not an opening.
   const [targetNotice, setTargetNotice] = useState(false);
@@ -3059,9 +3059,15 @@ function AppContent() {
               ? t("target.kept.software", { software: targetProposal.software, version: target.version })
               : t("target.kept", { version: target.version })}
             actions={[
+              // The switch asks first (see setTargetMode); once it is made,
+              // the target is no longer the file's own and the notice goes.
+              {
+                label: t("target.notice.useStandard", { version: target.version }),
+                primary: true,
+                onClick: () => setTargetMode(target.version),
+              },
               {
                 label: t("target.notice.settings"),
-                primary: true,
                 onClick: () => {
                   setTargetNotice(false);
                   setSettingsTab("format");
@@ -3069,14 +3075,13 @@ function AppContent() {
                 },
               },
               { label: t("target.notice.hide"), onClick: hideTargetNotice },
-              {
-                label: t("target.notice.later"),
-                onClick: () => {
-                  if (targetKey) snoozeNotice(`target:${targetKey}`);
-                  setTargetNotice(false);
-                },
-              },
             ]}
+            // Closed, it is set aside for a week (see noticeSnooze).
+            closeLabel={t("target.notice.later")}
+            onClose={() => {
+              if (targetKey) snoozeNotice(`target:${targetKey}`);
+              setTargetNotice(false);
+            }}
           />
         )}
         <AutoMediaOffer main={main} />

@@ -12,8 +12,16 @@ export interface NoticeAction {
  * a strip under the header, in the page flow, so it covers nothing and stays
  * until it is answered. Several stand one under another (`notice-stack`):
  * the target format, the media folder, … Each is answered on its own.
+ * `onClose` adds a × that sets the question aside without answering it;
+ * `closeLabel` names it.
  */
-export function Notice({ message, actions, className }: { message: ReactNode; actions: NoticeAction[]; className?: string }) {
+export function Notice({ message, actions, className, onClose, closeLabel }: {
+  message: ReactNode;
+  actions: NoticeAction[];
+  className?: string;
+  onClose?: () => void;
+  closeLabel?: string;
+}) {
   return (
     <div className={className ? `notice ${className}` : "notice"} role="status">
       <span className="notice-message">{message}</span>
@@ -24,6 +32,9 @@ export function Notice({ message, actions, className }: { message: ReactNode; ac
           </button>
         ))}
       </div>
+      {onClose && (
+        <button type="button" className="modal-close notice-close" onClick={onClose} title={closeLabel} aria-label={closeLabel}>×</button>
+      )}
     </div>
   );
 }

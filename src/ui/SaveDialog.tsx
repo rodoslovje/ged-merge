@@ -17,6 +17,7 @@ import { charsetNotices } from "./charsetNotice";
 import { completeStructure, convertVersion, outputOptions, ownVersion, type OutputVersion } from "../save/outputFile";
 import { cloneNode, recordLookup } from "../gedcom/node";
 import { useVirtualList } from "./useVirtualList";
+import { useTargetFormat } from "./TargetFormatContext";
 
 /** At most this many of the conversion's rewrites are listed in the dialog;
  *  the change report carries them all. */
@@ -161,6 +162,12 @@ export function SaveDialog({
   const fileVersion = dataset ? ownVersion(dataset) : undefined;
   const [version, setVersion] = useState<OutputVersion>(() => initialVersion ?? fileVersion ?? "5.5.1");
   const converting = !!fileVersion && version !== fileVersion;
+  // The other version is offered only once the reader asks to change it.
+  const [changingVersion, setChangingVersion] = useState(false);
+  const { target } = useTargetFormat();
+  const targetLabel = target.mode === "file"
+    ? t("settings.target.file", { version: target.version })
+    : t("settings.target.strict", { version: target.version });
   const diffOptions = useMemo(() => (dataset ? outputOptions(dataset, version) : {}), [dataset, version]);
   // The card heads name people the way the rest of the app does — display
   // order, married surname, capitals (see recordLabeller). The downloaded
@@ -334,6 +341,90 @@ export function SaveDialog({
           {fixes.map((fix) => (
             <p className="preview-note" key={fix}>{t(`preview.fix.${fix}`, { name: submitterName(author) })}</p>
           ))}
+
+          {/* The decisions come first, under the summary: where the save goes,
+              in which version, under which names. What to check follows. */}
+          <section className="preview-files">
+            {supportsSaveToDisk && (
+              <>
+                <div className="preview-destination">
+                  <span>{t("preview.dest.label")}</span>
+                  <Segmented
+                    items={[
+                      { key: "download" as const, label: t("preview.dest.download") },
+                      { key: "folder" as const, label: t("preview.dest.folder") },
+                      ...(openFile ? [{ key: "file" as const, label: t("preview.dest.file") }] : []),
+                    ]}
+                    value={destination}
+                    onChange={(d) => setSettings({ saveDestination: d })}
+                    label={t("preview.dest.label")}
+                  />
+                </div>
+                {destination !== "file" && <p className="preview-note">{t("preview.untouched")}</p>}
+                {destination === "folder" && (
+                  <p className="preview-note">
+                    {folderName ? t("preview.dest.folderChosen", { folder: folderName }) : t("preview.dest.folderHint")}
+                    {folderName && <> <button className="link-button" onClick={() => void pickFolder()}>{t("preview.dest.folderChange")}</button></>}
+                  </p>
+                )}
+                {destination === "file" && <p className="preview-note">{t("preview.dest.fileHint")}</p>}
+              </>
+            )}
+            {/* The version written is the target format's: said in one line,
+                and the other version offered only on asking. */}
+            {fileVersion && (
+              <div className="preview-version">
+                <span>{t("preview.version.saved", { version, target: targetLabel })}</span>
+                {changingVersion ? (
+                  <Segmented
+                    items={(["5.5.1", "7.0"] as const).map((v) => ({ key: v, label: `GEDCOM ${v}`, title: t("preview.version.hint") }))}
+                    value={version}
+                    onChange={setVersion}
+                    label={t("preview.version.label")}
+                  />
+                ) : (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <button type="button" className="link-button" onClick={() => setChangingVersion(true)}>{t("preview.version.change")}</button>
+                  </>
+                )}
+              </div>
+            )}
+            <p>{t(destination === "download" ? "preview.files" : "preview.files.saved")}</p>
+            <ul>
+              {downloadedFiles.map((f) => (
+                <li key={f}><code>{f}</code></li>
+              ))}
+            </ul>
+            {conversion && (
+              <>
+                <p className="preview-note">{t("preview.version.convert", { from: fileVersion, to: version })}</p>
+                <details className="preview-conversion">
+                  <summary>{t("preview.version.changes", { count: conversion.length })}</summary>
+                  <ul>
+                    {conversion.slice(0, MAX_CONVERSION_LINES).map((c, i) => <li key={i}><code>{c}</code></li>)}
+                  </ul>
+                  {conversion.length > MAX_CONVERSION_LINES && (
+                    <p className="preview-note">{t("preview.version.more", { count: conversion.length - MAX_CONVERSION_LINES })}</p>
+                  )}
+                </details>
+              </>
+            )}
+            {reportFile && (
+              // The report repeats, as a text file, what this dialog lists
+              // below — so it is offered rather than written by default, the
+              // more so as some browsers drop the second of two downloads.
+              <label className="preview-report-toggle">
+                <input
+                  type="checkbox"
+                  checked={saveReport}
+                  onChange={(e) => setSettings({ saveReport: e.target.checked })}
+                />
+                <span>{t(destination === "folder" ? "preview.saveReport.folder" : "preview.saveReport")}</span>
+              </label>
+            )}
+            {!supportsSaveToDisk && <p className="preview-note">{t("preview.untouched")}</p>}
+          </section>
 
           {integrityWarnings && integrityWarnings.length > 0 && (
             <section className="preview-section">
@@ -675,84 +766,9 @@ export function SaveDialog({
               </ul>
             </section>
           )}
-
-          <section className="preview-files">
-            {supportsSaveToDisk && (
-              <>
-                <div className="preview-destination">
-                  <span>{t("preview.dest.label")}</span>
-                  <Segmented
-                    items={[
-                      { key: "download" as const, label: t("preview.dest.download") },
-                      { key: "folder" as const, label: t("preview.dest.folder") },
-                      ...(openFile ? [{ key: "file" as const, label: t("preview.dest.file") }] : []),
-                    ]}
-                    value={destination}
-                    onChange={(d) => setSettings({ saveDestination: d })}
-                    label={t("preview.dest.label")}
-                  />
-                </div>
-                {destination !== "file" && <p className="preview-note">{t("preview.untouched")}</p>}
-                {destination === "folder" && (
-                  <p className="preview-note">
-                    {folderName ? t("preview.dest.folderChosen", { folder: folderName }) : t("preview.dest.folderHint")}
-                    {folderName && <> <button className="link-button" onClick={() => void pickFolder()}>{t("preview.dest.folderChange")}</button></>}
-                  </p>
-                )}
-                {destination === "file" && <p className="preview-note">{t("preview.dest.fileHint")}</p>}
-              </>
-            )}
-            <p>{t(destination === "download" ? "preview.files" : "preview.files.saved")}</p>
-            <ul>
-              {downloadedFiles.map((f) => (
-                <li key={f}><code>{f}</code></li>
-              ))}
-            </ul>
-            {conversion && (
-              <>
-                <p className="preview-note">{t("preview.version.convert", { from: fileVersion, to: version })}</p>
-                <details className="preview-conversion">
-                  <summary>{t("preview.version.changes", { count: conversion.length })}</summary>
-                  <ul>
-                    {conversion.slice(0, MAX_CONVERSION_LINES).map((c, i) => <li key={i}><code>{c}</code></li>)}
-                  </ul>
-                  {conversion.length > MAX_CONVERSION_LINES && (
-                    <p className="preview-note">{t("preview.version.more", { count: conversion.length - MAX_CONVERSION_LINES })}</p>
-                  )}
-                </details>
-              </>
-            )}
-            {reportFile && (
-              // The report repeats, as a text file, what this dialog has just
-              // shown — so it is offered rather than written by default, the
-              // more so as some browsers drop the second of two downloads.
-              <label className="preview-report-toggle">
-                <input
-                  type="checkbox"
-                  checked={saveReport}
-                  onChange={(e) => setSettings({ saveReport: e.target.checked })}
-                />
-                <span>{t(destination === "folder" ? "preview.saveReport.folder" : "preview.saveReport")}</span>
-              </label>
-            )}
-            {!supportsSaveToDisk && <p className="preview-note">{t("preview.untouched")}</p>}
-          </section>
         </div>
 
         <div className="preview-actions">
-          {/* The format the download is written in, beside the button that
-              writes it. */}
-          {fileVersion && (
-            <div className="preview-version">
-              <span>{t("preview.version.label")}</span>
-              <Segmented
-                items={(["5.5.1", "7.0"] as const).map((v) => ({ key: v, label: `GEDCOM ${v}`, title: t("preview.version.hint") }))}
-                value={version}
-                onChange={setVersion}
-                label={t("preview.version.label")}
-              />
-            </div>
-          )}
           <button className="btn-secondary" onClick={onClose}>{t("preview.cancel")}</button>
           <button ref={downloadBtn} className="export-btn" onClick={() => void handleConfirm()} disabled={!canDownload}>
             {destination === "download" ? downloadLabel : t("preview.save")}

@@ -7775,6 +7775,8 @@ a.report-source:hover { color: var(--accent); text-decoration: underline; }
   border-radius: var(--radius); padding: 6px 14px; font-size: 0.85rem; font-weight: 600; cursor: pointer;
 }
 .notice-primary:hover { filter: brightness(1.08); }
+/* The ×, at the strip's far end: sets the question aside for now. */
+.notice-close { margin-left: auto; align-self: flex-start; font-size: 1.4rem; }
 
 /* --- modal --- */
 .modal-overlay {
@@ -9091,7 +9093,7 @@ button.research-target-name:focus-visible { color: var(--accent); text-decoratio
 }
 .preview-version {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-  margin-right: auto; font-size: 0.9rem;
+  margin-bottom: 6px; font-size: 0.9rem;
 }
 .preview-conversion { margin: 4px 0 8px; font-size: 0.85rem; }
 .preview-conversion summary { cursor: pointer; color: var(--muted); }
