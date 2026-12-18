@@ -97,6 +97,15 @@ describe("normalizeDataset", () => {
     expect(report.dateExamples[0]).toEqual({ before: "5 JAN 1885", after: "05 january 1885" });
   });
 
+  it("leaves a two-digit year as written, for the health check to report", () => {
+    const profile = inferMainProfile(dataset(MAIN));
+    const compare = "0 HEAD\n0 @I1@ INDI\n1 NAME Ana /Kos/\n1 BIRT\n2 DATE 12.4.89\n1 DEAT\n2 DATE 5 JAN 1950\n0 TRLR\n";
+    const { dataset: out } = normalizeDataset(dataset(compare), profile);
+    const events = out.individuals.get("@I1@")!.events;
+    expect(events.find((e) => e.tag === "BIRT")!.date?.raw).toBe("12.4.89");
+    expect(events.find((e) => e.tag === "DEAT")!.date?.raw).toBe("05 january 1950");
+  });
+
   it("compacts place whitespace silently (not counted or listed)", () => {
     const profile = inferMainProfile(dataset(MAIN));
     const messy = `0 HEAD

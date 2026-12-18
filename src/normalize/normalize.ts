@@ -2,8 +2,8 @@ import { buildDataset, LINK_TAGS, looksLikeUrl } from "../gedcom/builder";
 import type { Dataset, GedNode, ParseResult } from "../gedcom/types";
 import { cloneNode, firstChild } from "../gedcom/node";
 import { readAddressParts } from "../gedcom/address";
-import { isDateTag } from "../gedcom/date";
-import { dropPlaceholderDates, normalizeDateString } from "./date";
+import { isDateTag, parseDate } from "../gedcom/date";
+import { dropPlaceholderDates, formatGedDate } from "./date";
 import { dropPlaceholderPlaces, normalizePlaceString } from "./place";
 import { reshapeRecordLinks, rewriteLinkLang } from "./links";
 import { learnForeignTails, reformatPlace, reshapesLayout, respellSeparator } from "./placeReformat";
@@ -181,7 +181,12 @@ export function normalizeDataset(
     if (node.value === undefined) return;
     if (isDateTag(node.tag)) {
       if (!options.dates) return;
-      const next = normalizeDateString(node.value, profile.date, sourceOrder);
+      // A two-digit year ("12.4.89") is a guess the file did not make: widening
+      // it to 1989 here would also hide it from the health check's
+      // "Two-digit years", so it stays as written.
+      const date = parseDate(node.value, sourceOrder);
+      if (date.shortYear) return;
+      const next = formatGedDate(date, profile.date);
       if (next !== node.value) {
         record(report.dateExamples, seenDate, node.value, next);
         report.datesChanged++;
