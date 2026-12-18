@@ -106,6 +106,7 @@ const RE_TO = new RegExp(`^${kw(TO)}\\s+(.+)$`);
  * and the escape sits behind a substring test on top of that.
  */
 const RE_CAL_ESCAPE = /@#D([A-Z_ ]+)@\s*/;
+const RE_CAL_ESCAPES = new RegExp(RE_CAL_ESCAPE.source, "g");
 const RE_CAL_KEYWORD = /(?:^|\s)(GREGORIAN|JULIAN|HEBREW|FRENCH_R|ROMAN)\s+/;
 
 /**
@@ -131,10 +132,17 @@ export function withPhrase(text: string, phrase: string | undefined): string {
 
 function valueText(d: GedDate): string {
   if (!d.calendar || !d.raw.includes("@#")) return d.raw;
-  const m = d.raw.match(RE_CAL_ESCAPE);
-  if (!m) return d.raw;
-  const rest = d.raw.replace(RE_CAL_ESCAPE, " ").replace(/\s+/g, " ").trim();
+  // Every escape goes ("BET @#DJULIAN@ 1700 AND @#DJULIAN@ 1710"), but only
+  // when they all name one calendar: the word in front speaks for the whole.
+  if (!oneCalendar(d.raw)) return d.raw;
+  const rest = d.raw.replace(RE_CAL_ESCAPES, " ").replace(/\s+/g, " ").trim();
   return rest ? `${d.calendar} ${rest}` : d.raw;
+}
+
+/** The value holds at least one calendar escape, and all of them name the same calendar. */
+function oneCalendar(value: string): boolean {
+  const names = new Set([...value.toUpperCase().matchAll(RE_CAL_ESCAPES)].map((m) => m[1].trim()));
+  return names.size === 1;
 }
 
 /** Calendar names as they appear inside an escape or as a keyword. */
@@ -281,7 +289,12 @@ function extractCalendar(upper: string): { calendar: GedCalendar; rest: string }
     const named = m && CALENDARS[m[1].trim()];
     // An escape naming something outside the standard's list is not ours to
     // interpret; leave the whole value to the ordinary grammar.
-    if (named) return { calendar: named, rest: upper.replace(RE_CAL_ESCAPE, " ").trim() };
+    // Each endpoint of a range may repeat it ("BET @#DJULIAN@ 1700 AND
+    // @#DJULIAN@ 1710"); when they all agree, every one of them goes.
+    if (named) {
+      const rest = upper.replace(oneCalendar(upper) ? RE_CAL_ESCAPES : RE_CAL_ESCAPE, " ");
+      return { calendar: named, rest: rest.replace(/\s+/g, " ").trim() };
+    }
     return undefined;
   }
   const m = upper.match(RE_CAL_KEYWORD);
