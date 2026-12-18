@@ -47,23 +47,41 @@ const MAX_ZOOM = 9;
 const TIMEOUT_MS = 30_000;
 
 const drawn = new Map<string, Promise<Basemap>>();
+/** How many pictures are kept, the most recently asked for; each is a JPEG of
+ *  a megabyte or more. Generous: a calendar shows a few maps, in a shape or
+ *  two each, and a picture still shown must not be let go. */
+const KEEP = 16;
 
 /**
  * The map that holds all of `coords`, `aspect` wide for its height. Drawn
  * once per set of places and shape, and kept: the same picture serves the
  * wizard's preview, the review and the print. A failed drawing is forgotten,
- * so the next ask tries again.
+ * so the next ask tries again; past {@link KEEP} pictures the one asked for
+ * least recently is let go.
  */
 export const renderBasemap: ((coords: GeoCoord[], shape: MapShape) => Promise<Basemap>) | undefined = (coords, shape) => {
   const key = `${JSON.stringify(shape)} ${coords.map((c) => `${c.lat},${c.lon}`).join(" ")}`;
   let map = drawn.get(key);
-  if (!map) {
+  if (map) {
+    drawn.delete(key); // to the back: asked for last
+  } else {
     map = draw(coords, shape);
-    drawn.set(key, map);
-    map.catch(() => drawn.delete(key));
+    map.catch(() => { if (drawn.get(key) === map) drawn.delete(key); });
   }
+  drawn.set(key, map);
+  keepRecent(drawn, KEEP, (old) => void old.then((m) => URL.revokeObjectURL(m.url), () => {}));
   return map;
 };
+
+/** Drop the oldest entries of `cache` (in the order they were set) beyond
+ *  `keep`, handing each to `release`. */
+export function keepRecent<K, V>(cache: Map<K, V>, keep: number, release: (value: V) => void): void {
+  for (const [key, value] of cache) {
+    if (cache.size <= keep) break;
+    cache.delete(key);
+    release(value);
+  }
+}
 
 async function draw(coords: GeoCoord[], { aspect, widthEm, clear }: MapShape): Promise<Basemap> {
   // Drawn at so many pixels to the page's em, so the base map's own place
