@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDataset } from "../gedcom/builder";
 import { parseGedcom } from "../gedcom/parser";
 import { recordsPatch } from "../state/mainSync";
@@ -314,7 +314,7 @@ describe("gedcom.worker pipeline", () => {
 
   it("a match-pipeline throw is matchFailed, never a parse error", async () => {
     vi.doMock("../match/engine", () => ({
-      matchDatasetsExplained: () => {
+      matchDatasetsInSteps: function* () {
         throw new Error("boom");
       },
       pairExplainer: () => () => undefined,
@@ -364,5 +364,94 @@ describe("gedcom.worker releaseMain", () => {
     send({ type: "rematch" });
     expect(types()).toEqual(["matching", "matched"]);
     expect(lastMatched()?.individuals).toMatchObject([{ mainId: "@I1@", compareId: "@P1@" }]);
+  });
+});
+
+describe("gedcom.worker long match passes", () => {
+  // Enough incoming people for the scoring pass to pause several times, and a
+  // clock that jumps a second at every reading: every pause ends a slice.
+  // Distinct people (no two the same, so none are consolidated as incoming
+  // duplicates), plus the main's one person.
+  const letters = (i: number) => String.fromCharCode(97 + (i % 26), 97 + Math.floor(i / 26));
+  const MANY = wrap(
+    "0 @P@ INDI\n1 NAME Janez /Novak/\n1 SEX M\n1 BIRT\n2 DATE 2 FEB 1850\n" +
+      Array.from({ length: 300 }, (_, i) => `0 @P${i}@ INDI\n1 NAME Peter /Kr${letters(i)}/\n1 SEX M\n1 BIRT\n2 DATE ${1500 + i}\n`).join(""),
+  );
+  const slowClock = () => {
+    let clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (clock += 1000));
+  };
+  /** Run the worker's paused slices until a message of this type is posted. */
+  const until = async (type: WorkerResponse["type"]) => {
+    for (let i = 0; i < 100 && !types().includes(type); i++) await flush();
+    expect(types()).toContain(type);
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("reports progress between slices and ends with the one-slice result", async () => {
+    let send = await freshWorker();
+    send({ type: "parse", role: "main", fileName: "a.ged", buffer: enc(MAIN) });
+    send({ type: "parse", role: "compare", fileName: "b.ged", buffer: enc(MANY) });
+    const whole = lastMatched();
+    expect(whole?.individuals.length).toBe(1);
+
+    vi.resetModules();
+    slowClock();
+    send = await freshWorker();
+    send({ type: "parse", role: "main", fileName: "a.ged", buffer: enc(MAIN) });
+    send({ type: "parse", role: "compare", fileName: "b.ged", buffer: enc(MANY) });
+    expect(types()).not.toContain("matched"); // paused, not finished
+    await until("matched");
+    const progress = posted.filter((m) => m.type === "matchProgress");
+    expect(progress.length).toBeGreaterThan(1);
+    expect(progress.every((m, i) => m.total === 301 && (i === 0 || m.done > progress[i - 1].done))).toBe(true);
+    expect(types().slice(0, 3)).toEqual(["parsed", "parsed", "matching"]);
+    expect(types().at(-1)).toBe("matched");
+    expect(lastMatched()).toEqual(whole);
+  });
+
+  it("cancelMatch stops the pass without a result and keeps the one from before", async () => {
+    const send = await freshWorker();
+    send({ type: "parse", role: "main", fileName: "a.ged", buffer: enc(MAIN) });
+    send({ type: "parse", role: "compare", fileName: "b.ged", buffer: enc(MANY) });
+    const before = lastMatched();
+    slowClock();
+    posted.length = 0;
+    send({ type: "rematch" });
+    send({ type: "cancelMatch" });
+    await until("matchCancelled");
+    await flush();
+    expect(types()).not.toContain("matched");
+    expect(types().at(-1)).toBe("matchCancelled");
+    // The earlier list is still the worker's: a start person re-ranks it.
+    posted.length = 0;
+    send({ type: "setStart", id: "@I1@" });
+    expect(types()).toEqual(["matching", "matched"]);
+    expect(posted[1]).toMatchObject({ type: "matched", ranking: expect.anything() });
+    expect(before?.individuals).toMatchObject([{ mainId: "@I1@" }]);
+  });
+
+  it("a request that arrives during a paused pass waits for it to end", async () => {
+    slowClock();
+    const send = await freshWorker();
+    send({ type: "parse", role: "main", fileName: "a.ged", buffer: enc(MAIN) });
+    send({ type: "parse", role: "compare", fileName: "b.ged", buffer: enc(MANY) });
+    send({ type: "setStart", id: "@I1@" });
+    await until("matched");
+    for (let i = 0; i < 5; i++) await flush();
+    const ends = types().filter((t) => t === "matching" || t === "matched");
+    // The pass's own result first, then the start person's re-rank of it.
+    expect(ends).toEqual(["matching", "matched", "matching", "matched"]);
+    expect(posted.at(-1)).toMatchObject({ type: "matched", ranking: expect.anything() });
+  });
+
+  it("cancelMatch with no pass in flight answers nothing", async () => {
+    const send = await freshWorker();
+    send({ type: "parse", role: "main", fileName: "a.ged", buffer: enc(MAIN) });
+    send({ type: "parse", role: "compare", fileName: "b.ged", buffer: enc(COMPARE) });
+    posted.length = 0;
+    send({ type: "cancelMatch" });
+    await flush();
+    expect(posted).toEqual([]);
   });
 });

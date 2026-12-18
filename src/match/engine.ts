@@ -50,12 +50,40 @@ export function matchDatasetsExplained(
   compareDs: Dataset,
   config: MatchConfig = DEFAULT_CONFIG,
 ): { result: ScoredMatchResult; explain: PairExplainer } {
+  const steps = matchDatasetsInSteps(mainDs, compareDs, config);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** How far the scoring pass has got: incoming people scored, of all of them. */
+export interface MatchStep {
+  done: number;
+  total: number;
+}
+
+/**
+ * {@link matchDatasetsExplained} as a generator that pauses every
+ * {@link MATCH_STEP} incoming people of the scoring pass, so a caller can
+ * report progress, yield to its event loop, or stop by not resuming it. Run to
+ * the end it returns exactly what {@link matchDatasetsExplained} does — that
+ * function is this one, driven without pauses.
+ */
+export function* matchDatasetsInSteps(
+  mainDs: Dataset,
+  compareDs: Dataset,
+  config: MatchConfig = DEFAULT_CONFIG,
+): Generator<MatchStep, { result: ScoredMatchResult; explain: PairExplainer }, void> {
   // Reset the fold/jaro-winkler memo caches so the (per-run) jaro-winkler pair
   // cache can't accumulate across reloads; both fill back up within this run.
   clearTextCaches();
-  const { result, freq } = matchIndividuals(mainDs, compareDs, config);
+  const { result, freq } = yield* matchIndividuals(mainDs, compareDs, config);
   return { result, explain: pairExplainer(mainDs, compareDs, config, freq) };
 }
+
+/** Incoming people scored between two pauses of {@link matchDatasetsInSteps}. */
+const MATCH_STEP = 64;
 
 /** A {@link PairExplainer} over two datasets — `freq` as the run had it
  *  (none for an import that scores without name counts). */
@@ -72,11 +100,11 @@ export function pairExplainer(
   };
 }
 
-function matchIndividuals(
+function* matchIndividuals(
   mainDs: Dataset,
   compareDs: Dataset,
   config: MatchConfig,
-): { result: ScoredMatchResult; freq: NameFrequencies } {
+): Generator<MatchStep, { result: ScoredMatchResult; freq: NameFrequencies }, void> {
   const gap = config.gates.maxYearGap;
   const index = new CrossBlockIndex([...mainDs.individuals.values()], mainDs, gap);
 
@@ -101,8 +129,11 @@ function matchIndividuals(
   // the identity pairs first, so a tie at 100 goes to them.
   const scored = new ScoredPairs();
   for (const p of uidPairs) scored.push(mainPos.get(p.mainId)!, comparePos.get(p.compareId)!, p.score);
-  compareList.forEach((compare, ci) => {
-    if (uidCompare.has(compare.id)) return; // identity already established
+  const total = compareList.length;
+  for (let ci = 0; ci < total; ci++) {
+    if (ci > 0 && ci % MATCH_STEP === 0) yield { done: ci, total };
+    const compare = compareList[ci];
+    if (uidCompare.has(compare.id)) continue; // identity already established
     index.forEachCandidate(compare, compareDs, (mi) => {
       const main = mainList[mi];
       // Hard plausibility gates: different sex, dissimilar names, or
@@ -112,7 +143,7 @@ function matchIndividuals(
       const score = scoreIndividualPairValue(main, compare, mainDs, compareDs, config, freq);
       if (score / 100 >= config.minScore) scored.push(mi, ci, score);
     });
-  });
+  }
 
   // Only the pairs the assignment keeps become full candidates — rescored
   // with their review payload, to the same score.
