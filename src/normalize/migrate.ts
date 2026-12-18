@@ -2,7 +2,7 @@ import type { GedcomVersion, GedNode } from "../gedcom/types";
 import { RELA_TO_ROLE, ROLE_TO_RELA, VOID_XREF } from "../gedcom/assoc";
 import { firstChild, childrenByTag } from "../gedcom/node";
 import { moveAssociation } from "../gedcom/edit";
-import { hangMediaLinesUnderFile, MIME_TO_EXT, mimeFormOf, relevelRecords } from "../gedcom/mediaForm";
+import { filePathOf, fileUriOf, hangMediaLinesUnderFile, MIME_TO_EXT, mimeFormOf, relevelRecords } from "../gedcom/mediaForm";
 import { readSex, SEX_X_EXTENSION } from "../gedcom/sex";
 import { NAME_TYPES_551, nameType70, splitSlashName } from "../gedcom/name";
 import { FS_EXID_TYPE, FS_VENDOR_TAGS, isFsExidType } from "../gedcom/exid";
@@ -1078,6 +1078,15 @@ function upgradeObje(node: GedNode, ctx: MigrateCtx): void {
     report(ctx, moved, `OBJE-level ${describe(moved)}`);
   }
   for (const file of childrenByTag(node, "FILE")) {
+    // 7.0's FILE is a URI reference (`file:///C:/My%20Scans/a.jpg`); the path
+    // as written is remembered, so the way back gives it back.
+    const uri = file.value === undefined ? undefined : fileUriOf(file.value);
+    if (uri !== undefined && uri !== file.value) {
+      const before = describe(file);
+      file.upgradedFrom = { tag: "FILE", value: file.value };
+      file.value = uri;
+      report(ctx, file, before);
+    }
     const form = firstChild(file, "FORM");
     if (!form) continue;
     const before = describe(form);
@@ -1645,6 +1654,18 @@ function restoreVendor(node: GedNode, tag: string): GedNode {
 
 function downgradeObje(node: GedNode, ctx: MigrateCtx): void {
   for (const file of childrenByTag(node, "FILE")) {
+    // A URI reference as the plain path 5.5.1 readers open — the one the
+    // file had, while the URI still says it.
+    if (file.value !== undefined) {
+      const from = file.upgradedFrom;
+      const path = from?.tag === "FILE" && from.value !== undefined && fileUriOf(from.value) === file.value ? from.value : filePathOf(file.value);
+      delete file.upgradedFrom;
+      if (path !== file.value) {
+        const before = describe(file);
+        file.value = path;
+        report(ctx, file, before);
+      }
+    }
     const form = firstChild(file, "FORM");
     if (!form) continue;
     const before = describe(form);

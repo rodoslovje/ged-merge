@@ -2979,4 +2979,10 @@ describe("createMediaRecord — the FORM a new media file gets", () => {
     expect(firstChild(firstChild(obje, "FILE")!, "FORM")?.value).toBe(form);
     expect(validateConformance(ds)).toEqual(before);
   });
+
+  it("writes a 7.0 FILE as a URI reference", () => {
+    const ds = buildDataset(parseGedcom(new TextEncoder().encode("0 HEAD\n1 GEDC\n2 VERS 7.0\n0 TRLR\n").buffer));
+    expect(firstChild(createMediaRecord(ds.records, "C:\\Scans\\grob 1.jpg", "7.0"), "FILE")!.value).toBe("file:///C:/Scans/grob%201.jpg");
+    expect(firstChild(createMediaRecord(ds.records, "C:\\Scans\\grob 1.jpg", "5.5.1"), "FILE")!.value).toBe("C:\\Scans\\grob 1.jpg");
+  });
 });

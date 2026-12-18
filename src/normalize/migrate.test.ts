@@ -683,6 +683,30 @@ describe("convertVersion — structures the conversion must leave valid", () => 
     expect(names()).toEqual(["NAME Ana /Novak/", "_MARNM Kos", "_MARNM Ana Marija /Horvat/"]);
   });
 
+  it("writes a media path as the URI reference 7.0's FILE is, and gives the path back", () => {
+    const { records, findings } = converted(
+      "5.5.1",
+      HEAD_551 + "0 @U1@ SUBM\n1 NAME Ana\n0 @O1@ OBJE\n1 FILE C:\\My Scans\\grob 1.jpg\n2 FORM jpg\n" +
+        "0 @O2@ OBJE\n1 FILE slike/Kranjč.jpg\n2 FORM jpg\n0 TRLR\n",
+      "7.0",
+    );
+    expect(findings).toEqual([]);
+    const file = (x: string) => firstChild(record(records, x), "FILE")!.value;
+    expect([file("@O1@"), file("@O2@")]).toEqual(["file:///C:/My%20Scans/grob%201.jpg", "slike/Kranjč.jpg"]);
+    convertVersion(records, "7.0", "5.5.1");
+    expect([file("@O1@"), file("@O2@")]).toEqual(["C:\\My Scans\\grob 1.jpg", "slike/Kranjč.jpg"]);
+  });
+
+  it("writes a 7.0 file: URI down as the plain path 5.5.1 readers open", () => {
+    const { records, findings } = converted(
+      "7.0",
+      HEAD_70 + "0 @U1@ SUBM\n1 NAME Ana\n0 @O1@ OBJE\n1 FILE file:///D:/Family%20photos/a.jpg\n2 FORM image/jpeg\n0 TRLR\n",
+      "5.5.1",
+    );
+    expect(findings).toEqual([]);
+    expect(firstChild(record(records, "@O1@"), "FILE")!.value).toBe("D:/Family photos/a.jpg");
+  });
+
   it("writes ages up in 7.0's exact grammar", () => {
     const { records, findings } = converted(
       "5.5.1",

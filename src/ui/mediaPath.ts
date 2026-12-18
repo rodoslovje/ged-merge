@@ -4,9 +4,18 @@
  * centralized here rather than re-implemented per call site.
  */
 
-/** Split a file path into its non-empty segments, treating `/` and `\` alike. */
+/** Split a file path into its non-empty segments, treating `/` and `\` alike,
+ *  and a 7.0 URI reference's escapes (`a%20b.jpg`) as the characters they
+ *  stand for. */
 export function pathSegments(filePath: string): string[] {
-  return filePath.replace(/\\/g, "/").split("/").filter(Boolean);
+  return filePath.replace(/\\/g, "/").split("/").filter(Boolean).map((seg) => {
+    if (!seg.includes("%")) return seg;
+    try {
+      return decodeURIComponent(seg);
+    } catch {
+      return seg;
+    }
+  });
 }
 
 /** The final path segment (filename), or the original string if it has none. */
