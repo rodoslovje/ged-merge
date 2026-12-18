@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { GedNode, Dataset } from "../gedcom/types";
 import type { RecordPatch } from "../ui/historyTypes";
 import { cloneNode, nodesEqual, recordLookup } from "../gedcom/node";
+import { VersionedMap } from "./versionedMap";
 import { baselineSteps, type SaveBaseline } from "../gedcom/fingerprint";
 import { displayName } from "../match/relatives";
 import {
@@ -60,10 +61,10 @@ export function useDirtyTracking() {
 
   // Raw-node snapshots taken at first-dirty time, used to detect when a record
   // has returned to its pre-edit state and to revert Remove from save.
-  const personSnapshots = useRef<Map<string, GedNode>>(new Map());
-  const familySnapshots = useRef<Map<string, GedNode>>(new Map());
+  const personSnapshots = useRef<Map<string, GedNode>>(new VersionedMap());
+  const familySnapshots = useRef<Map<string, GedNode>>(new VersionedMap());
   // Same, for shared top-level records (SOUR/OBJE) edited through an owner card.
-  const recordSnapshots = useRef<Map<string, SharedRecordSnapshot>>(new Map());
+  const recordSnapshots = useRef<Map<string, SharedRecordSnapshot>>(new VersionedMap());
 
   // Per record: how many *substantive* edit steps (hand edits, merges — any
   // patch not flagged `mechanical`) are currently applied to it. A dirty record
@@ -351,9 +352,9 @@ export function useDirtyTracking() {
     baseline.current = new Map();
     pendingBaseline.current = null;
     baselinePass.current = null;
-    personSnapshots.current = new Map();
-    familySnapshots.current = new Map();
-    recordSnapshots.current = new Map();
+    personSnapshots.current = new VersionedMap();
+    familySnapshots.current = new VersionedMap();
+    recordSnapshots.current = new VersionedMap();
     substantiveCounts.current = new Map();
     setChangedPersonIds(new Set());
     setChangedFamilyIds(new Set());
@@ -365,9 +366,9 @@ export function useDirtyTracking() {
     loadedPersonIds.current = new Set(dataset.individuals.keys());
     loadedFamilyIds.current = new Set(dataset.families.keys());
     takeBaseline(dataset);
-    personSnapshots.current = new Map();
-    familySnapshots.current = new Map();
-    recordSnapshots.current = new Map();
+    personSnapshots.current = new VersionedMap();
+    familySnapshots.current = new VersionedMap();
+    recordSnapshots.current = new VersionedMap();
     substantiveCounts.current = new Map();
     setChangedPersonIds(new Set());
     setChangedFamilyIds(new Set());
@@ -400,9 +401,9 @@ export function useDirtyTracking() {
     takeBaseline(dataset);
     loadedPersonIds.current = new Set(state.loadedPersonIds);
     loadedFamilyIds.current = new Set(state.loadedFamilyIds);
-    personSnapshots.current = new Map(state.personSnapshots);
-    familySnapshots.current = new Map(state.familySnapshots);
-    recordSnapshots.current = new Map(state.recordSnapshots ?? []);
+    personSnapshots.current = new VersionedMap(state.personSnapshots);
+    familySnapshots.current = new VersionedMap(state.familySnapshots);
+    recordSnapshots.current = new VersionedMap(state.recordSnapshots ?? []);
     // A cache from before the mechanical/substantive split carries no counts;
     // treating every changed record as substantive keeps that session's saves
     // stamping exactly as they would have when the cache was written.
@@ -432,15 +433,45 @@ export function useDirtyTracking() {
     };
   }
 
+  /** {@link serialize} for the workspace cache, its large parts apart: each
+   *  with a token that changes only when the part does, and read only when
+   *  the cache needs to write it (see `EditStateWrite`). */
+  function serializeParts() {
+    return {
+      rest: {
+        changedPersonIds: [...changedPersonIds],
+        changedFamilyIds: [...changedFamilyIds],
+        changedRecordIds: [...changedRecordIds],
+        substantiveIds: [...substantiveCounts.current] as [string, number][],
+      },
+      // The loaded ids are replaced, never changed in place: on a load, a
+      // save or a restore, and the person and family sets together.
+      baseline: {
+        token: loadedPersonIds.current as unknown,
+        read: () => ({ loadedPersonIds: [...loadedPersonIds.current], loadedFamilyIds: [...loadedFamilyIds.current] }),
+      },
+      snapshots: {
+        token: [personSnapshots, familySnapshots, recordSnapshots]
+          .map((ref) => (ref.current as VersionedMap<string, unknown>).token())
+          .join(" "),
+        read: () => ({
+          personSnapshots: [...personSnapshots.current] as [string, GedNode][],
+          familySnapshots: [...familySnapshots.current] as [string, GedNode][],
+          recordSnapshots: [...recordSnapshots.current] as [string, SharedRecordSnapshot][],
+        }),
+      },
+    };
+  }
+
   /** Advance the baseline after a successful save — the saved file becomes the
    *  new original, so all dirty tracking and snapshots start fresh. */
   function resetOnSave(dataset: Dataset) {
     loadedPersonIds.current = new Set(dataset.individuals.keys());
     loadedFamilyIds.current = new Set(dataset.families.keys());
     takeBaseline(dataset);
-    personSnapshots.current = new Map();
-    familySnapshots.current = new Map();
-    recordSnapshots.current = new Map();
+    personSnapshots.current = new VersionedMap();
+    familySnapshots.current = new VersionedMap();
+    recordSnapshots.current = new VersionedMap();
     substantiveCounts.current = new Map();
     setChangedPersonIds(new Set());
     setChangedFamilyIds(new Set());
@@ -473,5 +504,6 @@ export function useDirtyTracking() {
     resetOnSave,
     hydrate,
     serialize,
+    serializeParts,
   };
 }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { IDBFactory } from "fake-indexeddb";
+import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 
 /**
  * The IndexedDB workspace cache, run against fake-indexeddb. Losing unsaved
@@ -15,6 +15,7 @@ let idb: Idb;
 beforeEach(async () => {
   vi.resetModules();
   globalThis.indexedDB = new IDBFactory();
+  globalThis.IDBKeyRange = IDBKeyRange;
   idb = await import("./idb");
 });
 
@@ -207,5 +208,130 @@ describe("claimCache: one tab owns the cache", () => {
     withLocks(() => Promise.reject(Object.assign(new Error("no"), { name: "SecurityError" })));
     expect(await idb.claimCache()).toBe(true);
     expect(await idb.saveMainAndSession(mainFile(), session())).toBe(true);
+  });
+});
+
+describe("edit state in parts", () => {
+  type Write = import("./idb").EditStateWrite;
+  type Entry = import("../edit-state/useUndoRedo").UndoEntry;
+  const node = (v: string) => ({ level: 0, tag: "INDI", xref: "@I1@", value: v, children: [] });
+  const step = (tag: string): Entry => ({ mode: "edit", navigateTo: tag, patches: [] });
+
+  /** An edit state whose parts count how often they are read. */
+  function edit(over: Partial<{ baselineToken: unknown; snapToken: unknown; undo: Entry[]; redo: Entry[] }> = {}) {
+    const reads = { baseline: 0, snapshots: 0 };
+    const w: Write = {
+      rest: { changedPersonIds: ["@I1@"], changedFamilyIds: [], sortEligiblePersonIds: [] },
+      baseline: {
+        token: over.baselineToken ?? "b1",
+        read: () => (reads.baseline++, { loadedPersonIds: ["@I1@", "@I2@"], loadedFamilyIds: ["@F1@"] }),
+      },
+      snapshots: {
+        token: over.snapToken ?? "s1",
+        read: () => (reads.snapshots++, { personSnapshots: [["@I1@", node("before")]], familySnapshots: [], recordSnapshots: [] }),
+      },
+      undo: over.undo ?? [],
+      redo: over.redo ?? [],
+    };
+    return { w, reads };
+  }
+
+  /** The part keys in the session store. */
+  function partKeys(): Promise<string[]> {
+    return new Promise((resolve) => {
+      const open = indexedDB.open("gedmerge-session", 1);
+      open.onsuccess = () => {
+        const req = open.result.transaction("session").objectStore("session").getAllKeys();
+        req.onsuccess = () => {
+          open.result.close();
+          resolve((req.result as string[]).filter((k) => k.startsWith("part:")));
+        };
+      };
+    });
+  }
+
+  it("round-trips, put back together on load", async () => {
+    const a = step("a");
+    const b = step("b");
+    const { w } = edit({ undo: [a], redo: [b] });
+    expect(await idb.saveMainAndSession(mainFile(), session(), w)).toBe(true);
+    const es = (await idb.loadWorkspace()).session!.editState!;
+    expect(es.loadedPersonIds).toEqual(["@I1@", "@I2@"]);
+    expect(es.loadedFamilyIds).toEqual(["@F1@"]);
+    expect(es.personSnapshots).toEqual([["@I1@", node("before")]]);
+    expect(es.changedPersonIds).toEqual(["@I1@"]);
+    expect(es.undo).toEqual([a]);
+    expect(es.redo).toEqual([b]);
+    expect(es).not.toHaveProperty("parts");
+  });
+
+  it("writes a part again only when it changed, and each step once", async () => {
+    const a = step("a");
+    const first = edit({ undo: [a] });
+    await idb.saveMainAndSession(mainFile(), session(), first.w);
+    expect(first.reads).toEqual({ baseline: 1, snapshots: 1 });
+    const keysAfterFirst = await partKeys();
+
+    // An edit that changed neither part, with a new step on the stack.
+    const second = edit({ undo: [a, step("b")] });
+    await idb.saveMainAndSession(undefined, session(), second.w);
+    expect(second.reads).toEqual({ baseline: 0, snapshots: 0 });
+    const keys = await partKeys();
+    expect(keys).toEqual(expect.arrayContaining(keysAfterFirst)); // step a kept its key
+    expect(keys).toHaveLength(keysAfterFirst.length + 1);
+
+    // A new snapshot: that part alone is written again.
+    const third = edit({ undo: [a], snapToken: "s2" });
+    await idb.saveMainAndSession(undefined, session(), third.w);
+    expect(third.reads).toEqual({ baseline: 0, snapshots: 1 });
+    // The step that left the stack and the old snapshots are gone.
+    expect(await partKeys()).toHaveLength(3);
+    expect((await idb.loadWorkspace()).session!.editState!.undo).toEqual([a]);
+  });
+
+  it("a session with no edits, or clearing the cache, leaves no parts behind", async () => {
+    await idb.saveMainAndSession(mainFile(), session(), edit({ undo: [step("a")] }).w);
+    expect(await partKeys()).toHaveLength(3);
+    await idb.saveMainAndSession(undefined, session());
+    expect(await partKeys()).toHaveLength(0);
+    await idb.saveMainAndSession(undefined, session(), edit({ undo: [step("a")] }).w);
+    await idb.clearWorkspace();
+    expect(await partKeys()).toHaveLength(0);
+  });
+
+  it("after a reload, the first write starts the parts over", async () => {
+    await idb.saveMainAndSession(mainFile(), session(), edit({ undo: [step("a")] }).w);
+    await idb.loadWorkspace(); // as a reload does
+    const again = edit({ undo: [step("b")] });
+    await idb.saveMainAndSession(undefined, session(), again.w);
+    expect(again.reads).toEqual({ baseline: 1, snapshots: 1 });
+    expect(await partKeys()).toHaveLength(3);
+  });
+
+  it("a missing part drops the edit state, never the cached main", async () => {
+    await idb.saveMainAndSession(mainFile(), session(), edit().w);
+    const [key] = await partKeys();
+    await new Promise<void>((resolve) => {
+      const open = indexedDB.open("gedmerge-session", 1);
+      open.onsuccess = () => {
+        const tx = open.result.transaction("session", "readwrite");
+        tx.objectStore("session").delete(key);
+        tx.oncomplete = () => (open.result.close(), resolve());
+      };
+    });
+    const ws = await idb.loadWorkspace();
+    expect(ws.main?.fileName).toBe("tree.ged");
+    expect(ws.session?.mainFileName).toBe("tree.ged");
+    expect(ws.session?.editState).toBeUndefined();
+  });
+
+  it("still restores a session written before the parts, with its edit state inline", async () => {
+    await idb.saveMainAndSession(mainFile(), session());
+    const inline = {
+      loadedPersonIds: ["@I1@"], loadedFamilyIds: [], changedPersonIds: ["@I1@"], changedFamilyIds: [],
+      personSnapshots: [], familySnapshots: [], sortEligiblePersonIds: [], undo: [step("old")], redo: [],
+    };
+    await rawPut("session", "current", { ...session(), editState: inline, schema: 2 });
+    expect((await idb.loadWorkspace()).session?.editState).toEqual(inline);
   });
 });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { IDBFactory } from "fake-indexeddb";
+import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { buildDataset } from "../gedcom/builder";
 import { parseGedcom } from "../gedcom/parser";
 import { downloadOptions, serializeGedcom } from "../gedcom/serialize";
@@ -35,6 +35,7 @@ let timers: Map<number, () => void>;
 beforeEach(async () => {
   vi.resetModules();
   globalThis.indexedDB = new IDBFactory();
+  globalThis.IDBKeyRange = IDBKeyRange;
   storage = new Map();
   vi.stubGlobal("localStorage", {
     getItem: (k: string) => storage.get(k) ?? null,

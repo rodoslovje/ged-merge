@@ -8,7 +8,7 @@ import type { useDirtyTracking } from "../edit-state/useDirtyTracking";
 import type { useUndoRedo } from "../edit-state/useUndoRedo";
 import {
   claimCache, clearWorkspace, consumeFreshStart, deleteFile, loadWorkspace, requestPersistentStorage,
-  saveFile, saveMainAndSession, type StoredEditState, type StoredSession,
+  saveFile, saveMainAndSession, type EditStateWrite, type StoredEditState, type StoredSession,
 } from "./idb";
 
 /** localStorage key set while a cached main is being restored (see the
@@ -378,8 +378,16 @@ export function useWorkspacePersistence(opts: WorkspacePersistenceOptions) {
     if (main.status !== "loaded") return;
     const handle = window.setTimeout(async () => {
       const edited = editVersion !== cleanEditVersionRef.current; // dataset differs from the cached original
-      const editState: StoredEditState | undefined = edited
-        ? { ...dirty.serialize(), sortEligiblePersonIds: [...sortEligiblePersonIdsRef.current], ...undoRedo.serialize() }
+      // In parts, each written only when it changed (see `EditStateWrite`).
+      const editState: EditStateWrite | undefined = edited
+        ? (() => {
+            const parts = dirty.serializeParts();
+            return {
+              ...parts,
+              rest: { ...parts.rest, sortEligiblePersonIds: [...sortEligiblePersonIdsRef.current] },
+              ...undoRedo.serialize(),
+            };
+          })()
         : undefined;
       // Cache the main's *current* serialization (edited or original) — this
       // effect is the sole main writer. Re-serialize only when the dataset has
@@ -413,9 +421,8 @@ export function useWorkspacePersistence(opts: WorkspacePersistenceOptions) {
         mergeScope,
         rejectedDuplicates: Array.from(rejectedDuplicates),
         startId,
-        editState,
         savedAt: Date.now(),
-      });
+      }, editState);
       // A write that lands after the main was replaced says nothing about the
       // new main: marking that one cached would keep it from ever being written.
       if (mainDatasetRef.current !== mainDataset) return;
