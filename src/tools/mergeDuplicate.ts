@@ -13,6 +13,8 @@ import {
   INDI_CHILD_ORDER,
   RECORD_OWN_TAGS,
   detachChildFromFamily,
+  familiesNaming,
+  familyMembers,
   foldFamily,
   familyPointerHolders,
   individualsScope,
@@ -78,22 +80,24 @@ export function mergeDuplicate(
   // the names say — refused here too, so no path (a cluster chain, a pair made
   // by hand) can make anyone their own parent.
   if (closeKin(dataset, survivorId, removedId)) return [];
+  // A one-sided file can hold either half of a link alone: a family naming
+  // the person (`1 CHIL @I2@`) whose record names no family back. Every step
+  // below reads both halves, or such a family was missed — not snapshotted
+  // for undo, not inherited, and its other members stranded.
+  const survivorFams = linkedFamilies(dataset, survivor);
+  const removedFams = linkedFamilies(dataset, removed);
+  if (namedAsKin(dataset, [...survivorFams.all, ...removedFams.all], survivorId, removedId)) return [];
 
   // Snapshot every record that could change: both individuals, all their
   // families, and every member of those families (a re-point or a prune can
   // touch a spouse/sibling/child). No new records are created, so this set
   // covers every record the merge can mutate or delete.
   const indiIds = new Set<string>([survivorId, removedId]);
-  const famIds = new Set<string>([
-    ...survivor.spouseOf,
-    ...survivor.childOf,
-    ...removed.spouseOf,
-    ...removed.childOf,
-  ]);
+  const famIds = new Set<string>([...survivorFams.all, ...removedFams.all]);
   for (const fid of famIds) {
     const fam = dataset.families.get(fid);
     if (!fam) continue;
-    for (const m of [fam.husband, fam.wife, ...fam.children]) if (m) indiIds.add(m);
+    for (const m of familyMembers(dataset, fam)) indiIds.add(m);
   }
   // A one-sided file can link a person to one of those families from their own
   // side only (a FAMC the family never lists); a fold or prune unlinks them too.
@@ -147,9 +151,9 @@ export function mergeDuplicate(
   // 2. Parents: one either/or choice for the whole block — "main" keeps the
   //    survivor's own parent family, "incoming" swaps in the removed record's,
   //    "both" keeps both (the rare adoptive/step case).
-  const ownParentFams = [...(dataset.individuals.get(survivorId)?.childOf ?? [])];
+  const ownParentFams = [...new Set([...(dataset.individuals.get(survivorId)?.childOf ?? []), ...survivorFams.childOf])];
   const parents = parentsChoice(decision.fields, ownParentFams.length > 0);
-  for (const rFamId of [...removed.childOf]) {
+  for (const rFamId of removedFams.childOf) {
     const rFam = dataset.families.get(rFamId);
     if (!rFam) continue;
     if (!rFam.husband && !rFam.wife) {
@@ -170,6 +174,8 @@ export function mergeDuplicate(
   }
   if (parents === "incoming") {
     for (const famId of ownParentFams) {
+      // Both records children of one family: it is the incoming parents too.
+      if (removedFams.childOf.includes(famId)) continue;
       const fam = dataset.families.get(famId);
       if (fam) detachChildFromFamily(dataset, fam, survivorId);
     }
@@ -177,7 +183,7 @@ export function mergeDuplicate(
 
   // 3. Partners/children: re-point the removed record's marriages onto the
   //    survivor (unless the row is set to "main").
-  for (const rFamId of [...removed.spouseOf]) {
+  for (const rFamId of removedFams.spouseOf) {
     const rFam = dataset.families.get(rFamId);
     if (!rFam) continue;
     const base = `fam.${rFamId}`;
@@ -627,6 +633,42 @@ function isSubsetOf(part: GedNode, whole: GedNode): boolean {
 }
 
 // ── Relationship re-pointing ─────────────────────────────────────────────────
+
+/** A person's parent and spouse families, read from both sides: the links on
+ *  the person's own record and the families whose CHIL/HUSB/WIFE name them. */
+function linkedFamilies(dataset: Dataset, indi: Individual): { childOf: string[]; spouseOf: string[]; all: string[] } {
+  const childOf = new Set(indi.childOf);
+  const spouseOf = new Set(indi.spouseOf);
+  for (const famId of familiesNaming(dataset, indi.id)) {
+    const fam = dataset.families.get(famId);
+    if (!fam) continue;
+    if (fam.children.includes(indi.id)) childOf.add(famId);
+    if (fam.husband === indi.id || fam.wife === indi.id) spouseOf.add(famId);
+  }
+  return { childOf: [...childOf], spouseOf: [...spouseOf], all: [...new Set([...childOf, ...spouseOf])] };
+}
+
+/** Whether one of `famIds` holds the two as different people — partners, or
+ *  parent and child — by any half of a link. {@link closeKin} reads the
+ *  people's own links; this catches a family that names them one-sidedly. */
+function namedAsKin(dataset: Dataset, famIds: string[], aId: string, bId: string): boolean {
+  for (const famId of new Set(famIds)) {
+    const fam = dataset.families.get(famId);
+    if (!fam) continue;
+    const role = (id: string): "parent" | "child" | undefined => {
+      if (fam.husband === id || fam.wife === id) return "parent";
+      if (fam.children.includes(id)) return "child";
+      const indi = dataset.individuals.get(id);
+      if (indi?.spouseOf.includes(famId)) return "parent";
+      if (indi?.childOf.includes(famId)) return "child";
+      return undefined;
+    };
+    const a = role(aId);
+    const b = role(bId);
+    if (a && b && (a === "parent" || b === "parent")) return true;
+  }
+  return false;
+}
 
 /** Add the survivor as a child of `fam` (so it inherits the removed record's
  *  parents), with the reciprocal FAMC. Both lines take the removed record's
