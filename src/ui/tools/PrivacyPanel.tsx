@@ -104,7 +104,7 @@ export function PrivacyPanel({
       const d = new Date(); // one shared stamp so the .ged and its report sort together
       // In the version Save writes: a strict target converts the file.
       const version = downloadVersion(dataset, target);
-      prepareDownload(records, dataset, version, d); // UTF-8, stamped, complete
+      prepareDownload(records, dataset, version, d, undefined, false, target.strict); // UTF-8, stamped, complete
       downloadText(savedName(fileName, "ged", d), serializeGedcom(records, outputOptions(dataset, version)));
       downloadText(savedName(fileName, "report.txt", d), privacyReportText(report.flagged, options));
     });

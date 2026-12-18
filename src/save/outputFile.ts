@@ -3,7 +3,7 @@ import { submitterFields, type Submitter } from "../gedcom/newFile";
 import { firstChild } from "../gedcom/node";
 import { languageNameOf, languageTagOf } from "../gedcom/languageId";
 import { conformingXref, xrefConforms } from "../gedcom/xrefShape";
-import { relevelRecords } from "../gedcom/mediaForm";
+import { hangMediaLinesUnderFile, relevelRecords } from "../gedcom/mediaForm";
 import { downloadOptions, ensureUtf8Charset, stampHeadSource, type SerializeOptions } from "../gedcom/serialize";
 import type { Dataset, GedNode } from "../gedcom/types";
 import { migrateVersion, versionFamily, type VersionFamily } from "../normalize/migrate";
@@ -224,6 +224,48 @@ function renameXrefs(records: GedNode[], to70: boolean, note: (before: string, a
   });
 }
 
+/** The version `records`' header declares, as written (`5.5`, `5.5.5`). */
+export function declaredVersion(records: GedNode[]): string | undefined {
+  const head = records.find((r) => r.tag === "HEAD");
+  const gedc = head && firstChild(head, "GEDC");
+  return (gedc && firstChild(gedc, "VERS")?.value?.trim()) || undefined;
+}
+
+/** Whether a strict 5.5.1 download of `records` restates an older 5.5.x
+ *  file (5.5, or the 5.5.5 revision) as 5.5.1 — see {@link restateAs551}.
+ *  A file kept with its variations keeps the version it declares. */
+export function restatesAs551(records: GedNode[], version: OutputVersion, strict: boolean): boolean {
+  return strict && version === "5.5.1" && /^5\.5(?:\.5)?$/.test(declaredVersion(records) ?? "");
+}
+
+/**
+ * A 5.5 or 5.5.5 file written as strict 5.5.1: the app reads all three as
+ * one family, so no conversion runs, but the header must say 5.5.1 (and
+ * lose 5.5.5's `FORM.VERS`), and a 5.5 media link or record's `FORM`/`TITL`
+ * beside its `FILE` moves under it. The lines rewritten, as `convertVersion`
+ * lists them.
+ */
+function restateAs551(records: GedNode[]): string[] {
+  const changes: string[] = [];
+  const note = (before: string, after: string) => changes.push(`${before} → ${after}`);
+  const declared = declaredVersion(records);
+  const gedc = firstChild(records.find((r) => r.tag === "HEAD")!, "GEDC")!;
+  const vers = firstChild(gedc, "VERS")!;
+  note(`GEDC.VERS ${vers.value}`, "GEDC.VERS 5.5.1");
+  vers.value = "5.5.1";
+  const form = firstChild(gedc, "FORM");
+  if (form) dropChildren(form, ["VERS"], note);
+  if (declared === "5.5") {
+    walkNodes(records, (node) => {
+      if (node.tag !== "OBJE" || !node.children.some((c) => c.tag === "FILE")) return;
+      for (const moved of hangMediaLinesUnderFile(node)) {
+        note(`OBJE.${moved.tag} ${moved.value ?? ""}`.trim(), `OBJE.FILE.${moved.tag} ${moved.value ?? ""}`.trim());
+      }
+    });
+  }
+  return changes;
+}
+
 export function convertVersion(records: GedNode[], from: OutputVersion, to: OutputVersion): string[] {
   const changes: string[] = [];
   if (from === to) return changes;
@@ -372,6 +414,8 @@ export function prepareDownload(
   date: Date = new Date(),
   author?: Submitter,
   keepResearch = false,
+  /** A strict target: a 5.5 or 5.5.5 file is restated as 5.5.1. */
+  strict = false,
 ): PreparedDownload {
   const from = ownVersion(ds);
   if (!keepResearch) dropResearchNotes(records);
@@ -381,7 +425,8 @@ export function prepareDownload(
   // The program that wrote the file, before the stamp below names GED Merge.
   const headSour = firstChild(records.find((r) => r.tag === "HEAD") ?? line("HEAD"), "SOUR")?.value;
   const fixes = completeStructure(records, version, true, author);
-  const conversion = from === version ? null : convertVersion(records, from, version);
+  const restated = from === version && restatesAs551(records, version, strict) ? restateAs551(records) : null;
+  const conversion = from === version ? (restated?.length ? restated : null) : convertVersion(records, from, version);
   ensureUtf8Charset(records, { version, charset: ds.charset });
   stampHeadSource(records, { version }, date);
   if (version === "7.0") writeSchema(records, headSour);
