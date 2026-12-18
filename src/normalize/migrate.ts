@@ -10,6 +10,7 @@ import { allowsChild, enumValuesAt } from "../tools/conformance/allows";
 import { languageNameOf, languageTagOf } from "../gedcom/languageId";
 import { isHtmlNote } from "../gedcom/noteHtml";
 import { walkNodes } from "./walk";
+import { formatAge, parseAge } from "../gedcom/ageValue";
 
 /**
  * GEDCOM version migration: rewrite the compare file's version-specific
@@ -872,7 +873,9 @@ function signedYear(datePart: string): number | undefined {
  *  keyword, title-cased, as the age's PHRASE). */
 const AGE_KEYWORDS: Record<string, string> = { CHILD: "< 8y", INFANT: "< 1y", STILLBORN: "0y" };
 
-/** 5.5.1 age keywords → bounded 7.0 ages; normalize unit casing and bare years. */
+/** 5.5.1 age keywords → bounded 7.0 ages; any other age in 7.0's exact
+ *  grammar (`12Y3M` → `12y 3m`, `<5y` → `< 5y`, a bare number → years).
+ *  Words the grammar cannot read stay as written, for the health check. */
 function upgradeAge(node: GedNode, ctx: MigrateCtx): void {
   const original = node.value!;
   const keyword = original.trim().toUpperCase();
@@ -881,10 +884,8 @@ function upgradeAge(node: GedNode, ctx: MigrateCtx): void {
   if (bounded) {
     value = bounded;
   } else {
-    value = original
-      .trim()
-      .replace(/(\d+)\s*([YMWD])/gi, (_m, n: string, u: string) => `${n}${u.toLowerCase()}`)
-      .replace(/^([<>]?\s*)(\d+)$/, "$1$2y"); // bare number means years
+    const age = parseAge(original);
+    value = age ? formatAge(age, "7.0") : original;
   }
   if (value === original) return;
   const before = describe(node);

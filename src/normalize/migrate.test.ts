@@ -644,6 +644,19 @@ describe("convertVersion — structures the conversion must leave valid", () => 
     return { records: ds.records, changes, findings: validateConformance({ records: ds.records }) };
   }
 
+  it("writes ages up in 7.0's exact grammar", () => {
+    const { records, findings } = converted(
+      "5.5.1",
+      HEAD_551 + "0 @U1@ SUBM\n1 NAME Ana\n0 @I1@ INDI\n1 BIRT\n2 AGE 12y3m\n1 DEAT\n2 AGE <5y\n1 BURI\n2 AGE 12Y\n1 CHR\n2 AGE > 1y  2d\n1 CREM\n2 AGE about forty\n0 TRLR\n",
+      "7.0",
+    );
+    const indi = record(records, "@I1@");
+    expect(["BIRT", "DEAT", "BURI", "CHR", "CREM"].map((t) => findByPath(indi, [t, "AGE"])!.value))
+      .toEqual(["12y 3m", "< 5y", "12y", "> 1y 2d", "about forty"]);
+    // Only the words no grammar reads are left for the health check.
+    expect(findings.map((i) => `${i.messageKey.split(".").pop()} ${i.sample}`)).toEqual(["badAge about forty"]);
+  });
+
   it("migrates the submitter record up: shared note, inline media, RIN", () => {
     const { records, changes, findings } = converted(
       "5.5.1",
