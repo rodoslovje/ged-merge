@@ -6,6 +6,7 @@ export const hr = {
   "error.retry": "Pokušaj ponovno",
   "error.reload": "Ponovno učitaj",
   "error.details": "Pojedinosti pogreške",
+  "error.close": "Zatvori",
   "pwa.updateAvailable": "Dostupna je nova verzija.",
   "pwa.reload": "Ponovno učitaj",
   "pwa.dismiss": "Odbaci",

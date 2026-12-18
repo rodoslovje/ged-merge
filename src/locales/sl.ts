@@ -6,6 +6,7 @@ export const sl = {
   "error.retry": "Poskusi znova",
   "error.reload": "Ponovno naloži",
   "error.details": "Podrobnosti napake",
+  "error.close": "Zapri",
   "pwa.updateAvailable": "Na voljo je nova različica.",
   "pwa.reload": "Ponovno naloži",
   "pwa.dismiss": "Opusti",

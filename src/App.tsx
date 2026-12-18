@@ -2572,8 +2572,25 @@ function AppContent() {
   // full-page tree views, so they're built once here. The User's Guide and the
   // Privacy/Terms pages are standalone static pages (opened from the footer),
   // not in-app modals.
+  // A dialog that throws is replaced by the error message in its place, with a
+  // Close that shuts every app dialog — the rest of the app, and the work in it,
+  // stays mounted (an error reaching the root boundary would unmount it all).
+  const closeAppModals = () => {
+    setShowShortcuts(false);
+    setShowQuickNote(false);
+    setShowGlobalSearch(false);
+    setShowSettings(false);
+    setPreview(null);
+  };
   const appModals = (
-    <>
+    <ErrorBoundary
+      resetKey={mainLoadGen}
+      fallback={(error, reset) => (
+        <div className="modal-overlay">
+          <ErrorFallback error={error} reset={reset} onClose={() => { closeAppModals(); reset(); }} />
+        </div>
+      )}
+    >
       <ShortcutsModal
         isOpen={showShortcuts}
         onClose={() => setShowShortcuts(false)}
@@ -2652,7 +2669,7 @@ function AppContent() {
           {saveToast}
         </div>
       )}
-    </>
+    </ErrorBoundary>
   );
 
   // Panel is forced open whenever Merge mode has no matches yet; otherwise
@@ -2920,10 +2937,16 @@ function AppContent() {
   // and footer around the tree so the page never feels detached from the rest
   // of the app. Not on a phone: the shell is a fixed frame around a canvas that
   // wants every pixel, and the view's own Back button is one tap from it.
+  // A chart that throws shows the error in its place; the header (and Back)
+  // stay, and so does the app beneath with all unsaved work. Another person or
+  // chart resets it.
+  const overlayKey = `${mainLoadGen}|${treeView?.mainId ?? ""}|${treeView?.compareId ?? ""}|${chartsRootId ?? ""}`;
   const wrapTree = (content: React.ReactNode) => (
     <div className="app tree-shell">
       {!phone && appHeader(true)}
-      {content}
+      <ErrorBoundary resetKey={overlayKey} fallback={(error, reset) => <ErrorFallback error={error} reset={reset} onClose={goBackPage} />}>
+        {content}
+      </ErrorBoundary>
       {appFooter}
       {appModals}
     </div>

@@ -6,6 +6,7 @@ export const en = {
   "error.retry": "Try again",
   "error.reload": "Reload app",
   "error.details": "Error details",
+  "error.close": "Close",
   "pwa.updateAvailable": "A new version is available.",
   "pwa.reload": "Reload",
   "pwa.dismiss": "Dismiss",
