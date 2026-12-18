@@ -1,6 +1,6 @@
 import type { GedNode } from "../../gedcom/types";
 import { memoOnContent } from "../../gedcom/edit/cache";
-import { childrenByTag, childText, cloneNode, firstChild, nodeFingerprint } from "../../gedcom/node";
+import { childrenByTag, childText, cloneNode, firstChild, mergeSubLines, nodeFingerprint } from "../../gedcom/node";
 import { hangAgencyUnderData } from "../../gedcom/edit/sources";
 import {
   EVENT_CHILD_ORDER,
@@ -536,6 +536,10 @@ export function toStandardCoverage(
   const plac = firstChild(rec, "PLAC");
   const date = firstChild(rec, "DATE");
   if (!plac?.value?.trim() && !date?.value?.trim()) return undefined;
+  // A flat line carrying lines of its own (a place's coordinates, a note) is
+  // left where it is: the coverage takes only its text, and the lines under it
+  // would be deleted with it.
+  if (plac?.children.length || date?.children.length) return undefined;
   // A record that already states its coverage keeps it (see
   // applyStandardCoverage), so the flat lines are not restated there: they
   // may go only when the coverage already says what they say. A place or a
@@ -1549,8 +1553,9 @@ export function reshapeSources(
           fields.agency,
         );
       if (std && !hadCoverage) {
-        if (flatPlace) spliceChild(hit.rec, flatPlace);
-        if (flatDate) spliceChild(hit.rec, flatDate);
+        // Not one carrying lines of its own: they have no place in coverage.
+        if (flatPlace && !flatPlace.children.length) spliceChild(hit.rec, flatPlace);
+        if (flatDate && !flatDate.children.length) spliceChild(hit.rec, flatDate);
       }
       if (!std) {
         fillField(hit.rec, "AGNC", fields.agency);
@@ -1780,6 +1785,7 @@ export function reshapeSources(
         if (duplicate && quayFor && !firstChild(duplicate, "QUAY")) {
           duplicate.children.push({ level: duplicate.level + 1, tag: "QUAY", value: quayFor, children: [] });
         }
+        if (duplicate) foldCitation(duplicate, citation);
         if (container !== hit.container || twin) {
           if (!twin) spliceChild(hit.container, citation);
           if (!duplicate) {
@@ -1817,11 +1823,8 @@ export function reshapeSources(
             (c) => c.value?.trim() === sourceXref && (childText(c, "PAGE") ?? "") === (citedPage ?? ""),
           );
           if (existing) {
-            // Folds into the citation already there; carry its QUAY over.
-            const quay = childText(stale, "QUAY");
-            if (quay && !firstChild(existing, "QUAY")) {
-              existing.children.push({ level: existing.level + 1, tag: "QUAY", value: quay, children: [] });
-            }
+            // Folds into the citation already there, with all it says.
+            foldCitation(existing, stale);
           } else {
             relevel(stale, container.level + 1);
             insertOrdered(container, stale, order);
@@ -1860,4 +1863,24 @@ export function reshapeSources(
   }
 
   return { records: clone, counts };
+}
+/** Lines a citation holds once: the kept citation's own stands. */
+const ONE_PER_CITATION = new Set(["PAGE", "QUAY", "EVEN"]);
+
+/**
+ * Fold a citation that is dropped as a copy of `into` (the same source and
+ * page) into it, so what only the dropped one says — a transcript under
+ * `DATA`, a note, a media link — is kept rather than deleted with it.
+ */
+export function foldCitation(into: GedNode, dropped: GedNode): void {
+  for (const line of dropped.children) {
+    const own = firstChild(into, line.tag);
+    if (own && ONE_PER_CITATION.has(line.tag)) continue;
+    if (own && line.tag === "DATA") {
+      // One `DATA`, its `DATE` once; the transcripts (`TEXT`) both keep.
+      mergeSubLines(own, { ...line, children: line.children.filter((c) => c.tag !== "DATE" || !firstChild(own, "DATE")) });
+      continue;
+    }
+    mergeSubLines(into, { ...dropped, children: [line] });
+  }
 }

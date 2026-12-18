@@ -6,6 +6,9 @@ import { reportTotals } from "../merge/merge";
 import { renameXref } from "../tools/recordRewrite";
 import { buildSavePreview, type SavePreviewInput } from "./buildSavePreview";
 import { diffRecord } from "./recordDiff";
+import { prepareDownload } from "./outputFile";
+import { serializeGedcom } from "../gedcom/serialize";
+import { applyRecordPatches } from "../ui/historyTypes";
 
 const FILE =
   "0 HEAD\n1 GEDC\n2 VERS 7.0\n" +
@@ -85,5 +88,41 @@ describe("a renamed record in the save preview", () => {
     const totals = reportTotals(preview.report);
     expect(totals.newRecords).toBe(1);
     expect(totals.removedRecords).toBe(1);
+  });
+});
+
+describe("renaming the submitter the header names", () => {
+  const text = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SUBM @sub1@\n0 @sub1@ SUBM\n1 NAME Ana\n0 @I1@ INDI\n1 NAME A /B/\n0 TRLR\n";
+  const load = () => buildDataset(parseGedcom(new TextEncoder().encode(text).buffer));
+  const head = (ds: ReturnType<typeof load>) => ds.records.find((r) => r.tag === "HEAD")!;
+
+  it("points the header at the new id", () => {
+    const ds = load();
+    renameXref(ds, "@sub1@", true);
+    const subm = ds.records.find((r) => r.tag === "SUBM")!;
+    expect(head(ds).children.find((c) => c.tag === "SUBM")!.value).toBe(subm.xref);
+    expect(subm.xref).not.toBe("@sub1@");
+  });
+
+  it("is saved without an empty submitter beside the real one, after an undo too", () => {
+    const ds = load();
+    const patches = renameXref(ds, "@sub1@", true);
+    applyRecordPatches(ds, patches, "undo");
+    prepareDownload(ds.records, ds, "7.0", new Date(0));
+    const out = serializeGedcom(ds.records);
+    expect(out.match(/^0 @[^@]+@ SUBM$/gm)).toHaveLength(1);
+    expect(out).toContain("1 SUBM @sub1@");
+  });
+});
+
+describe("a 5.5.1 header naming a submitter id that is gone", () => {
+  it("is pointed at the file's submitter rather than given an empty one", () => {
+    const ds = buildDataset(parseGedcom(new TextEncoder().encode(
+      "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n1 SUBM @SUB1@\n0 @sub1@ SUBM\n1 NAME Ana\n0 TRLR\n",
+    ).buffer));
+    prepareDownload(ds.records, ds, "5.5.1", new Date(0));
+    const out = serializeGedcom(ds.records);
+    expect(out.match(/^0 @[^@]+@ SUBM$/gm)).toEqual(["0 @sub1@ SUBM"]);
+    expect(out).toContain("1 SUBM @sub1@");
   });
 });

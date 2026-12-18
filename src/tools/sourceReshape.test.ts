@@ -4125,3 +4125,29 @@ describe("Arolsen Archives", () => {
     expect(await fetchBookMeta("arolsen", recognizeSourceUrl(FILE)!.bookUrl, async () => empty)).toBeUndefined();
   });
 });
+
+describe("two citations of one page folded into one", () => {
+  it("keeps the dropped one's transcript and note", () => {
+    const { text } = applyAll(
+      `0 HEAD\n1 GEDC\n2 VERS 5.5.1\n0 @I1@ INDI\n1 NAME A /B/\n1 BIRT\n2 DATE 1 JAN 1850\n` +
+        `2 SOUR ${BOOK}/?pg=215\n3 PAGE 215\n2 SOUR ${BOOK}/?pg=215\n3 DATA\n4 TEXT Baptized Janez son of Marko\n3 NOTE godfather Peter Kos\n0 TRLR\n`,
+    );
+    const birth = text.slice(text.indexOf("1 BIRT"), text.indexOf("0 @", text.indexOf("1 BIRT")));
+    expect(birth.match(/^2 SOUR /gm)).toHaveLength(1);
+    expect(birth).toContain("4 TEXT Baptized Janez son of Marko");
+    expect(birth).toContain("3 NOTE godfather Peter Kos");
+  });
+});
+
+describe("restating a source's flat place and period as coverage", () => {
+  it("leaves a flat PLAC carrying coordinates and a note where it is", async () => {
+    const { toStandardCoverage } = await import("./sourceReshape/apply");
+    const ds = dataset(
+      "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n0 @S1@ SOUR\n1 TITL Krstna knjiga Kranj\n1 PLAC Kranj\n2 MAP\n3 LATI N46.2\n3 LONG E14.3\n2 NOTE parish seat\n1 DATE 1800-1850\n0 TRLR\n",
+    );
+    const rec = ds.records.find((r) => r.xref === "@S1@")!;
+    toStandardCoverage(rec, "BIRT");
+    const text = serializeGedcom([rec]);
+    expect(text).toContain("1 PLAC Kranj\n2 MAP\n3 LATI N46.2\n3 LONG E14.3\n2 NOTE parish seat\n");
+  });
+});

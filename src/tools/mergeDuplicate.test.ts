@@ -753,3 +753,39 @@ describe("mergeDuplicate honours the row choices for shared notes, external ids 
     expect(out).toContain("1 NO MARR");
   });
 });
+
+describe("mergeDuplicate with one-sided family links", () => {
+  it("lets the survivor inherit a parent family that names only the removed record, and undo restores it", () => {
+    const text = wrap(
+      "0 @I1@ INDI\n1 NAME Oce /N/\n1 SEX M\n1 FAMS @F1@\n0 @I2@ INDI\n1 NAME Janez /N/\n1 SEX M\n" +
+        "0 @I3@ INDI\n1 NAME Ana /N/\n1 SEX F\n1 FAMC @F1@\n0 @I5@ INDI\n1 NAME Janez /N/\n1 SEX M\n" +
+        "0 @F1@ FAM\n1 HUSB @I1@\n1 CHIL @I3@\n1 CHIL @I2@\n",
+    );
+    const ds = dataset(text);
+    const before = serializeGedcom(ds.records);
+    const patches = mergeDuplicate(ds, "@I5@", "@I2@", decide({}), tr);
+    expect(ds.families.get("@F1@")!.children).toContain("@I5@");
+    expect(ds.individuals.get("@I5@")!.childOf).toContain("@F1@");
+    applyRecordPatches(ds, patches, "undo");
+    expect(serializeGedcom(ds.records)).toBe(before);
+  });
+
+  it("refuses a pair a family names as parent and child from its side alone", () => {
+    const ds = dataset(wrap(
+      "0 @I1@ INDI\n1 NAME Janez /N/\n1 SEX M\n0 @I3@ INDI\n1 NAME Janez /N/\n1 SEX M\n" +
+        "0 @I4@ INDI\n1 NAME Oce /N/\n1 SEX M\n0 @F4@ FAM\n1 HUSB @I4@\n1 WIFE @I1@\n1 CHIL @I3@\n",
+    ));
+    expect(mergeDuplicate(ds, "@I3@", "@I1@", decide({}), tr)).toEqual([]);
+  });
+
+  it("keeps the survivor in its parents' family when both records are children of it and Parents is Incoming", () => {
+    const ds = dataset(wrap(
+      "0 @F@ INDI\n1 NAME Oce /N/\n1 SEX M\n1 FAMS @F1@\n0 @M@ INDI\n1 NAME Mati /N/\n1 SEX F\n1 FAMS @F1@\n" +
+        "0 @I1@ INDI\n1 NAME Janez /N/\n1 SEX M\n1 FAMC @F1@\n0 @I2@ INDI\n1 NAME Janez /N/\n1 SEX M\n1 FAMC @F1@\n" +
+        "0 @F1@ FAM\n1 HUSB @F@\n1 WIFE @M@\n1 CHIL @I1@\n1 CHIL @I2@\n",
+    ));
+    mergeDuplicate(ds, "@I1@", "@I2@", decide({ parents: "incoming" }), tr);
+    expect(ds.individuals.get("@I1@")!.childOf).toEqual(["@F1@"]);
+    expect(ds.families.get("@F1@")!.children).toEqual(["@I1@"]);
+  });
+});
