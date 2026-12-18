@@ -4125,3 +4125,16 @@ describe("Arolsen Archives", () => {
     expect(await fetchBookMeta("arolsen", recognizeSourceUrl(FILE)!.bookUrl, async () => empty)).toBeUndefined();
   });
 });
+
+describe("two citations of one page folded into one", () => {
+  it("keeps the dropped one's transcript and note", () => {
+    const { text } = applyAll(
+      `0 HEAD\n1 GEDC\n2 VERS 5.5.1\n0 @I1@ INDI\n1 NAME A /B/\n1 BIRT\n2 DATE 1 JAN 1850\n` +
+        `2 SOUR ${BOOK}/?pg=215\n3 PAGE 215\n2 SOUR ${BOOK}/?pg=215\n3 DATA\n4 TEXT Baptized Janez son of Marko\n3 NOTE godfather Peter Kos\n0 TRLR\n`,
+    );
+    const birth = text.slice(text.indexOf("1 BIRT"), text.indexOf("0 @", text.indexOf("1 BIRT")));
+    expect(birth.match(/^2 SOUR /gm)).toHaveLength(1);
+    expect(birth).toContain("4 TEXT Baptized Janez son of Marko");
+    expect(birth).toContain("3 NOTE godfather Peter Kos");
+  });
+});
