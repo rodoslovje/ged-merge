@@ -657,6 +657,37 @@ describe("convertVersion — structures the conversion must leave valid", () => 
     expect(findings.map((i) => `${i.messageKey.split(".").pop()} ${i.sample}`)).toEqual(["badAge about forty"]);
   });
 
+  it("writes a citation's role up as 7.0's: capitals, the role its words name, or OTHER", () => {
+    const { records, findings } = converted(
+      "5.5.1",
+      HEAD_551 + "0 @U1@ SUBM\n1 NAME Ana\n0 @S1@ SOUR\n1 TITL Register\n0 @I1@ INDI\n1 BIRT\n" +
+        "2 SOUR @S1@\n3 EVEN BIRT\n4 ROLE (godfather)\n2 SOUR @S1@\n3 EVEN BIRT\n4 ROLE (midwife)\n" +
+        "2 SOUR @S1@\n3 EVEN BIRT\n4 ROLE Husb\n2 SOUR text citation\n3 EVEN BIRT\n4 ROLE (witness at the font)\n0 TRLR\n",
+      "7.0",
+    );
+    expect(findings).toEqual([]);
+    const roles = record(records, "@I1@").children[0].children.map((sour) => {
+      const role = findByPath(sour, ["EVEN", "ROLE"])!;
+      return `${role.value}${childValue(role, "PHRASE") ? ` / ${childValue(role, "PHRASE")}` : ""}`;
+    });
+    expect(roles).toEqual(["GODP / godfather", "OTHER / midwife", "HUSB", "OTHER / witness at the font"]);
+    // And down again, the words as they were.
+    const down = convertVersion(records, "7.0", "5.5.1");
+    expect(down.length).toBeGreaterThan(0);
+    expect(record(records, "@I1@").children[0].children.map((sour) => findByPath(sour, ["EVEN", "ROLE"])!.value))
+      .toEqual(["(godfather)", "(midwife)", "HUSB", "(witness at the font)"]);
+  });
+
+  it("keeps a 7.0 inline note's citations as _NOTE_SOUR in 5.5.1, and back", () => {
+    const text = HEAD_70 + "0 @U1@ SUBM\n1 NAME Ana\n0 @S1@ SOUR\n1 TITL Register\n0 @I1@ INDI\n1 NOTE Born at home\n2 SOUR @S1@\n3 PAGE 4\n0 TRLR\n";
+    const { records, findings } = converted("7.0", text, "5.5.1");
+    expect(findings).toEqual([]);
+    const note = firstChild(record(records, "@I1@"), "NOTE")!;
+    expect(note.children.map((c) => `${c.tag} ${c.value}`)).toEqual(["_NOTE_SOUR @S1@"]);
+    convertVersion(records, "5.5.1", "7.0");
+    expect(note.children.map((c) => `${c.tag} ${c.value}`)).toEqual(["SOUR @S1@"]);
+  });
+
   it("migrates the submitter record up: shared note, inline media, RIN", () => {
     const { records, changes, findings } = converted(
       "5.5.1",

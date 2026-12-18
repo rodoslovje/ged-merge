@@ -542,8 +542,9 @@ function upgrade(records: GedNode[], ctx: MigrateCtx): void {
       report(ctx, node, before);
     } else if (node.tag === "OBJE" && node.children.length > 0) {
       upgradeObje(node, ctx);
-    } else if (node.tag === "SOUR" && node.level > 0 && !isPointer(node.value?.trim())) {
-      upgradeTextCitation(node, ctx);
+    } else if (node.tag === "SOUR" && node.level > 0) {
+      if (!isPointer(node.value?.trim())) upgradeTextCitation(node, ctx);
+      upgradeCitationRoles(node, ctx);
     } else if (node.tag === "SEX" && node.value !== undefined) {
       const letter = { MALE: "M", FEMALE: "F", UNKNOWN: "U" }[node.value.trim().toUpperCase()];
       if (letter && node.value !== letter) {
@@ -608,7 +609,7 @@ function upgradeExtensionNode(node: GedNode, ctx: MigrateCtx): boolean {
   // NOTE_DOWNGRADES) are 7.0 structures again.
   if ((node.tag === "NOTE" || node.tag === "SNOTE") && !isPointer(node.value)) {
     for (const c of node.children) {
-      const up = NOTE_UPGRADES[c.tag];
+      const up = NOTE_UPGRADES[c.tag] ?? (c.tag === NOTE_CITATION_EXTENSION ? "SOUR" : undefined);
       if (up) report(ctx, retag(c, up), `${node.tag}.${describe(c)}`);
     }
     return false;
@@ -1320,6 +1321,10 @@ function downgrade(records: GedNode[], ctx: MigrateCtx): void {
     if (node.tag === "NOTE" && !isPointer(node.value)) {
       for (const c of node.children) {
         if (c.tag in NOTE_DOWNGRADES) report(ctx, retag(c, NOTE_DOWNGRADES[c.tag]), `NOTE.${describe(c)}`);
+        // 5.5.1's inline note cites nothing (its note record still does): a
+        // 7.0 note's citation is kept under the extension a note pointer's
+        // already uses, and comes back on the way up.
+        else if (c.tag === "SOUR" && node.level > 0) report(ctx, retag(c, NOTE_CITATION_EXTENSION), `NOTE.${describe(c)}`);
       }
     }
     // Every pointer line, whatever it names: 5.5.1 has no `SNOTE` tag, so one
@@ -1336,7 +1341,8 @@ function downgrade(records: GedNode[], ctx: MigrateCtx): void {
       downgradeAsso(node, ctx);
     } else if (node.tag === "EXID" && node.level > 0) {
       downgradeExid(node, ctx);
-    } else if (node.tag === "SOUR" && node.level > 0 && isPointer(node.value)) {
+    } else if (node.tag === "SOUR" && node.level > 0) {
+      // A citation of no record (@VOID@) may have become text already.
       downgradeCitationRoles(node, ctx);
     } else if (node.tag === "OBJE" && node.children.length > 0) {
       downgradeObje(node, ctx);
@@ -1454,6 +1460,36 @@ function downgradeAsso(node: GedNode, ctx: MigrateCtx): void {
   role.value = phraseNode?.value || ROLE_TO_RELA[enumToken] || role.value;
   if (phraseNode) role.children = role.children.filter((c) => c !== phraseNode);
   report(ctx, role, before);
+}
+
+/**
+ * A citation's role in the event it cites (`SOUR.EVEN.ROLE`), the way up:
+ * 7.0 spells its roles in capitals and writes any other as `OTHER` with the
+ * words as its `PHRASE`. 5.5.1's `(godfather)` is the role its words name
+ * where there is one (`GODP`, the words kept on the `PHRASE` as the
+ * association's are), else `OTHER`.
+ */
+function upgradeCitationRoles(citation: GedNode, ctx: MigrateCtx): void {
+  const set = enumValuesAt("7.0", ["INDI", "SOUR", "EVEN", "ROLE"]) ?? [];
+  for (const even of childrenByTag(citation, "EVEN")) {
+    for (const role of childrenByTag(even, "ROLE")) {
+      const value = role.value?.trim() ?? "";
+      if (!value || value.startsWith("_") || set.includes(value)) continue;
+      const before = `EVEN.${describe(role)}`;
+      const hit = set.find((v) => v.toLowerCase() === value.toLowerCase());
+      if (hit) {
+        role.value = hit;
+      } else {
+        const text = /^\((.*)\)$/.exec(value)?.[1].trim() ?? value;
+        const known = RELA_TO_ROLE[text.toLowerCase()];
+        role.value = known ?? "OTHER";
+        const phrase = known ? (text !== ROLE_TO_RELA[known] ? text : undefined) : text;
+        if (phrase && !firstChild(role, "PHRASE")) role.children.unshift(plain("PHRASE", phrase));
+      }
+      ctx.changed++;
+      ctx.onChange(before, `EVEN.${describe(role)}`);
+    }
+  }
 }
 
 /**
