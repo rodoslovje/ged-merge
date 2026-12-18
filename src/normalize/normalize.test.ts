@@ -1437,6 +1437,15 @@ describe("formatGedDate (numeric output)", () => {
     }
   });
 
+  it("keeps a dual year of four digits, as of two", () => {
+    const profile = inferDateProfile(["20.02.1989"]);
+    expect(formatGedDate(parseDate("5 FEB 1700/1701"), profile)).toBe("5 FEB 1700/1701");
+    expect(formatGedDate(parseDate("5 FEB 1700/01"), profile)).toBe("5 FEB 1700/01");
+    expect(entryDate("5 FEB 1700/1701", profile, "DMY")).toBe("5 FEB 1700/1701");
+    // A bare year range is still a range, not a dual year.
+    expect(entryDate("1785/1810", profile, "DMY")).toBe("BET 1785 AND 1810");
+  });
+
   it("keeps a date that names its calendar exactly as written", () => {
     // Reshaping "@#DJULIAN@ 14 JAN 1700" to "14.01.1700" would restate a Julian
     // date as a Gregorian one ten days from where the file put it.

@@ -4,14 +4,16 @@ import type { DateFormatProfile } from "./types";
 
 /** A bare year–year range, e.g. "1830-1850" or "1785 / 1810" — see parseDate. */
 const DASH_YEAR_RANGE = /^\d{3,4}\s*[-/]\s*\d{3,4}$/;
-/** A year with its old/new-style second reading, e.g. "1850/51" — and not a
- *  slashed year-first date ("1850/06/05"), whose second part goes on. */
-const DUAL_YEAR = /(?:^|\s)\d{3,4}\/\d{1,2}(?![\d/])/;
+/** A year with its old/new-style second reading, e.g. "1850/51" or
+ *  "1700/1701" — and not a slashed year-first date ("1850/06/05"), whose
+ *  second part goes on. The parser reads up to four digits after the slash. */
+const DUAL_YEAR = /(?:^|\s)\d{3,4}\/\d{1,4}(?![\d/])/;
 
 /** True for a value carrying old/new-style dual dating ("1850/51"), which no
- *  house style has a slot for — re-rendering it would keep the first year only. */
+ *  house style has a slot for — re-rendering it would keep the first year only.
+ *  A bare "1785/1810" is a year range (see `DASH_YEAR_RANGE`), not a dual year. */
 export function hasDualYear(value: string): boolean {
-  return DUAL_YEAR.test(value);
+  return DUAL_YEAR.test(value) && !DASH_YEAR_RANGE.test(value.trim());
 }
 
 /**
@@ -137,7 +139,7 @@ export function entryDate(
   const typed = raw.trim();
   if (!typed) return "";
   // Old/new-style dual dating ("1850/51") has no slot in any house style.
-  if (DUAL_YEAR.test(typed)) return typed;
+  if (hasDualYear(typed)) return typed;
   const date = parseTypedDate(typed, order, opts);
   if (!isReadable(date)) return typed;
   return formatGedDate(date, profile, { formalRanges: true }) || typed;
