@@ -110,6 +110,22 @@ export function cloneNode(n: GedNode): GedNode {
   return c;
 }
 
+/** Whether a {@link cloneNode} of `a` would equal one of `b` in every field the
+ *  clone keeps — the question an undo snapshot asks ("did this record change at
+ *  all?"), answered without cloning or serializing either tree. */
+export function sameClone(a: GedNode, b: GedNode): boolean {
+  if (
+    a.level !== b.level || a.xref !== b.xref || a.tag !== b.tag || a.value !== b.value ||
+    a.verbatim !== b.verbatim || a.spelling !== b.spelling || !!a.spaced !== !!b.spaced ||
+    a.atBare !== b.atBare || a.atText !== b.atText || a.auditStamp !== b.auditStamp ||
+    a.children.length !== b.children.length
+  ) return false;
+  if ((a.upgradedFrom || b.upgradedFrom) && JSON.stringify(a.upgradedFrom) !== JSON.stringify(b.upgradedFrom)) return false;
+  if ((a.conc || b.conc) && JSON.stringify(a.conc) !== JSON.stringify(b.conc)) return false;
+  for (let i = 0; i < a.children.length; i++) if (!sameClone(a.children[i], b.children[i])) return false;
+  return true;
+}
+
 /** Structural equality for node trees — more robust than comparing serialized
  * forms, and the way "is this record back to how it was?" is asked. */
 export function nodesEqual(a: GedNode, b: GedNode): boolean {

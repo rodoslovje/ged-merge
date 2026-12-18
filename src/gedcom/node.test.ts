@@ -9,6 +9,7 @@ import {
   firstChild,
   hasChild,
   recordLookup,
+  sameClone,
   removeChildren,
   upsertChild,
 } from "./node";
@@ -163,5 +164,33 @@ describe("recordLookup", () => {
     const records = [first, rec("@N1@")];
     const find = recordLookup(records);
     for (let i = 0; i < 8; i++) expect(find("@N1@")).toBe(first);
+  });
+});
+
+describe("sameClone", () => {
+  const tree = (): GedNode => ({
+    level: 0, xref: "@S1@", tag: "SOUR", children: [
+      { level: 1, tag: "TITL", value: "Register", children: [], conc: { at: [3], of: "Register" } },
+      { level: 1, tag: "_UPD", value: "x", children: [], upgradedFrom: { tag: "UPD" } as GedNode["upgradedFrom"] },
+    ],
+  });
+  it("agrees with comparing serialized clones", () => {
+    const a = tree();
+    const variants: ((n: GedNode) => void)[] = [
+      () => {},
+      (n) => { n.children[0].value = "Other"; },
+      (n) => { n.children[0].conc = { at: [4], of: "Register" }; },
+      (n) => { n.children[1].upgradedFrom = undefined; },
+      (n) => { n.children[0].spaced = true; },
+      (n) => { n.children[0].auditStamp = "changed"; },
+      (n) => { n.children.pop(); },
+      (n) => { n.children[1].level = 2; },
+    ];
+    for (const change of variants) {
+      const b = tree();
+      change(b);
+      const viaJson = JSON.stringify(cloneNode(a)) === JSON.stringify(cloneNode(b));
+      expect(sameClone(cloneNode(a), b)).toBe(viaJson);
+    }
   });
 });

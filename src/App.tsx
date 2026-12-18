@@ -1,7 +1,7 @@
 import { Notice } from "./ui/Notice";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ButtonHTMLAttributes, type DragEvent } from "react";
 import { type RecordPatch, type PendingEditApply, coalescePatches, dropNoopPatches, markMechanical } from "./ui/historyTypes";
-import { cloneNode, recordLookup } from "./gedcom/node";
+import { cloneNode, recordLookup, sameClone } from "./gedcom/node";
 import { useUndoRedo } from "./edit-state/useUndoRedo";
 import { useTheme } from "./ui/useTheme";
 import { useMode, type Mode } from "./ui/useMode";
@@ -1911,8 +1911,8 @@ function AppContent() {
     for (const xref of new Set([...before.keys(), ...after.keys()])) {
       const b = before.get(xref) ?? null;
       const a = after.get(xref);
-      const aClone = a ? cloneNode(a) : null;
-      if (JSON.stringify(b) !== JSON.stringify(aClone)) patches.push({ type: "record", id: xref, before: b, after: aClone });
+      if (b && a && sameClone(b, a)) continue; // untouched: no second copy, no serializing
+      patches.push({ type: "record", id: xref, before: b, after: a ? cloneNode(a) : null });
     }
     applyToolPatches(patches);
   }
