@@ -11,7 +11,8 @@ import type { SpecTable } from "./types";
  * Where the grammar offers two shapes for one line (a `SOUR` citation is a
  * pointer *or* a text, and only the text shape has no `PAGE`), the table
  * holds the union of both: the check would rather miss a line in the wrong
- * shape than call a sound one wrong.
+ * shape than call a sound one wrong. The multimedia link is the exception:
+ * its pointer shape takes no lines at all, which `pointerForms` says.
  *
  * 5.5.5 and 5.5 differ in a few places, laid over this table by
  * {@link SPEC_555} and {@link SPEC_55}.
@@ -97,6 +98,9 @@ export const SPEC_551: SpecTable = {
     // DATE_EXACT: an ordinance status's date and the header source's
     // publication date (CHANGE_DATE's and the header's own carry a TIME).
     "DATE-exact": ["DX", ""],
+    // NOTE_STRUCTURE: 5.5.1 dropped 5.5's citations under a note, but
+    // exporters (Legacy) still write them; the check keeps 5.5's shape rather
+    // than fault a habit nothing can repair. GED Merge itself writes none.
     NOTE: ["@NOTE?", "SOUR=SOUR-CIT:0M"],
     "SOUR-CIT": ["@SOUR?", "PAGE:01 EVEN=CIT-EVEN:01 DATA=CIT-DATA:01 QUAY:01 OBJE=OBJE-LINK:0M NOTE:0M TEXT:0M"],
     "CIT-EVEN": ["T", "ROLE:01"],
@@ -173,7 +177,9 @@ export const SPEC_551: SpecTable = {
     // ── SOURCE_RECORD
     "record-SOUR": ["", `DATA=SOUR-DATA:01 AUTH:01 TITL:01 ABBR:01 PUBL:01 TEXT:01 REPO=REPO-CIT:0M REFN:0M RIN:01 CHAN:01 NOTE:0M OBJE=OBJE-LINK:0M`],
     "SOUR-DATA": ["", "EVEN=SOUR-DATA-EVEN:0M AGNC:01 NOTE:0M"],
-    "SOUR-DATA-EVEN": ["T", "DATE=TXT:01 PLAC=TXT:01"],
+    "SOUR-DATA-EVEN": ["T", "DATE=DATE-period:01 PLAC=TXT:01"],
+    // DATE_PERIOD: FROM / TO, never a plain date or a range.
+    "DATE-period": ["DP", ""],
     "REPO-CIT": ["@REPO?", "NOTE:0M CALN:0M"],
     CALN: ["T", "MEDI:01"],
     // ── REPOSITORY_RECORD, MULTIMEDIA_RECORD, NOTE_RECORD, SUBMITTER_RECORD, SUBMISSION_RECORD
@@ -183,6 +189,8 @@ export const SPEC_551: SpecTable = {
     "record-SUBM": ["", `NAME:11 ${ADDRESS} OBJE=OBJE-LINK:0M LANG:03 RFN:01 RIN:01 NOTE:0M CHAN:01`],
     "record-SUBN": ["", "SUBM=SUBM-PTR:01 FAMF:01 TEMP:01 ANCE:01 DESC:01 ORDI:01 RIN:01 NOTE:0M CHAN:01"],
   },
+  // MULTIMEDIA_LINK's pointer shape, `n OBJE @O1@`, carries nothing beneath it.
+  pointerForms: { "OBJE-LINK": "" },
   enums: {
     SEX: "M F U",
     PEDI: "adopted birth foster sealing",

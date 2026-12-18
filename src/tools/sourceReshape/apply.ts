@@ -64,6 +64,7 @@ import {
 } from "../../geo/placeCountry";
 import { familySearchImageIndex, familySearchPageUrl, linkKey, parseFamilySearchUrl } from "../../normalize/links";
 import { GEN_INDEX } from "../../online/genIndexes";
+import { datePeriodOf } from "../../gedcom/datePeriod";
 
 // ---------------------------------------------------------------------------
 // Apply
@@ -393,11 +394,12 @@ function coverageEvents(
   return tag ? [{ type: tag, date: dateRange, place }] : [];
 }
 
-/** A year range as the spec's period value ("1896-1911" → "FROM 1896 TO
- *  1911"); anything else is written as it came. */
+/** A coverage date as the spec's period value — the only kind both versions
+ *  take there ("1896-1911" → "FROM 1896 TO 1911", a census year "1931" →
+ *  "FROM 1931 TO 1931"); one that states no period (an estimate) is written
+ *  as it came, for the health check to show. */
 function coveragePeriod(date: string | undefined): string | undefined {
-  const m = date && /^(\d{4})\s*[-–]\s*(\d{4})$/.exec(date.trim());
-  return m ? `FROM ${m[1]} TO ${m[2]}` : date;
+  return datePeriodOf(date) ?? date;
 }
 
 /**
