@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
  * missing its header and trailer leaves complete (HEAD, TRLR and the submitter
  * 5.5.1 requires), and a 5.5.1 file held to GEDCOM 7.0 (its target format)
  * saves as 7.0 — both with nothing in the file changed: the target format
- * opens the save, and the preview's version tabs choose what is written.
+ * opens the save, and the preview's Change… offers the other version.
  */
 
 const HEADERLESS = [
@@ -76,8 +76,12 @@ test("a file without header or trailer saves complete: HEAD, TRLR and a submitte
   await openSave(page);
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  // Back to the file's own version: only the repairs remain.
+  // Back to the file's own version: only the repairs remain. The other
+  // version is offered only after Change….
+  await expect(dialog.getByRole("tab", { name: "GEDCOM 5.5.1" })).toHaveCount(0);
+  await dialog.locator(".preview-version").getByRole("button", { name: "Change…" }).click();
   await dialog.getByRole("tab", { name: "GEDCOM 5.5.1" }).click();
+  await expect(dialog.locator(".preview-version")).toContainText("Saved as GEDCOM 5.5.1 (target format: GEDCOM 7.0)");
   await expect(dialog.locator(".preview-note").filter({ hasText: "no header" })).toBeVisible();
   await expect(dialog.locator(".preview-note").filter({ hasText: "submitter" })).toBeVisible();
   await expect(dialog.locator(".preview-actions .export-btn")).toBeEnabled();
@@ -98,7 +102,7 @@ test("a 5.5.1 file saves as GEDCOM 7.0: version, UID, SCHMA, SNOTE", async ({ pa
   // Held to GEDCOM 7.0, the unchanged file saves converted.
   await openSave(page);
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("tab", { name: "GEDCOM 7.0" })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.locator(".preview-version")).toContainText("Saved as GEDCOM 7.0 (target format: GEDCOM 7.0)");
   await expect(dialog.locator(".preview-note").filter({ hasText: "converted from GEDCOM 5.5.1 to GEDCOM 7.0" })).toBeVisible();
   await dialog.locator(".preview-conversion summary").click();
   await expect(dialog.locator(".preview-conversion")).toContainText("SNOTE");

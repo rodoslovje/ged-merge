@@ -31,7 +31,7 @@ test("a file with another program's habits keeps its variations until GEDCOM 7.0
   // Proposed on first open, and said until the reader closes it.
   const notice = page.locator(".target-notice");
   await expect(notice).toContainText("This file is GEDCOM 5.5.1 with variations of its own");
-  await notice.getByRole("button", { name: "Later" }).click();
+  await notice.locator(".notice-close").click();
   await expect(notice).toHaveCount(0);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.locator(".edit-person").waitFor();
@@ -87,9 +87,9 @@ test("the own-format notice comes back on every opening until it is silenced for
   await page.goto("/");
   await page.locator("input.file-input").first().setInputFiles(file);
   const notice = page.locator(".target-notice");
-  await notice.getByRole("button", { name: "Later" }).click();
+  await notice.locator(".notice-close").click();
 
-  // Later: not said again for a week.
+  // Closed: not said again for a week.
   await page.reload();
   await page.locator("input.file-input").first().setInputFiles(file);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -114,4 +114,23 @@ test("the own-format notice comes back on every opening until it is silenced for
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.locator(".edit-person").waitFor();
   await expect(notice).toHaveCount(0);
+});
+
+test("the own-format notice switches the file to standard GEDCOM in one step", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("input.file-input").first().setInputFiles(writeFixture());
+  const notice = page.locator(".target-notice");
+  await notice.getByRole("button", { name: "Use standard GEDCOM 5.5.1" }).click();
+  // The same question Settings asks; Cancel keeps the notice.
+  const dialog = page.locator(".confirm-dialog");
+  await expect(dialog).toContainText("Hold this file to GEDCOM 5.5.1?");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(notice).toBeVisible();
+
+  await notice.getByRole("button", { name: "Use standard GEDCOM 5.5.1" }).click();
+  await dialog.getByRole("button", { name: "Switch only" }).click();
+  await expect(notice).toHaveCount(0);
+  await page.locator('button[title*="etting"]').first().click();
+  await page.getByRole("tab", { name: "GEDCOM" }).click();
+  await expect(page.getByRole("radio", { name: /^GEDCOM 5\.5\.1(?! with)/ })).toBeChecked();
 });
