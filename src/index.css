@@ -9088,8 +9088,14 @@ button.research-target-name:focus-visible { color: var(--accent); text-decoratio
   margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border);
   color: var(--muted); font-size: 0.9rem;
 }
-.preview-files ul { margin: 6px 0; padding-left: 18px; }
-.preview-files code { color: var(--text); }
+/* One size for the whole block of decisions. Its notes are <p>, which
+   .modal-body p (1.05rem) would otherwise set larger than the lines between
+   them — a mixed run of sizes at the dialog's top. */
+.preview-files p,
+.preview-body p.preview-note { margin: 4px 0; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
+.preview-files ul { margin: 4px 0; padding-left: 18px; }
+.preview-files li { margin: 2px 0; }
+.preview-files code { color: var(--text); font-size: 0.85rem; }
 .preview-report-toggle {
   display: flex; align-items: center; gap: 6px;
   margin: 6px 0; font-size: 0.9rem; cursor: pointer;
