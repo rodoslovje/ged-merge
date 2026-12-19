@@ -69,13 +69,22 @@ test("? opens the sheet with the keys for Merge first, and the header button doe
   await page.keyboard.press("Escape");
   await expect(modal).toHaveCount(0);
 
-  await page.locator(".shortcuts-btn").click();
+  // The header's "?" is a Help menu: the guide in a new tab, or the sheet.
+  const help = page.getByRole("button", { name: "Help", exact: true });
+  await help.click();
+  const popup = page.context().waitForEvent("page");
+  await page.getByRole("option", { name: "User's Guide" }).click();
+  await expect.poll(async () => (await popup).url()).toContain("/guide");
+  await help.click();
+  await page.getByRole("option", { name: /Keyboard Shortcuts/ }).click();
   await expect(modal).toBeVisible();
 });
 
 test("tooltips carry their key, spelled for the platform", async ({ page }) => {
   await openEdit(page);
   await expect(page.locator(".charts-open-btn")).toHaveAttribute("title", /\(V\)$/);
+  // A wide header names Charts in words beside the icon.
+  await expect(page.locator(".charts-open-label")).toBeVisible();
   // The undo button appears once there is something to undo.
   const given = page.locator(".edit-name-input").first();
   await given.click();

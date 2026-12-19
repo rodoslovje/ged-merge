@@ -3450,6 +3450,7 @@ export const en = {
   "list.importBreakdown": "Incoming-only relatives you can import: {{anc}} ancestors, {{desc}} descendants",
   "list.statusTooltip": "Your decision: confirmed, rejected, or deferred",
   "help.title": "User's Guide",
+  "help.menu": "Help",
   "help.close": "Close",
   "settings.title": "Settings",
   "settings.tab.general": "General",

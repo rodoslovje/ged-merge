@@ -303,6 +303,13 @@ button:focus-visible {
   height: 30px;
   min-width: 40px;
 }
+/* Charts is the header's one destination, not a tool: above 1100px it says so
+   in words beside its icon; narrower, the row has no room and it stays an icon. */
+.charts-open-btn { gap: 6px; }
+.charts-open-label { font-size: 0.85rem; font-weight: 600; }
+@media (max-width: 1100px) {
+  .charts-open-label { display: none; }
+}
 .lang-switcher .app-head-actions .export-btn {
   align-self: stretch;
   margin-left: 4px;

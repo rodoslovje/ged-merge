@@ -50,6 +50,9 @@ for (const width of [880, 560]) {
     await expect(menu).toBeVisible();
     await expect(menu.locator(".app-menu-file")).toHaveCount(1);
     await expect(menu.getByRole("menuitem", { name: "Settings" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "User's Guide" })).toBeVisible();
+    // A phone has no keyboard, so no shortcut sheet.
+    await expect(menu.getByRole("menuitem", { name: "Keyboard Shortcuts" })).toHaveCount(phone ? 0 : 1);
     if (phone) {
       await expect(menu.getByRole("menuitem", { name: "Search everyone" })).toBeVisible();
       await menu.getByRole("menuitem", { name: "Charts" }).click();
@@ -57,6 +60,8 @@ for (const width of [880, 560]) {
       // A narrow desktop keeps Charts in the row.
       await page.keyboard.press("Escape");
       await expect(menu).toHaveCount(0);
+      // ≤1100 px: Charts is an icon alone.
+      await expect(page.locator(".charts-open-label")).toBeHidden();
       await page.locator(".charts-open-btn").click();
     }
 

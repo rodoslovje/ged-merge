@@ -3929,6 +3929,7 @@ export const sl = {
   "list.importBreakdown": "Sorodniki samo iz vhodne datoteke za uvoz: {{anc}} prednikov, {{desc}} potomcev",
   "list.statusTooltip": "Vaša odločitev: potrjeno, zavrnjeno ali preloženo",
   "help.title": "Navodila za uporabo",
+  "help.menu": "Pomoč",
   "help.close": "Zapri",
   "settings.title": "Nastavitve",
   "settings.tab.general": "Splošno",

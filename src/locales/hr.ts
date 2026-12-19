@@ -3696,6 +3696,7 @@ export const hr = {
   "list.importBreakdown": "Srodnici samo iz ulazne datoteke za uvoz: preci {{anc}}, potomci {{desc}}",
   "list.statusTooltip": "Vaša odluka: potvrđeno, odbijeno ili odgođeno",
   "help.title": "Upute za uporabu",
+  "help.menu": "Pomoć",
   "help.close": "Zatvori",
   "settings.title": "Postavke",
   "settings.tab.general": "Općenito",
