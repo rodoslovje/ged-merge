@@ -343,7 +343,7 @@ export function Landing({ mainState, onLoadFile, onLoadSample, onStartNew, onSho
             </div>
           )}
           <p className="lb-kbd-hint">
-            <button type="button" className="lb-kbd-btn" onClick={onShortcuts} title={t("shortcuts.title")}>
+            <button type="button" className="lb-kbd-btn" onClick={onShortcuts} title={t("shortcuts.title")} aria-label={t("shortcuts.title")}>
               <kbd>?</kbd>
             </button>{" "}
             {t("landing.shortcutsHint")}

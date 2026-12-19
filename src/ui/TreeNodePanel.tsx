@@ -111,7 +111,7 @@ export function TreeNodePanel({
           <span className="tree-compare-title">{title}</span>
         )}
         {score}
-        <button className="tree-compare-close" onClick={onClose} title={t("tree.close")}>
+        <button className="tree-compare-close" onClick={onClose} title={t("tree.close")} aria-label={t("tree.close")}>
           ×
         </button>
       </div>

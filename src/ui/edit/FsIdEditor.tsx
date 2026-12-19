@@ -90,6 +90,7 @@ export function FsIdEditor({
                 type="button"
                 className="edit-link-remove"
                 title={t("edit.removeFsId")}
+                aria-label={t("edit.removeFsId")}
                 // Mousedown (with the default prevented) so the removal runs
                 // before the input's blur-commit can close the editor under it.
                 onMouseDown={(e) => { e.preventDefault(); removeAt(i); }}
@@ -154,6 +155,7 @@ export function ExternalIdChips({ exids, t, commit, merge }: {
                 type="button"
                 className="edit-link-remove"
                 title={t("edit.removeExid")}
+                aria-label={t("edit.removeExid")}
                 onClick={() => commit((indi) => removeExid(indi, i))}
               >
                 ×

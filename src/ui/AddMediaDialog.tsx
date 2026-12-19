@@ -326,7 +326,7 @@ export function AddMediaDialog({ isOpen, onClose, onAdd, dataset, t, single }: P
               </button>
             )}
           </div>
-          <button className="modal-close" onClick={onClose} title={t("help.close")}>×</button>
+          <button className="modal-close" onClick={onClose} title={t("help.close")} aria-label={t("help.close")}>×</button>
         </div>
         <div className="modal-body add-media-body">
           {loading ? (

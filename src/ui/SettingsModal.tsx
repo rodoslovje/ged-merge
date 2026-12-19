@@ -703,6 +703,7 @@ export function SettingsModal({ isOpen, onClose, themeMode, onThemeMode, onClear
                     type="button"
                     className="edit-link-remove"
                     title={t("settings.quickEvents.remove")}
+                    aria-label={t("settings.quickEvents.remove")}
                     onClick={() => set({ quickEventTags: settings.quickEventTags.filter((x) => x !== tag) })}
                   >
                     ×

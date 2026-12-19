@@ -369,6 +369,7 @@ export function GeocodePlaceRow({
             className="tools-place-edit-btn tools-place-edit-cancel"
             onClick={rename.close}
             title={t("tools.places.rename.cancel")}
+            aria-label={t("tools.places.rename.cancel")}
           >
             ✕
           </button>
@@ -380,6 +381,7 @@ export function GeocodePlaceRow({
               setRenameAddrDraft("");
             }}
             title={t("tools.geocode.renameOpen")}
+            aria-label={t("tools.geocode.renameOpen")}
           >
             {/* ✎ (U+270E), the same edit mark the places tree and Organize
                 sources use — not the horizontal ✏ variant. */}

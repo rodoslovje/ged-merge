@@ -2287,6 +2287,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
                   type="button"
                   className="edit-delete-btn"
                   title={t("edit.deletePersonTooltip")}
+                  aria-label={t("edit.deletePersonTooltip")}
                   onClick={handleDeletePerson}
                 >
                   <TrashIcon />

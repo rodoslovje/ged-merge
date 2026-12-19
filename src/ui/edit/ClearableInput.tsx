@@ -34,6 +34,7 @@ export const ClearableInput = forwardRef<
           className="input-clear"
           tabIndex={-1}
           title={clearLabel(named)}
+          aria-label={clearLabel(named)}
           onMouseDown={(e) => {
             e.preventDefault(); // keep input focused so onBlur fires with the cleared value
             onClear();
@@ -115,6 +116,7 @@ export const ClearableTextarea = forwardRef<
           className="input-clear"
           tabIndex={-1}
           title={clearLabel(rest.title)}
+          aria-label={clearLabel(rest.title)}
           onMouseDown={(e) => {
             e.preventDefault(); // keep textarea focused so onBlur fires with the cleared value
             onClear();

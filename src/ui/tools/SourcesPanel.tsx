@@ -248,6 +248,7 @@ function TreeRow({
   action?: ReactNode;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
     <li className="tools-tree-node">
       <div className="tools-tree-row">
@@ -256,6 +257,7 @@ function TreeRow({
             className={`tools-pair-toggle ${open ? "open" : ""}`}
             onClick={onToggle}
             aria-expanded={open}
+            aria-label={t("tools.treeToggle")}
           >
             ▶
           </button>
@@ -795,6 +797,7 @@ export function SourcesPanel({
                         setEditRepo(repo.xref!);
                       }}
                       title={t("editRepo.title")}
+                      aria-label={t("editRepo.title")}
                     >
                       ✎
                     </button>
@@ -826,6 +829,7 @@ export function SourcesPanel({
                               setEditSrc(src.xref);
                             }}
                             title={t("editSource.title")}
+                            aria-label={t("editSource.title")}
                           >
                             ✎
                           </button>

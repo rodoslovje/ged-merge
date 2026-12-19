@@ -400,6 +400,7 @@ export const ParentFamilyGroup = memo(function ParentFamilyGroup({
           type="button"
           className="person-card-detach edit-parent-detach"
           title={t("edit.detachParentFamilyTooltip")}
+          aria-label={t("edit.detachParentFamilyTooltip")}
           onClick={() => handleDetachChild(fam, personId, t("edit.detachParentFamilyConfirm"))}
         >
           &minus;

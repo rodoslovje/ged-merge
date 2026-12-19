@@ -623,6 +623,7 @@ export function BatchSection({ dataset, editVersionRef, active, onNavigate, onAp
                     if (selectedSavedId === f.id) setSelectedSavedId(null);
                   }}
                   title={t("tools.batch.deleteSaved")}
+                  aria-label={t("tools.batch.deleteSaved")}
                 >
                   ✕
                 </button>
@@ -1135,7 +1136,7 @@ function CriterionRow({
           ]}
         />
       )}
-      <button className="batch-remove" onClick={onRemove} title={t("tools.batch.removeFilter")}>
+      <button className="batch-remove" onClick={onRemove} title={t("tools.batch.removeFilter")} aria-label={t("tools.batch.removeFilter")}>
         ✕
       </button>
     </li>

@@ -139,6 +139,7 @@ export function MatchResults({
     <button
       className={cls("status", "status-h")}
       title={t("list.statusTooltip")}
+      aria-label={t("list.statusTooltip")}
       onClick={() => onToggleSort("status")}
     >
       <svg {...ICON_PROPS}>
@@ -252,6 +253,7 @@ export function MatchResults({
               <button
                 className={cls("score", "badge-h")}
                 title={t("list.score")}
+                aria-label={t("list.score")}
                 onClick={() => onToggleSort("score")}
               >
                 {/* Match score: a target / bullseye. */}
@@ -266,6 +268,7 @@ export function MatchResults({
                 <button
                   className={cls("distance", "dist")}
                   title={t("list.distanceTooltip")}
+                  aria-label={t("list.distanceTooltip")}
                   onClick={() => onToggleSort("distance")}
                 >
                   <svg {...ICON_PROPS}>
@@ -281,6 +284,7 @@ export function MatchResults({
               <button
                 className={cls("importCount", "nd import")}
                 title={t("list.importTooltip")}
+                aria-label={t("list.importTooltip")}
                 onClick={() => onToggleSort("importCount")}
               >
                 {/* New persons (ancestors + descendants): a group of people. */}
@@ -295,6 +299,7 @@ export function MatchResults({
               <button
                 className={cls("newCount", "nd new")}
                 title={t("list.newTooltip")}
+                aria-label={t("list.newTooltip")}
                 onClick={() => onToggleSort("newCount")}
               >
                 {/* New data: a plus sign. */}
@@ -307,6 +312,7 @@ export function MatchResults({
               <button
                 className={cls("linkCount", "nd link")}
                 title={t("list.linkTooltip")}
+                aria-label={t("list.linkTooltip")}
                 onClick={() => onToggleSort("linkCount")}
               >
                 {/* New links: a chain link. */}
@@ -319,6 +325,7 @@ export function MatchResults({
               <button
                 className={cls("diffCount", "nd diff")}
                 title={t("list.diffTooltip")}
+                aria-label={t("list.diffTooltip")}
                 onClick={() => onToggleSort("diffCount")}
               >
                 {/* Differences: a not-equal sign. */}

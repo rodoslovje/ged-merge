@@ -13048,3 +13048,94 @@ span.tools-publish-label:has(> .tools-privacy-legend) { margin-bottom: 8px; }
 .note-list { display: block; }
 .note-item { display: list-item; margin-left: 1.4em; list-style: disc; }
 .note-list--ordered > .note-item { list-style: decimal; }
+
+/* Touch targets on a phone: every control gets at least a --tap-min square to
+   tap. Where the layout has room, the control itself grows; where it sits in a
+   dense row (chips, table heads, icons beside text), an invisible ::after hit
+   area reaches the minimum and nothing moves. Desktop is untouched. */
+@media (max-width: 560px) {
+  .seg-btn,
+  .nav-btn.icon-only,
+  .lang-switcher .nav-btn.icon-only,
+  .chart-menu-btn,
+  .tree-open-btn,
+  .edit-actions > .tree-open-btn,
+  .tree-zoom-btn,
+  .tree-mode > button,
+  .picker-menu-btn,
+  .section-toggle,
+  .batch-section-tab,
+  .tools-run,
+  .tools-chip,
+  .app-menu-item,
+  .app-menu-file,
+  .person-card-add,
+  .edit-sibling,
+  .edit-wider-person,
+  .stats-bar,
+  .filter-check,
+  .loader-media-folder-btn,
+  .dropzone.compact,
+  .sample-link {
+    min-height: var(--tap-min);
+  }
+  .nav-btn.icon-only,
+  .lang-switcher .nav-btn.icon-only,
+  .chart-menu-btn,
+  .tree-open-btn,
+  .edit-actions > .tree-open-btn,
+  .tree-zoom-btn {
+    min-width: var(--tap-min);
+  }
+  /* A checkbox takes no ::after; this one stands alone in a dense row, so it
+     grows to the smallest size WCAG accepts beside other targets. */
+  .tools-pick {
+    width: 24px;
+    height: 24px;
+  }
+
+  .lb-kbd-btn,
+  .lp-news-link,
+  .edit-wider-gear,
+  .edit-name-chip,
+  .add-chip,
+  .sex-select,
+  .edit-notes-fold-toggle,
+  .edit-delete-btn,
+  .start-chip,
+  .chart-find-go,
+  .stats-info,
+  .tools-issue-link,
+  .tools-issue-fix,
+  .tools-issue-icon,
+  .tools-intro-toggle,
+  .sortbtn,
+  .score-select {
+    position: relative;
+  }
+  .lb-kbd-btn::after,
+  .lp-news-link::after,
+  .edit-wider-gear::after,
+  .edit-name-chip::after,
+  .add-chip::after,
+  .sex-select::after,
+  .edit-notes-fold-toggle::after,
+  .edit-delete-btn::after,
+  .start-chip::after,
+  .edit-event-label--select::after,
+  .person-card-detach::after,
+  .chart-find-go::after,
+  .stats-info::after,
+  .tools-issue-link::after,
+  .tools-issue-fix::after,
+  .tools-issue-icon::after,
+  .tools-intro-toggle::after,
+  .sortbtn::after,
+  .score-select::after {
+    content: "";
+    position: absolute;
+    /* Centred on the control: a negative inset where it is smaller than the
+       minimum, none where it is already big enough. */
+    inset: min(0px, calc((100% - var(--tap-min)) / 2));
+  }
+}
