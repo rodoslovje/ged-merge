@@ -5,6 +5,8 @@ import {
   COL_STEP,
   NODE_H,
   NODE_W,
+  TEXT_X_PLAIN,
+  nameFit,
   PAD,
   ROW_STEP,
   bowtieHalf,
@@ -445,5 +447,19 @@ describe("layoutBowtie", () => {
     const gridEdge = gridFlat.edges.find((e) => e.id === `${grid.ancestors.key}->${gf.key}`)!;
     expect(gridEdge.d.startsWith(`M${gf.x + NODE_W},`)).toBe(true);
     expect(gridEdge.d.endsWith(`H${grid.root.x}`)).toBe(true);
+  });
+});
+
+describe("nameFit", () => {
+  const long = "Uršula Jekovec (roj. Sajovic)";
+  it("leaves a name that fits its measured width as drawn, however long the estimate", () => {
+    expect(nameFit(long, TEXT_X_PLAIN, 170)).toEqual({});
+  });
+  it("squeezes a name wider than the box into it", () => {
+    expect(nameFit(long, TEXT_X_PLAIN, 230)).toEqual({ textLength: NODE_W - TEXT_X_PLAIN - 12, lengthAdjust: "spacingAndGlyphs" });
+  });
+  it("falls back to the average glyph without a measured width", () => {
+    expect(nameFit("Ana Novak", TEXT_X_PLAIN)).toEqual({});
+    expect(nameFit(long, TEXT_X_PLAIN).textLength).toBe(NODE_W - TEXT_X_PLAIN - 12);
   });
 });
