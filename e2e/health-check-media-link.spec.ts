@@ -29,7 +29,7 @@ test("a media link with a label in front opens the link editor, and the correcte
   await page.getByText("Health check", { exact: true }).first().click();
   await page.getByRole("tab", { name: /GEDCOM .* compliance/ }).click();
 
-  const missing = page.locator(".tools-issue", { hasText: "no FORM line" });
+  const missing = page.locator(".tools-issue", { hasText: "requires a FORM line" });
   await expect(missing).toHaveCount(2);
   await missing.getByRole("button", { name: "Edit Link" }).click();
 
@@ -39,7 +39,7 @@ test("a media link with a label in front opens the link editor, and the correcte
   await page.locator(".media-link-dialog").getByRole("button", { name: "Save" }).click();
 
   // Both addresses now read as web pages: one row, one form to add.
-  const grouped = page.locator(".tools-issue", { hasText: "missing the FORM line" });
+  const grouped = page.locator(".tools-issue", { hasText: "FORM line under" });
   await expect(grouped).toContainText("(2×)");
   await expect(grouped.getByRole("button", { name: "+ FORM text/html" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit Link" })).toHaveCount(0);

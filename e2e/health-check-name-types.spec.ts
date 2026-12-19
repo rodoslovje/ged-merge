@@ -27,9 +27,9 @@ test("name types stand apart from the other non-standard values", async ({ page 
   await page.getByRole("tab", { name: /GEDCOM .* compliance/ }).click();
 
   await expect(chip(page, "Name types").locator(".tools-chip-count")).toHaveText("1");
-  await expect(chip(page, "Values").locator(".tools-chip-count")).toHaveText("1");
+  await expect(chip(page, "Values the standard doesn't allow").locator(".tools-chip-count")).toHaveText("1");
 
-  await chip(page, "Values").click();
+  await chip(page, "Values the standard doesn't allow").click();
   await expect(page.locator(".tools-issue")).toHaveCount(1);
   await expect(page.locator(".tools-issue")).toContainText("QUAY");
 

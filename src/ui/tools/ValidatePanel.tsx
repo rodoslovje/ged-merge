@@ -1879,6 +1879,14 @@ function RowFixButton({
   );
 }
 
+/** The tags a structure finding is about (its `tag` and `parent` vars), set
+ *  as code in its message. A data finding's `tag` is an event's label. */
+function codedTags(issue: { messageKey: string; messageVars?: Record<string, unknown> }): string[] | undefined {
+  if (!issue.messageKey.startsWith("tools.validate.struct.")) return undefined;
+  const v = issue.messageVars;
+  return [v?.tag, v?.parent].filter((x): x is string => typeof x === "string");
+}
+
 /** The one row standing for every translation without a language. */
 const TRAN_LANG_KEY = "tools.validate.struct.issue.missingTranLang";
 
@@ -2109,6 +2117,7 @@ function StructRow({
           headSour={headSour}
           // A tag no table knows still gets the page that says so.
           unknown={issue.category === "unknownTag" ? issue.sample : undefined}
+          code={codedTags(issue)}
         />
         {(issue.groupCount ?? 0) > 1 && ` (${issue.groupCount}×)`}
       </span>

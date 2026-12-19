@@ -1575,7 +1575,7 @@
               Pregledava svaku osobu i obitelj tražeći probleme u podacima i razvrstava ih po kategorijama: bez imena, bez spola, bez ključnih
               datuma (svaki redak nudi rođenje kakvo daje procjena skupne radnje, <strong>→ ABT 1670</strong>),
               <strong>vjenčanje bez datuma</strong> (vjenčanje para zapisano bez datuma, kojemu se nudi procjena vjenčanja
-              iz skupne radnje, <strong>→ BEF 23 OCT 1762</strong>), nepovezani zapisi, neispravne ili jednosmjerne obiteljske veze, udvostručeni pokazivači, <strong>isti par
+              iz skupne radnje, <strong>→ BEF 23 OCT 1762</strong>), nepovezani zapisi, neispravne ili jednosmjerne obiteljske veze, udvostručene poveznice, <strong>isti par
               dvaput</strong> (iste dvije osobe zapisane kao par u više obitelji — djeca, vjenčanje
               i bilješke mogu biti raspodijeljeni među zapisima; nalaz navodi partnera i zapise), <strong>kružni
               preci</strong> (osoba koja je sama sebi predak), sukobi <strong>spola i uloge</strong> (žena
@@ -1642,14 +1642,14 @@
             </p>
             <p>
               Provjera strukture datoteku mjeri i prema standardu GEDCOM koji navodi njezino zaglavlje — 5.5, 5.5.1, 5.5.5
-              ili 7.0 — redak po redak: <strong>pokazivači na pogrešan zapis</strong> (veza s obitelji roditelja koja pokazuje
+              ili 7.0 — redak po redak: <strong>poveznice na pogrešnu vrstu zapisa</strong> (veza s obitelji roditelja koja pokazuje
               na osobu ili prazni pokazivač <em>@VOID@</em> izvan verzije 7.0), <strong>ponovljeni retci</strong>
-              (dva retka SEX kod jedne osobe, dva datuma kod jednog događaja), <strong>retci koji nedostaju</strong> (zaglavlje 5.5.1
+              (dva retka SEX kod jedne osobe, dva datuma kod jednog događaja), <strong>obvezni retci koji nedostaju</strong> (zaglavlje 5.5.1
               bez retka CHAR, medijska datoteka bez retka FORM, prevedeno mjesto bez retka LANG),
-              <strong>oznake na pogrešnom mjestu</strong> (standardna oznaka ispod retka koji je ne smije imati, navedena jednom po
+              <strong>retci na pogrešnom mjestu</strong> (standardna oznaka ispod retka koji je ne smije imati, navedena jednom po
               navici, s brojem pojavljivanja), <strong>nestandardne vrijednosti</strong> (vrijednost izvan standardnog popisa u retcima SEX,
               PEDI, QUAY, RESN, ROLE, MEDI, TYPE imena i drugim retcima s nabrojanim vrijednostima), <strong>neispravno zapisane
-              vrijednosti</strong> (AGE ili LANG zapisan izvan svoje gramatike) i <strong>neispravni ID-jevi zapisa</strong>,
+              vrijednosti</strong> (AGE ili LANG zapisan izvan svoje gramatike) i <strong>ID-jevi zapisa koje standard ne prihvaća</strong>,
               gdje <strong>Ispravi identifikator</strong> zapisu izvora, bilješke ili medija daje ID koji verzija prihvaća i koji nema
               nijedan drugi zapis, a sve reference na njega to prate.
               Oznake proširenja kao što je <em>_UID</em> dopuštene su posvuda i ne ocjenjuju se. Nalazi iste vrste navode se jednom, s brojem: oznaka
@@ -1719,9 +1719,9 @@
             </p>
             <ul>
               <li>neispravne veze: uklanjaju se mrtvi i jednosmjerni obiteljski pokazivači između osoba i obitelji;</li>
-              <li>viseće reference: uklanja se svaki drugi pokazivač čiji ciljni zapis nedostaje — navodi izvora, bilješki
+              <li>poveznice na zapise koji nedostaju: uklanja se svaki drugi pokazivač čiji ciljni zapis nedostaje — navodi izvora, bilješki
                 i medija, povezane osobe te obiteljske veze ugniježđene unutar događaja;</li>
-              <li>udvostručeni pokazivači: ponovljene veze svode se na jednu;</li>
+              <li>udvostručene poveznice: ponovljene veze svode se na jednu;</li>
               <li>obitelji istog para: obiteljski zapisi para stapaju se u jedan, u koji se prenose sva djeca, događaji, bilješke
                 i izvori;</li>
               <li>bez spola: supružnici neodređenog spola dobivaju spol svoje uloge (muž → muški, žena → ženski);</li>

@@ -62,18 +62,18 @@ test("fixes picked together run as one step, and one Undo brings them all back",
   await expect(chip(page, "Broken links")).toBeVisible();
 
   await page.locator(".tools-issue", { hasText: "@F9@" }).locator(".tools-pick").check();
-  await chip(page, "Duplicate pointers").click();
+  await chip(page, "Links listed twice").click();
   await page.locator(".tools-issue").first().locator(".tools-pick").check();
   await page.getByRole("button", { name: "Fix selected (2)" }).click();
   await page.getByRole("button", { name: "Apply fix" }).click();
   await expect(page.locator(".tools-clean--ok")).toContainText("Fixes made: 2.");
   await expect(chip(page, "Broken links")).toHaveCount(0);
-  await expect(chip(page, "Duplicate pointers")).toHaveCount(0);
+  await expect(chip(page, "Links listed twice")).toHaveCount(0);
 
   await page.getByRole("button", { name: /^Undo/ }).first().click();
   await page.locator(".tools-fix-item button.tools-run", { hasText: "Run again" }).click();
   await expect(chip(page, "Broken links")).toBeVisible();
-  await expect(chip(page, "Duplicate pointers")).toBeVisible();
+  await expect(chip(page, "Links listed twice")).toBeVisible();
 });
 
 test("health-check fixes repair the file and undo brings a defect back", { tag: "@smoke" }, async ({ page }) => {
@@ -90,8 +90,8 @@ test("health-check fixes repair the file and undo brings a defect back", { tag: 
 
   // All four defects are found.
   await expect(chip(page, "Broken links")).toBeVisible();
-  await expect(chip(page, "Duplicate pointers")).toBeVisible();
-  await expect(chip(page, "Dangling references")).toBeVisible();
+  await expect(chip(page, "Links listed twice")).toBeVisible();
+  await expect(chip(page, "Links to missing records")).toBeVisible();
   await expect(chip(page, "Reversed date ranges")).toBeVisible();
   await chip(page, "Reversed date ranges").click();
   await expect(page.locator(".tools-issue", { hasText: "Range ends before it starts" })).toContainText("FROM 1890 TO 1880");
@@ -100,12 +100,12 @@ test("health-check fixes repair the file and undo brings a defect back", { tag: 
   await expect(page.locator(".tools-clean--ok")).toContainText("Repaired broken links in 1 record");
   await expect(chip(page, "Broken links")).toHaveCount(0);
 
-  await applyFix(page, "Dangling references");
-  await expect(page.locator(".tools-clean--ok")).toContainText("Fixed dangling references in 1 record");
-  await expect(chip(page, "Dangling references")).toHaveCount(0);
+  await applyFix(page, "Links to missing records");
+  await expect(page.locator(".tools-clean--ok")).toContainText("Fixed links to missing records in 1 record");
+  await expect(chip(page, "Links to missing records")).toHaveCount(0);
 
-  await applyFix(page, "Duplicate pointers");
-  await expect(chip(page, "Duplicate pointers")).toHaveCount(0);
+  await applyFix(page, "Links listed twice");
+  await expect(chip(page, "Links listed twice")).toHaveCount(0);
 
   // The reversed range has no automatic repair and stays reported.
   await expect(chip(page, "Reversed date ranges")).toBeVisible();
@@ -114,9 +114,9 @@ test("health-check fixes repair the file and undo brings a defect back", { tag: 
   // duplicate pointer is reported again, the other two repairs hold.
   await page.getByRole("button", { name: /^Undo/ }).first().click();
   await page.locator(".tools-fix-item button.tools-run", { hasText: "Run again" }).click();
-  await expect(chip(page, "Duplicate pointers")).toBeVisible();
+  await expect(chip(page, "Links listed twice")).toBeVisible();
   await expect(chip(page, "Broken links")).toHaveCount(0);
-  await expect(chip(page, "Dangling references")).toHaveCount(0);
+  await expect(chip(page, "Links to missing records")).toHaveCount(0);
 
   const undone = await save(page);
   const janez = record(undone, "@I1@");
@@ -130,8 +130,8 @@ test("health-check fixes repair the file and undo brings a defect back", { tag: 
   expect(record(undone, "@F1@")).toEqual(["0 @F1@ FAM", "1 HUSB @I2@", "1 WIFE @I3@"]);
 
   // Repair it again and the next save carries one pointer.
-  await applyFix(page, "Duplicate pointers");
-  await expect(chip(page, "Duplicate pointers")).toHaveCount(0);
+  await applyFix(page, "Links listed twice");
+  await expect(chip(page, "Links listed twice")).toHaveCount(0);
   const fixed = await save(page);
   expect(record(fixed, "@I2@").filter((l) => l === "1 FAMS @F1@")).toHaveLength(1);
   expect(record(fixed, "@I3@")).toContain("1 FAMS @F1@");

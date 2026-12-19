@@ -10859,6 +10859,7 @@ button.stats-decade-cell:hover, .stats-decade-cell.picked { border-color: var(--
   font-weight: 400;
 }
 .tools-issue-msg { flex: 1 1 260px; color: var(--muted); font-size: 0.88rem; }
+.tools-issue-msg code.gedcom-tag { font-family: var(--font-mono); font-size: 0.92em; color: var(--text); }
 /* One finding's own repair (broken links): a compact action at the end of the
    row, sized to the message line so it doesn't grow the row's height. */
 .tools-issue-fix {

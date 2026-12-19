@@ -27,7 +27,7 @@ test("a grouped finding opens into its records", async ({ page }) => {
   await page.getByText("Health check", { exact: true }).first().click();
   await page.getByRole("tab", { name: /GEDCOM .* compliance/ }).click();
 
-  const finding = page.locator(".tools-issue", { hasText: "PLAC is not allowed under SOUR" });
+  const finding = page.locator(".tools-issue", { hasText: "A PLAC line under SOUR is not allowed" });
   await expect(finding).toContainText("(2×)");
   await finding.getByRole("button", { name: "Show records" }).click();
 
