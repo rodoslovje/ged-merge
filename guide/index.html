@@ -468,7 +468,7 @@
               When you open a file for the first time, GED Merge proposes a target format. It keeps the file's
               variations when the file carries another program's habits: tags written without an underscore, numeric dates,
               the bare <code>PRIV</code> marker, or a source's coverage in the program's own fields. Otherwise it holds
-              the file to the version the file declares. Each time such a file is opened, a strip at the top of the window says which GEDCOM version the file is and that its variations are kept, until you silence it with <strong>Never ask again for this file</strong>; <strong>Later</strong> puts it away for a week. The
+              the file to the version the file declares. Each time such a file is opened, a strip at the top of the window says which GEDCOM version the file is and that its variations are kept. <strong>Use standard GEDCOM 5.5.1</strong> (or 7.0) switches the file to the standard on the spot, <strong>Never ask again for this file</strong> silences the strip for good, and its <span class="gm-glyph">×</span> puts it away for a week. The
               choice is remembered for each file, also after you save it under its new name. When you switch a file from
               its variations to standard GEDCOM, GED Merge offers to open Normalize &amp; batch, so the records the file
               already has can follow the standard too. The health check reports departures from the standard in every
@@ -3759,9 +3759,9 @@
               at-sign doubled, so the next save writes it the same.
             </p>
             <p>
-              <strong>GEDCOM version</strong>, under the file list, chooses the version the download is written in. It
-              opens on the file's own version, or on the version its target format holds it to
-              (<a href="#target-format">§4</a>). Choose the other one — GEDCOM 7.0 for a 5.5.1 file, 5.5.1 for a 7.0 file —
+              A line above the file names says which GEDCOM version the download is written in: the file's own
+              version, or the one its target format holds it to (<a href="#target-format">§4</a>).
+              <strong>Change…</strong> beside it offers the other one. Choose it — GEDCOM 7.0 for a 5.5.1 file, 5.5.1 for a 7.0 file —
               and the file is converted the way an incoming file is (<a href="#house-style">§4</a>): shared notes, dates,
               ages and the other version-specific structures are rewritten into that version's form, the header
               included. In GEDCOM 7.0 a text citation becomes a citation of a source the file does not record
