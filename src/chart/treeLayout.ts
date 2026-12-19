@@ -922,13 +922,18 @@ const NAME_CHAR_W = 7;
 /** SVG `<text>` props that squeeze an overflowing person name into the box's
  *  text area (glyphs compress horizontally); a name that fits renders
  *  naturally. Names are never ellipsized — the chart, and its SVG/PDF exports,
- *  always carry the full name. */
+ *  always carry the full name. `width` is the name's drawn width, measured in
+ *  the page's own font; without it an average glyph stands in. A name is only
+ *  ever squeezed, never stretched: an estimate wider than the serif face's real
+ *  glyphs stretched a name that fitted, so names of one chart read in
+ *  different sizes. */
 export function nameFit(
   name: string,
   textX: number,
+  width: number = name.length * NAME_CHAR_W,
 ): { textLength?: number; lengthAdjust?: "spacingAndGlyphs" } {
   const available = NODE_W - textX - 12;
-  return name.length * NAME_CHAR_W > available
+  return width > available
     ? { textLength: available, lengthAdjust: "spacingAndGlyphs" }
     : {};
 }
