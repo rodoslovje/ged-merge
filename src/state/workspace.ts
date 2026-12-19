@@ -176,7 +176,8 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       return state.matching ? state : { ...state, matching: true };
 
     case "matchingStopped":
-      // Matching ended without a result (the worker died); drop the spinner.
+      // Matching ended without a result (the worker died, or the pass was
+      // cancelled); drop the spinner.
       return state.matching ? { ...state, matching: false } : state;
 
     case "matched":

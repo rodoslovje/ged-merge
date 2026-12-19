@@ -14,7 +14,7 @@ import { ALL_PASSES, normalizeDataset } from "../normalize/normalize";
 import { diffNormalized, diffNormalizedFromBytes } from "../normalize/normPatch";
 import { applyRecordsPatch } from "../state/mainSync";
 import type { MainProfile } from "../normalize/types";
-import { matchDatasetsExplained, pairExplainer, type PairExplainer } from "../match/engine";
+import { matchDatasetsInSteps, pairExplainer, type MatchStep, type PairExplainer } from "../match/engine";
 import { matchGiPairs } from "../match/giMatch";
 import { consolidateDuplicates } from "../tools/mergeDuplicate";
 import { kinshipRanking } from "../match/distance";
@@ -80,8 +80,25 @@ let lastCompareMeta:
  *  parsed, so nothing is matched against a main that missed edits. */
 let held: WorkerRequest[] | undefined;
 
-self.onmessage = (e: MessageEvent<WorkerRequest>) => {
-  const req = e.data;
+/** Bumped by every match pass and by `cancelMatch`: a pass that finds it
+ *  changed when it resumes has been cancelled, and posts no result. */
+let matchGeneration = 0;
+/** Set while a match pass is paused between slices: the requests that arrive
+ *  meanwhile, run in order once it ends — as they ran when a pass was one
+ *  synchronous call. Only `cancelMatch` goes ahead of them. */
+let deferred: WorkerRequest[] | undefined;
+
+self.onmessage = (e: MessageEvent<WorkerRequest>) => receive(e.data);
+
+function receive(req: WorkerRequest): void {
+  if (req.type === "cancelMatch") {
+    if (deferred) matchGeneration++;
+    return;
+  }
+  if (deferred) {
+    deferred.push(req);
+    return;
+  }
   if (held) {
     if (req.type !== "parse" || req.role !== "main") {
       held.push(req);
@@ -92,11 +109,11 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
     handle(req);
     // A patch that waited was made against a copy older than the whole main
     // just parsed, which already holds its records as they are now.
-    for (const r of waiting) if (r.type !== "patchMain") handle(r);
+    for (const r of waiting) if (r.type !== "patchMain") receive(r);
     return;
   }
   handle(req);
-};
+}
 
 function handle(req: WorkerRequest): void {
   if (req.type === "patchMain") {
@@ -118,7 +135,7 @@ function handle(req: WorkerRequest): void {
   }
   if (req.type === "rematch") {
     try {
-      maybeMatch(false);
+      maybeMatch(req.first === true);
     } catch (err) {
       post({ type: "matchFailed", message: errorMessage(err) });
     }
@@ -369,17 +386,32 @@ function emitCompare(fileName: string, rawDataset: Dataset, withDataset: boolean
 
 /** Run matching once both sides are available, ranked if a start person is set.
  *  `consolidate: false` (a re-match) leaves the incoming records as they are:
- *  merging newly found duplicates would retire ids the decisions are keyed by. */
+ *  merging newly found duplicates would retire ids the decisions are keyed by.
+ *  A long scoring pass runs in slices (see {@link runMatchSteps}); its result
+ *  is finished, and posted, when the last one ends. */
 function maybeMatch(consolidate = true): void {
   if (!mainDataset || !compareNormalized) return;
   post({ type: "matching" });
-  let result: ScoredMatchResult;
+  const main = mainDataset;
+  const compare = compareNormalized;
   if (compareCsvPairs) {
-    result = matchGiPairs(mainDataset, compareNormalized, compareCsvPairs);
-    explain = pairExplainer(mainDataset, compareNormalized);
-  } else {
-    ({ result, explain } = matchDatasetsExplained(mainDataset, compareNormalized));
+    finishMatch(matchGiPairs(main, compare, compareCsvPairs), pairExplainer(main, compare), main, compare, consolidate);
+    return;
   }
+  runMatchSteps(matchDatasetsInSteps(main, compare), ({ result, explain: explainer }) =>
+    finishMatch(result, explainer, main, compare, consolidate),
+  );
+}
+
+function finishMatch(
+  scored: ScoredMatchResult,
+  explainer: PairExplainer,
+  main: Dataset,
+  compare: Dataset,
+  consolidate: boolean,
+): void {
+  let result = scored;
+  explain = explainer;
   // Consolidate incoming records that are the same person split across duplicates
   // (detected by matching the same main) into one, then re-emit the cleaned
   // compare so the merge and tree see a single record carrying all the data.
@@ -387,7 +419,7 @@ function maybeMatch(consolidate = true): void {
     result = { individuals: result.individuals };
   } else if (result.incomingDuplicates?.length) {
     const clusters = result.incomingDuplicates;
-    consolidateDuplicates(compareNormalized, clusters);
+    consolidateDuplicates(compare, clusters);
     const consolidated = clusters.reduce((n, c) => n + c.mergeIds.length, 0);
     result = { individuals: result.individuals };
     if (lastCompareMeta?.report) lastCompareMeta.report.consolidatedDuplicates = consolidated;
@@ -395,8 +427,66 @@ function maybeMatch(consolidate = true): void {
     // merges on its own copy (see ParseSuccess.consolidated).
     if (lastCompareMeta) post({ type: "parsed", role: "compare", consolidated: clusters, ...lastCompareMeta });
   }
-  lastResult = annotateCounts(result, mainDataset, compareNormalized, mainOverrides);
-  postMatched(lastResult, mainDataset, lastResult);
+  lastResult = annotateCounts(result, main, compare, mainOverrides);
+  postMatched(lastResult, main, lastResult);
+}
+
+/** How long a match pass computes before it lets the worker read its
+ *  messages (a `cancelMatch`), and how often it reports its progress. */
+const MATCH_SLICE_MS = 100;
+const MATCH_PROGRESS_MS = 250;
+
+/**
+ * Drive a match pass to its end, in slices of {@link MATCH_SLICE_MS}: a pass
+ * that fits in one (every small file) finishes within the request that
+ * started it; a longer one yields to the event loop between slices, posting
+ * `matchProgress` at most every {@link MATCH_PROGRESS_MS}, and stops with
+ * `matchCancelled` once a `cancelMatch` has bumped its generation — the result
+ * held from before stays. A throw anywhere in it ends the pass as
+ * `matchFailed`.
+ */
+function runMatchSteps<T>(steps: Generator<MatchStep, T, void>, finish: (value: T) => void): void {
+  const generation = ++matchGeneration;
+  let lastProgress = performance.now();
+  const slice = (): void => {
+    if (generation !== matchGeneration) {
+      post({ type: "matchCancelled" });
+      endPass();
+      return;
+    }
+    const sliceEnd = performance.now() + MATCH_SLICE_MS;
+    try {
+      for (;;) {
+        const step = steps.next();
+        if (step.done) {
+          finish(step.value);
+          break;
+        }
+        const now = performance.now();
+        if (now - lastProgress >= MATCH_PROGRESS_MS) {
+          lastProgress = now;
+          post({ type: "matchProgress", done: step.value.done, total: step.value.total });
+        }
+        if (now >= sliceEnd) {
+          deferred ??= [];
+          setTimeout(slice, 0);
+          return;
+        }
+      }
+    } catch (err) {
+      post({ type: "matchFailed", message: errorMessage(err) });
+    }
+    endPass();
+  };
+  slice();
+}
+
+/** A paused pass has ended: run what arrived meanwhile, in order. One that
+ *  starts another long pass defers the rest behind it again. */
+function endPass(): void {
+  const waiting = deferred;
+  deferred = undefined;
+  for (const req of waiting ?? []) receive(req);
 }
 
 /**

@@ -19,6 +19,7 @@ All heavy work runs off the main thread in `src/worker/gedcom.worker.ts`. The wo
 - `parseCsv` → loads a CSV or spreadsheet into the compare slot: a genealogical-index matches export (indeks.rodoslovje.si), matched pair by pair, or a Slovenian parish-register index (Matricula P/K sheets), matched by the ordinary engine. **Answers asynchronously** (a workbook must be inflated), guarded by a compare generation so a superseded file cannot land
 - `setStart` → re-ranks the last match result by kinship distance; emits `matching`/`matched` carrying only the new order (a `KinshipRanking` of positions into the list the main thread already holds)
 - `scoreDetail` → one pair's score breakdown for the score tooltip; the match list itself travels without breakdowns
+- `cancelMatch` → stops the match pass in flight: it posts `matchCancelled` and no result, and the worker keeps its earlier `lastResult`. A scoring pass longer than one 100 ms slice (`matchDatasetsInSteps`) yields to the event loop between slices so this can arrive, posting `matchProgress` (`done`/`total` incoming people) a few times a second; every other request that arrives meanwhile waits for the pass to end, as it did when a pass was one synchronous call
 
 The worker keeps its own copies of `mainDataset`, `compareNormalized`, and `lastResult` so any side can be (re)loaded in any order and the results stay consistent.
 

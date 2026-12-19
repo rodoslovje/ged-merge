@@ -153,6 +153,11 @@ const SAMPLE_FILES = [
 // least this long once it starts.
 const MIN_MATCHING_DISPLAY_MS = 300;
 
+/** Set by "Recompute matches": the list it replaces, whose decided pairs
+ *  stay listed, whether its own result has yet to arrive, and the state
+ *  before it — what a cancelled recompute goes back to. */
+type RematchState = { carried: readonly MatchCandidate[]; pending: boolean; before: RematchState } | null;
+
 /** A main file being loaded: what is taken over once it has parsed. */
 interface PendingMainLoad {
   fileName: string;
@@ -209,9 +214,13 @@ function AppContent() {
   // The match list as the worker last sent it, in score order: a start-person
   // change arrives as a ranking of this list (see MatchSuccess).
   const matchListRef = useRef<MatchResult | null>(null);
-  /** Set by "Recompute matches": the list it replaces, whose decided pairs
-   *  stay listed, and whether its own result has yet to arrive. */
-  const rematchRef = useRef<{ carried: readonly MatchCandidate[]; pending: boolean } | null>(null);
+  const rematchRef = useRef<RematchState>(null);
+  // How far the match pass in flight has got, in whole percent; null until a
+  // long pass first reports (see MatchStepProgress).
+  const [matchPercent, setMatchPercent] = useState<number | null>(null);
+  // Set when a match pass was cancelled, cleared when the next one starts:
+  // with no list to show, Merge offers to start it again.
+  const [matchCancelled, setMatchCancelled] = useState(false);
   // The shared workspace store (reducer) — the whole data pipeline: file slots,
   // match result, merge decisions, import branches, rejected duplicates, start
   // person. Purely-UI-local state (selection, modals, sort/filters, navigation)
@@ -449,7 +458,24 @@ function AppContent() {
           matchedTimerRef.current = null;
         }
         if (matchingStartRef.current === null) matchingStartRef.current = performance.now();
+        setMatchPercent(null);
+        setMatchCancelled(false);
         dispatch({ type: "matchingStarted" });
+        return;
+      }
+      if (msg.type === "matchProgress") {
+        setMatchPercent(Math.floor((msg.done / msg.total) * 100));
+        return;
+      }
+      if (msg.type === "matchCancelled") {
+        // Stopped on request: whatever was listed before stays, with nothing
+        // to report — and with no earlier list, Merge is back where it was
+        // before the match began.
+        matchingStartRef.current = null;
+        if (rematchRef.current?.pending) rematchRef.current = rematchRef.current.before;
+        setMatchCancelled(true);
+        dispatch({ type: "matchingStopped" });
+        persistence.hydratedRef.current = true; // a cancelled restore must not block persistence
         return;
       }
       if (msg.type === "scoreDetail") {
@@ -935,12 +961,23 @@ function AppContent() {
    */
   async function recomputeMatches(): Promise<void> {
     if (matching || compare.status !== "loaded" || !lastMainFile || !matches) return;
-    rematchRef.current = { carried: matches.individuals, pending: true };
+    rematchRef.current = { carried: matches.individuals, pending: true, before: rematchRef.current };
     const workerMain = workerMainVersionRef.current;
     if (workerMain?.version !== editVersionRef.current || !changeJournal.since(workerMain)) {
       await syncWorkerMain(lastMainFile.dataset, lastMainFile.fileName);
     }
     post({ type: "rematch" });
+  }
+
+  /** Start matching again after a first match was cancelled — with the
+   *  main as it is now, and as a first match: nothing is decided yet. */
+  async function restartMatch(): Promise<void> {
+    if (matching || compare.status !== "loaded" || !lastMainFile || matches) return;
+    const workerMain = workerMainVersionRef.current;
+    if (workerMain?.version !== editVersionRef.current || !changeJournal.since(workerMain)) {
+      await syncWorkerMain(lastMainFile.dataset, lastMainFile.fileName);
+    }
+    post({ type: "rematch", first: true });
   }
 
   /** Silently rebuild the worker's main from `text` (the main thread's current
@@ -2691,6 +2728,18 @@ function AppContent() {
   // Panel is forced open whenever Merge mode has no matches yet; otherwise
   // follows the user's showInfoPanel toggle.
   const infoPanelOpen = showInfoPanel || (mode === "merge" && !matches);
+  // The spinner while a match runs — in the file panel, or, for a long pass
+  // (one that reports progress) with the panel closed, above the match list.
+  const matchingIndicator = (
+    <div className="matching" role="status" aria-live="polite">
+      <span className="spinner" aria-hidden="true" />
+      {t("matches.calculating")}
+      {matchPercent !== null && <span className="gm-data">{matchPercent} %</span>}
+      <button type="button" className="btn-secondary" onClick={() => post({ type: "cancelMatch" })}>
+        {t("confirm.cancel")}
+      </button>
+    </div>
+  );
   const canClosePanel = !(mode === "merge" && !matches);
   // Show the incoming column in the panel when in Merge mode or a file was loaded.
   const showCompareInPanel = mode === "merge" || compare.status !== "empty";
@@ -3129,11 +3178,11 @@ function AppContent() {
               </div>
             )}
           </div>
-          {matching && (
-            <div className="matching" role="status" aria-live="polite" style={{ marginTop: "12px" }}>
-              <span className="spinner" aria-hidden="true" />
-              {t("matches.calculating")}
-            </div>
+          {matching && <div style={{ marginTop: "12px" }}>{matchingIndicator}</div>}
+          {matchCancelled && !matching && !matches && compare.status === "loaded" && (
+            <button type="button" className="btn-secondary" style={{ marginTop: "12px" }} onClick={() => void restartMatch()}>
+              {t("matches.recompute")}
+            </button>
           )}
         </div>
       )}
@@ -3192,6 +3241,7 @@ function AppContent() {
               onUpdateDecision={updateDecision}
               onOpenTree={openTree}
               onRecompute={matching ? undefined : () => void recomputeMatches()}
+              matchingIndicator={matching && !infoPanelOpen && matchPercent !== null ? matchingIndicator : undefined}
               onShowCharts={openCharts}
               canNavigatePerson={canNavigatePerson}
               onNavigatePerson={navigatePerson}

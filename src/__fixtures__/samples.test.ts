@@ -26,7 +26,7 @@ import { describe, expect, it } from "vitest";
 import { parseGedcom } from "../gedcom/parser";
 import { buildDataset } from "../gedcom/builder";
 import { serializeGedcom } from "../gedcom/serialize";
-import { matchDatasets } from "../match/engine";
+import { matchDatasets, matchDatasetsInSteps, type MatchStep } from "../match/engine";
 import { defaultStartId } from "../match/relatives";
 import type { Dataset } from "../gedcom/types";
 
@@ -119,5 +119,25 @@ describe("cross-sample matching", () => {
       expect(c.score).toBeLessThanOrEqual(100);
       expect(["strong", "probable", "weak"]).toContain(c.category);
     }
+  });
+});
+
+describe("matching in steps", () => {
+  it("paused between slices, with the event loop run in between, gives the one-call result", async () => {
+    const main = ds("EuropeRoyalFamilies.ged");
+    const compare = ds("EnglishTudorRoyalFamily.ged");
+    const whole = matchDatasets(main, compare);
+    const steps = matchDatasetsInSteps(main, compare);
+    const seen: MatchStep[] = [];
+    let step = steps.next();
+    while (!step.done) {
+      seen.push(step.value);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      step = steps.next();
+    }
+    // Several pauses, counting up through the incoming file.
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen.every((s, i) => s.total === compare.individuals.size && (i === 0 || s.done > seen[i - 1].done))).toBe(true);
+    expect(step.value.result).toEqual(whole);
   });
 });

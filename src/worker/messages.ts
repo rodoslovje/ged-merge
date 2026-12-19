@@ -88,12 +88,22 @@ export interface PatchMainRequest {
 
 /** Score the loaded files again — the main as the last `patchMain` left it,
  *  the incoming exactly as it is now, so its ids (and the decisions keyed by
- *  them) stay valid. Answers `matching`, then `matched` or `matchFailed`. */
+ *  them) stay valid. Answers `matching`, then `matched`, `matchFailed` or
+ *  `matchCancelled`. */
 export interface RematchRequest {
   type: "rematch";
+  /** Match as a first match does, merging incoming duplicates — for a first
+   *  match that was cancelled, which has no decisions to keep ids for. */
+  first?: boolean;
 }
 
-export type WorkerRequest = ParseRequest | ParseCsvRequest | SetStartRequest | ClearCompareRequest | ReleaseMainRequest | PatchMainRequest | ScoreDetailRequest | RematchRequest;
+/** Stop the match pass in flight. The worker keeps the result it had before
+ *  it and answers `matchCancelled`; with no pass in flight (it has just
+ *  ended) nothing is cancelled and nothing is answered. */
+export interface CancelMatchRequest {
+  type: "cancelMatch";
+}
+export type WorkerRequest = ParseRequest | ParseCsvRequest | SetStartRequest | ClearCompareRequest | ReleaseMainRequest | PatchMainRequest | ScoreDetailRequest | RematchRequest | CancelMatchRequest;
 
 export interface ParseSuccess {
   type: "parsed";
@@ -182,6 +192,19 @@ export interface MatchProgress {
   type: "matching";
 }
 
+/** How far a long match pass has got — incoming people scored, of all of
+ *  them — sent a few times a second between `matching` and its end. */
+export interface MatchStepProgress {
+  type: "matchProgress";
+  done: number;
+  total: number;
+}
+
+/** The pass a `cancelMatch` stopped has ended without a result. */
+export interface MatchCancelled {
+  type: "matchCancelled";
+}
+
 /**
  * Emitted once both main and compare are loaded, and again whenever the start
  * person changes. A new match carries `result`, the list in score order
@@ -219,4 +242,4 @@ export interface MainOutOfStep {
   type: "mainOutOfStep";
 }
 
-export type WorkerResponse = ParseSuccess | ParseFailure | MatchProgress | MatchSuccess | MatchFailure | MainOutOfStep | ScoreDetailResponse;
+export type WorkerResponse = ParseSuccess | ParseFailure | MatchProgress | MatchStepProgress | MatchCancelled | MatchSuccess | MatchFailure | MainOutOfStep | ScoreDetailResponse;
