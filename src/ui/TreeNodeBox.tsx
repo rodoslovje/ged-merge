@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSettingsSlice } from "./SettingsContext";
 import type { GedNode, Sex } from "../gedcom/types";
@@ -33,6 +33,25 @@ const DIRECT_KEYS = ["emphasizeDirect"] as const;
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 const nameWidths = new Map<string, number>();
 
+// A chart drawn before its face has loaded is drawn again once it has, so its
+// names are measured in the face they are set in.
+const fontListeners = new Set<() => void>();
+const fontsAwaited = new Set<string>();
+let fontVersion = 0;
+const fontLoadVersion = (): number => fontVersion;
+function subscribeFontLoad(cb: () => void): () => void {
+  fontListeners.add(cb);
+  return () => fontListeners.delete(cb);
+}
+function awaitFont(font: string): void {
+  if (fontsAwaited.has(font)) return;
+  fontsAwaited.add(font);
+  void document.fonts.load(font).then(() => {
+    fontVersion++;
+    for (const cb of fontListeners) cb();
+  }, () => undefined);
+}
+
 /** The drawn width of a box's name: 12px of the serif face, at the weight
  *  `.tree-node-name` sets (bold on the direct line when the chart stresses it).
  *  Measured once per name and weight; undefined (the estimate stands in)
@@ -48,7 +67,10 @@ function nameWidth(name: string, bold: boolean): number | undefined {
   if (known !== undefined) return known;
   const family = getComputedStyle(document.documentElement).getPropertyValue("--font-serif") || "serif";
   const font = `${bold ? 700 : 500} 12px ${family}`;
-  if (document.fonts && !document.fonts.check(font, name)) return undefined;
+  if (document.fonts && !document.fonts.check(font, name)) {
+    awaitFont(font);
+    return undefined;
+  }
   measureCtx.font = font;
   const w = measureCtx.measureText(name).width;
   nameWidths.set(key, w);
@@ -268,6 +290,8 @@ export function TreeNodeBox({
   const { t } = useTranslation();
   const { folderName } = useMediaFolder();
   const { emphasizeDirect } = useSettingsSlice(DIRECT_KEYS);
+  // Re-measured once the serif face has loaded (see nameWidth).
+  useSyncExternalStore(subscribeFontLoad, fontLoadVersion);
   const disp = nodeDisplay(display, { name, years, yearsApprox, dates, age, ageText: age !== undefined ? ageStandalone(t, sex, age) : undefined, place, address, familyCounts, kinship, kinshipLineage, kinshipDirect, living, livingLabel: livingLabelFor(t, sex), livingName });
   // Main side first, then incoming — the same order TreeNodePhoto resolves.
   const photoPath =
