@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUTTERFLY_GAP, buildButterflyChart, butterflySplit } from "./butterflyFan";
+import { BUTTERFLY_GAP, SIBLING_KEY_PREFIX, buildButterflyChart, butterflySplit } from "./butterflyFan";
 import { TAU } from "./fanLayout";
 import { ANCESTOR_KEY_PREFIX } from "./treeLayout";
 import type { TreeNode } from "./personTree";
@@ -103,5 +103,19 @@ describe("buildButterflyChart", () => {
     for (const s of curvedDesc) {
       for (const l of s.lines) expect(l.arc).toMatch(/A[\d.,]+ 0 [01] 0 /);
     }
+  });
+
+  it("paints a notch's half-siblings before its full ones, whose solid outline then shows whole", () => {
+    const full = person("M", [], [], "full");
+    const halfA = person("F", [], [], "halfA");
+    const halfB = person("F", [], [], "halfB");
+    const chart = buildButterflyChart(pedigree(1), offspring(1), {}, {
+      older: [],
+      younger: [{ node: halfA, half: "father" }, { node: full }, { node: halfB, half: "father" }],
+    });
+    const sibs = chart.segments.filter((s) => s.key.startsWith(SIBLING_KEY_PREFIX));
+    expect(sibs.map((s) => s.node.name)).toEqual(["halfA", "halfB", "full"]);
+    // Each keeps the wedge of its own birth order.
+    expect(sibs.map((s) => s.slot)).toEqual([0, 2, 1]);
   });
 });
