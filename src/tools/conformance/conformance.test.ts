@@ -359,6 +359,15 @@ describe("value formats and record ids", () => {
       // An estimate states no period: reported, with no fix to guess.
       expect(cover("ABT 1850", check)).toMatchObject([{ messageKey: "tools.validate.struct.issue.badPeriod", fix: undefined }]);
     }
+    // A single date gives way to the years the source's title names.
+    const titled = (title: string, v: string) => check70(`0 @S1@ SOUR\n1 TITL ${title}\n1 DATA\n2 EVEN DEAT\n3 DATE ${v}`);
+    expect(titled("California, U.S., Death Index, 1940-1997", "2000")).toMatchObject([{ fix: "FROM 1940 TO 1997" }]);
+    expect(titled("Global, Geneanet Cemetery Index, 1500-current", "2024")).toMatchObject([{ fix: "FROM 1500" }]);
+    expect(titled("U.S., Obituary Collection, 1930-Current", "ABT 2006")).toMatchObject([{ fix: "FROM 1930" }]);
+    expect(titled("United States, Census, 1930", "1930")).toMatchObject([{ fix: "FROM 1930 TO 1930" }]);
+    expect(titled("Mrliška knjiga / Sterbebuch - 04817 | Črnomelj", "1923")).toMatchObject([{ fix: "FROM 1923 TO 1923" }]);
+    // A range the date states itself stands.
+    expect(titled("Death Index, 1940-1997", "BET 1950 AND 1960")).toMatchObject([{ fix: "FROM 1950 TO 1960" }]);
     expect(kinds(check70(`0 @I1@ INDI\n1 NO MARR\n2 DATE 1900`))).toEqual(["badPeriod"]);
     expect(check70(`0 @I1@ INDI\n1 NO MARR\n2 DATE FROM 1900`)).toEqual([]);
   });

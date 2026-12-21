@@ -1,6 +1,6 @@
 import type { Dataset, GedNode } from "../../gedcom/types";
 import { linkTitlesOf } from "../../gedcom/mediaForm";
-import { firstChild, nodesEqual } from "../../gedcom/node";
+import { childText, firstChild, nodesEqual } from "../../gedcom/node";
 import { fileFormOf } from "../../gedcom/mediaForm";
 import { nameType70 } from "../../gedcom/name";
 import { isVoidPointer } from "../../gedcom/uri";
@@ -9,7 +9,7 @@ import { vendorTagInfo } from "../../gedcom/vendorTags";
 import { eventTypeFor } from "../../normalize/migrate";
 import { isUnparseable } from "../fixDates";
 import { standardCoordValue } from "../../gedcom/place";
-import { datePeriodOf, isDatePeriod } from "../../gedcom/datePeriod";
+import { coveragePeriodOf, datePeriodOf, isDatePeriod } from "../../gedcom/datePeriod";
 import type { SpecTable } from "./types";
 import { compile, type Compiled, type Struct } from "./compile";
 import { SPEC_55, SPEC_551, SPEC_555 } from "./spec551";
@@ -219,7 +219,7 @@ function checkRecord(rec: GedNode, ctx: Ctx): void {
   const walk = (node: GedNode, structId: string, parent?: GedNode): void => {
     const found = spec.structs.get(structId);
     if (!found) return;
-    checkPayload(node, found, loc, ctx, base);
+    checkPayload(node, found, loc, ctx, base, rec);
     // A line with a pointer and a text shape is held to the one it has.
     const struct = found.pointer && POINTER_RE.test(node.value?.trim() ?? "") ? found.pointer : found;
     if (!node.children.length && !struct.required.length) return;
@@ -399,7 +399,7 @@ function checkXref(xref: string, ctx: Ctx, base: { recordId?: string; recordTag?
 
 function checkPayload(
   node: GedNode, struct: Struct, loc: Loc, ctx: Ctx,
-  base: { recordId?: string; recordTag?: string },
+  base: { recordId?: string; recordTag?: string }, rec: GedNode,
 ): void {
   const { spec } = ctx;
   const { payload } = struct;
@@ -509,7 +509,9 @@ function checkPayload(
   } else if (payload === "D") {
     checkCalendar(value, spec.is70, emit);
   } else if (payload === "DP") {
-    if (!isDatePeriod(value, spec.is70)) emit("valueFormat", "badPeriod", {}, datePeriodOf(value));
+    // A source's coverage may take the years its title names.
+    const fix = rec.tag === "SOUR" ? coveragePeriodOf(value, childText(rec, "TITL")) : datePeriodOf(value);
+    if (!isDatePeriod(value, spec.is70)) emit("valueFormat", "badPeriod", {}, fix);
   } else if (payload === "DX") {
     // A date that does not parse at all is "Unparseable dates".
     if (!(spec.is70 ? EXACT_70 : EXACT_551).test(value) && !isUnparseable(value)) tallyInexact(node, value, loc, ctx, base);
