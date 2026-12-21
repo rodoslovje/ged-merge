@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { GedNode } from "../gedcom/types";
 import { PAD } from "../chart/treeLayout";
 import type { FanChart, FanSegment } from "../chart/fanLayout";
+import { SIBLING_KEY_PREFIX } from "../chart/butterflyFan";
 import type { TreeNode } from "../chart/personTree";
 import { TreeNodePhoto } from "./PersonMedia";
 import type { MediaRefContext } from "./MediaViewer";
@@ -267,7 +268,7 @@ function Segment({
         d={seg.d}
         fill={fill}
         stroke={selected ? color : `color-mix(in srgb, ${fill} 78%, var(--text))`}
-        strokeWidth={selected ? 2.5 : seg.half ? 1.25 : 0.75}
+        strokeWidth={selected ? 2.5 : seg.key.startsWith(SIBLING_KEY_PREFIX) ? 1.25 : 0.75}
         strokeDasharray={seg.half ? "4 3" : undefined}
       />
       {seg.photo && (

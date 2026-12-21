@@ -170,7 +170,7 @@ function siblingSegments(
   const fontPx = SIBLING_FONT;
   const lo = rIn + SIBLING_PAD;
   const hi = rOut - SIBLING_PAD_OUT;
-  return row.map(({ node, half }, i) => {
+  const segs = row.map(({ node, half }, i): FanSegment => {
     // Counter-clockwise: the first sibling takes the wedge at the far end.
     const a0 = start + SIBLING_GAP + (row.length - 1 - i) * delta;
     const a1 = a0 + delta;
@@ -205,4 +205,7 @@ function siblingSegments(
       ...(half ? { half } : null),
     };
   });
+  // Half-siblings first, so a full sibling's solid outline is painted over
+  // the edge it shares with a half-sibling's broken one.
+  return [...segs.filter((s) => s.half), ...segs.filter((s) => !s.half)];
 }
