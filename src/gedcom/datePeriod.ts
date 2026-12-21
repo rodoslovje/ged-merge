@@ -51,3 +51,25 @@ export function datePeriodOf(value: string | undefined): string | undefined {
   const one = atom(v);
   return one && `FROM ${one} TO ${one}`;
 }
+
+/** The years a source's title says its collection covers, as a period —
+ *  record indexes are named that way ("Death Index, 1940-1997" → `FROM 1940
+ *  TO 1997`, "Cemetery Index, 1500-current" → `FROM 1500`) — else undefined. */
+export function titlePeriodOf(title: string | undefined): string | undefined {
+  const m = /(?<![\d-])(\d{3,4})\s*[-–]\s*(\d{3,4}|current|present|today)(?![\w-])/i.exec(title ?? "");
+  if (!m) return undefined;
+  if (!/^\d/.test(m[2])) return `FROM ${m[1]}`;
+  return Number(m[2]) >= Number(m[1]) ? `FROM ${m[1]} TO ${m[2]}` : undefined;
+}
+
+/**
+ * A source's coverage (`SOUR.DATA.EVEN.DATE`) as a period, from its date and
+ * the source's title: a single date — often only the year the index was
+ * published — or one that states no period gives way to the years the title
+ * names; else {@link datePeriodOf}.
+ */
+export function coveragePeriodOf(value: string | undefined, title: string | undefined): string | undefined {
+  const own = datePeriodOf(value);
+  const single = !!own && /^FROM (.+) TO \1$/.test(own) && !/^FROM\b/i.test(value!.trim());
+  return (!own || single ? titlePeriodOf(title) : undefined) ?? own;
+}
