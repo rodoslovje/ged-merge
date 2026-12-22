@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { applySort, STATUS_RANK, visibleCandidates, type Candidate, type Filters, type SortState } from "./matchView";
 import { decisionKey, type CandidateDecision } from "../review/types";
 import type { MatchResult } from "../match/types";
@@ -17,6 +17,11 @@ export interface SelRef {
  * `allSorted` is the full ranked list (navigation ignores the filter); `visible`
  * is that list after the display filter. `current` is the selected candidate,
  * resolved by id so it survives filter and sort changes.
+ *
+ * A recount (a decision or an edit moved some rows' counts) changes what the
+ * rows show, not where they stand: the order keeps the counts the list had when
+ * it arrived or its sort was last chosen, so confirming a match sorted by new
+ * data does not send it — and the reader's place — down the list.
  */
 export interface MatchListView {
   /** Full ranked list, unfiltered — the base for navigation and display. */
@@ -44,8 +49,18 @@ export function useMatchList(params: {
   selectedId: SelRef | null;
   /** The main ids the kin filter keeps (see `Filters.kin`). */
   kinLine?: Set<string>;
+  /** `matches` is a recount of the list before it: same rows, fresher counts. */
+  recounted?: boolean;
 }): MatchListView {
-  const { matches, sort, filters, decisions, selectedId, kinLine } = params;
+  const { matches, sort, filters, decisions, selectedId, kinLine, recounted } = params;
+
+  // The list whose counts the order follows: kept across recounts, renewed by
+  // a new list or a new sort.
+  const basisRef = useRef<{ matches: MatchResult | null; sort: SortState[] } | null>(null);
+  let basis = basisRef.current;
+  if (!basis || !recounted || basis.sort !== sort || basis.matches?.individuals.length !== matches?.individuals.length)
+    basisRef.current = basis = { matches, sort };
+  const orderFrom = basis.matches;
 
   // Sorted (but not filtered) list — used for navigation across all matches
   // regardless of the active filter, and as the base for the filtered display.
@@ -53,8 +68,11 @@ export function useMatchList(params: {
     if (!matches) return [];
     const statusRank = (c: Candidate) =>
       STATUS_RANK[decisions.get(decisionKey("individual", c.mainId, c.compareId))?.status ?? "undecided"];
-    return applySort(matches.individuals, sort, statusRank);
-  }, [matches, sort, decisions]);
+    const sorted = applySort(orderFrom?.individuals ?? matches.individuals, sort, statusRank);
+    if (orderFrom === matches) return sorted;
+    const fresh = new Map(matches.individuals.map((c) => [`${c.mainId}|${c.compareId}`, c]));
+    return sorted.map((c) => fresh.get(`${c.mainId}|${c.compareId}`) ?? c);
+  }, [matches, orderFrom, sort, decisions]);
 
   // Filtered list for display — preserves the sort order of allSorted. Also
   // drops rejected matches (see `visibleCandidates`).

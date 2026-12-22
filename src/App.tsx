@@ -1199,8 +1199,11 @@ function AppContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filters.kin, startId, mainDataset],
   );
+  /** The `matches` a recount last put in place: the list held with fresher
+   *  counts, which nothing that answers a new result may take for one. */
+  const recountedMatchesRef = useRef<MatchResult | null>(null);
   const { allSorted, visible, visibleMainOrder, current, visibleIndex, indexByMain, indexByCompare } =
-    useMatchList({ matches, sort, filters, decisions, selectedId, kinLine });
+    useMatchList({ matches, sort, filters, decisions, selectedId, kinLine, recounted: !!matches && matches === recountedMatchesRef.current });
 
   // The list's counts follow the live main file and the decisions. The worker
   // counts a list once, against its own copy of the main and knowing no
@@ -1209,9 +1212,6 @@ function AppContent() {
   // compare tree no longer does. `list` is the worker list those counts were
   // last brought up to date for — a new one starts from the worker's main.
   const countedRef = useRef<{ list: MatchResult; mark: SyncMark; decisions: ReadonlyMap<string, CandidateDecision> } | null>(null);
-  /** The `matches` a recount last put in place: the list held with fresher
-   *  counts, which nothing that answers a new result may take for one. */
-  const recountedMatchesRef = useRef<MatchResult | null>(null);
   useEffect(() => {
     const mainDs = mainDatasetRef.current;
     const compareDs = compareDatasetRef.current;
