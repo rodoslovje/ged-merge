@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FsIdLink } from "../FieldValue";
 import type { ExternalId, Individual } from "../../gedcom/types";
-import { exidTypeLabel } from "../../gedcom/exid";
+import { dnaKitProvider, exidTypeLabel } from "../../gedcom/exid";
 import type { Translate } from "../../locales/i18n";
 import { removeExid, setFsIds, type FsIdTag } from "../../gedcom/edit";
 import { ClearableInput } from "./ClearableInput";
@@ -124,12 +124,19 @@ export function FsIdEditor({
   );
 }
 
+/** An EXID's system as a chip names it: a DNA test's company, else the type. */
+function exidSystem(x: ExternalId, t: Translate): string {
+  return dnaKitProvider(x.type)?.name ?? exidTypeLabel(x.type) ?? t("edit.exidUntyped");
+}
+
 /**
  * The person's other GEDCOM 7 external identifiers (`EXID` + `TYPE`, see
  * `gedcom/exid`), beside the FamilySearch ones: each id with the system that
  * gave it, and an × that removes it. A type URI ending in a slash is the base
  * of that system's record pages (as FamilySearch's own is), so the id opens
- * there.
+ * there. A DNA test (a type naming a known DNA company) leads with 🧬, which
+ * opens the company's portal — no company gives a test a page of its own —
+ * and its long id is cut short on one line, whole in the tooltip.
  */
 export function ExternalIdChips({ exids, t, commit, merge }: {
   exids: ExternalId[];
@@ -143,12 +150,21 @@ export function ExternalIdChips({ exids, t, commit, merge }: {
     <div className="edit-other-names">
       <div className="edit-other-names-row">
         {exids.map((x, i) => {
-          const system = exidTypeLabel(x.type) ?? t("edit.exidUntyped");
-          const href = x.type && /^https?:\/\/.+\/$/i.test(x.type) ? x.type + encodeURIComponent(x.id) : undefined;
+          const system = exidSystem(x, t);
+          const dna = dnaKitProvider(x.type);
+          const href = !dna && x.type && /^https?:\/\/.+\/$/i.test(x.type) ? x.type + encodeURIComponent(x.id) : undefined;
+          const title = dna
+            ? t("edit.exidDnaKitTooltip", { provider: dna.name, id: x.id, type: x.type })
+            : t("edit.exidTooltip", { type: x.type ?? system });
           return (
-            <span key={i} className="edit-name-chip-wrap">
-              <span className="edit-name-chip edit-exid-chip" title={t("edit.exidTooltip", { type: x.type ?? system })}>
-                {href ? <a href={href} target="_blank" rel="noopener noreferrer">{x.id}</a> : x.id}
+            <span key={i} className={"edit-name-chip-wrap" + (dna ? " edit-exid-dna" : "")}>
+              {dna && (
+                <a className="link-icon edit-link-icon" href={dna.portal} target="_blank" rel="noopener noreferrer" title={title}>
+                  🧬
+                </a>
+              )}
+              <span className="edit-name-chip edit-exid-chip" title={title}>
+                {href ? <a href={href} target="_blank" rel="noopener noreferrer">{x.id}</a> : <span className="edit-exid-id">{x.id}</span>}
                 <span className="muted"> ({system})</span>
               </span>
               <button
@@ -165,8 +181,8 @@ export function ExternalIdChips({ exids, t, commit, merge }: {
         })}
         {merge?.exids.map((x, i) => (
           <MergeChip key={`merge-${i}`} t={t} onTake={merge.onTake} onSkip={merge.onSkip}>
-            {x.id}
-            <span className="muted"> ({exidTypeLabel(x.type) ?? t("edit.exidUntyped")})</span>
+            {dnaKitProvider(x.type) && "🧬 "}{x.id}
+            <span className="muted"> ({exidSystem(x, t)})</span>
           </MergeChip>
         ))}
       </div>

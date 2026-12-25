@@ -13155,3 +13155,9 @@ span.tools-publish-label:has(> .tools-privacy-legend) { margin-bottom: 8px; }
     inset: min(0px, calc((100% - var(--tap-min)) / 2));
   }
 }
+
+/* A DNA test's chip stays on one line: its long id gives way with an ellipsis
+   (whole in the tooltip), the company's name never breaks. */
+.edit-exid-dna { display: inline-flex; align-items: baseline; max-width: 100%; min-width: 0; }
+.edit-exid-dna .edit-exid-chip { display: inline-flex; gap: 0.3em; min-width: 0; white-space: nowrap; }
+.edit-exid-dna .edit-exid-id { overflow: hidden; text-overflow: ellipsis; min-width: 0; }

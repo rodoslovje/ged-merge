@@ -1961,6 +1961,7 @@ export const en = {
   "edit.addFsIdTooltip": "Add the person's FamilySearch ID (also used to recognize the same person when matching files)",
   "edit.nameTranslations": "Translations:",
   "edit.translationTooltip": "The name in another language or script ({{lang}}) — search finds the person by this name too",
+  "edit.exidDnaKitTooltip": "DNA test at {{provider}}, number {{id}} — 🧬 opens the provider's DNA portal ({{type}})",
   "edit.exidTooltip": "External identifier — the id another system gives this person ({{type}})",
   "edit.exidUntyped": "unknown system",
   "edit.noEvent.label": "Did not happen:",

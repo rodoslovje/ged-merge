@@ -3,7 +3,7 @@ import { buildDataset } from "./builder";
 import { parseGedcom } from "./parser";
 import { serializeDataset, serializeGedcom } from "./serialize";
 import { preferredFsIdTag, setFsIds } from "./edit";
-import { exidIdentityKey, exidTypeLabel } from "./exid";
+import { dnaKitProvider, exidIdentityKey, exidTypeLabel } from "./exid";
 import { migrateVersion } from "../normalize/migrate";
 import { matchDatasets } from "../match/engine";
 import { mergeDecisions } from "../merge/merge";
@@ -75,5 +75,22 @@ describe("EXID", () => {
     ]);
     const out = serializeGedcom(mergeDecisions(main, compare, decisions, { individuals: [] }, tr).records);
     expect(out).toContain(`1 EXID Novak-12\n2 TYPE ${WT}`);
+  });
+});
+
+describe("dnaKitProvider", () => {
+  it("names the DNA company a kit's EXID type points at", () => {
+    expect(dnaKitProvider("https://www.myheritage.com/dna/kit/")?.name).toBe("MyHeritage");
+    expect(dnaKitProvider("https://www.familytreedna.com/")?.name).toBe("FamilyTreeDNA");
+    expect(dnaKitProvider("FTDNA")?.name).toBe("FamilyTreeDNA");
+    expect(dnaKitProvider("https://www.ancestry.co.uk/dna/")?.name).toBe("AncestryDNA");
+    expect(dnaKitProvider("https://you.23andme.com/")?.name).toBe("23andMe");
+    expect(dnaKitProvider("https://www.gedmatch.com/kit/")?.portal).toBe("https://www.gedmatch.com/");
+  });
+
+  it("leaves other systems alone", () => {
+    expect(dnaKitProvider("https://www.myheritage.com/person/")).toBeUndefined();
+    expect(dnaKitProvider(WT)).toBeUndefined();
+    expect(dnaKitProvider(undefined)).toBeUndefined();
   });
 });

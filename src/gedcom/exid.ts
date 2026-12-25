@@ -65,3 +65,30 @@ export function exidTypeLabel(type: string | undefined): string | undefined {
   const m = /^https?:\/\/(?:www\.)?([^?#]+?)\/?$/i.exec(type.trim());
   return m ? m[1] : type.trim();
 }
+
+/** A DNA testing company an EXID's `TYPE` names: its display name and the
+ *  page its customers sign in at. No company gives a kit a public page of its
+ *  own, so the kit's id opens the portal, not a page for the kit. */
+export interface DnaKitProvider {
+  name: string;
+  portal: string;
+}
+
+/** Known DNA providers, tested against {@link exidTypeLabel}'s host-and-path
+ *  form of the type (or the type as written, for a bare name like `FTDNA`). */
+const DNA_PROVIDERS: readonly (DnaKitProvider & { test: RegExp })[] = [
+  { test: /^myheritage\.[a-z.]+\/dna\b|^myheritage dna$/i, name: "MyHeritage", portal: "https://www.myheritage.com/dna/matches" },
+  { test: /^familytreedna\.com\b|^ftdna$|^familytreedna$/i, name: "FamilyTreeDNA", portal: "https://www.familytreedna.com/" },
+  { test: /^ancestry\.[a-z.]+\/dna\b|^ancestrydna$/i, name: "AncestryDNA", portal: "https://www.ancestry.com/dna/" },
+  { test: /^(?:you\.)?23andme\.com\b|^23andme$/i, name: "23andMe", portal: "https://you.23andme.com/" },
+  { test: /^gedmatch\.com\b|^gedmatch$/i, name: "GEDmatch", portal: "https://www.gedmatch.com/" },
+  { test: /^livingdna\.com\b|^living ?dna$/i, name: "Living DNA", portal: "https://www.livingdna.com/" },
+];
+
+/** The DNA provider whose kit an EXID `TYPE` names, if it names one. */
+export function dnaKitProvider(type: string | undefined): DnaKitProvider | undefined {
+  const label = exidTypeLabel(type);
+  if (!label) return undefined;
+  const hit = DNA_PROVIDERS.find((p) => p.test.test(label));
+  return hit && { name: hit.name, portal: hit.portal };
+}

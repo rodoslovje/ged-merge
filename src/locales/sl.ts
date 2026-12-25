@@ -2225,6 +2225,7 @@ export const sl = {
   "edit.addFsIdTooltip": "Dodaj FamilySearch ID osebe (uporablja se tudi za prepoznavo iste osebe pri ujemanju datotek)",
   "edit.nameTranslations": "Prevodi:",
   "edit.translationTooltip": "Ime v drugem jeziku ali pisavi ({{lang}}) — iskanje najde osebo tudi po tem imenu",
+  "edit.exidDnaKitTooltip": "DNK test pri ponudniku {{provider}}, številka {{id}} — 🧬 odpre portal DNK tega ponudnika ({{type}})",
   "edit.exidTooltip": "Zunanji identifikator — oznaka, s katero to osebo vodi drug sistem ({{type}})",
   "edit.exidUntyped": "neznan sistem",
   "edit.noEvent.label": "Se ni zgodilo:",
