@@ -133,6 +133,7 @@ export function SuggestInput({
   const [suggested, setSuggested] = useState<{ query: string; results: PlaceProposal[] }>({ query: "", results: [] });
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   // The text now in the field, for an answer that arrives after it was typed.
   const valueRef = useRef(value);
   useEffect(() => { valueRef.current = value; }, [value]);
@@ -366,6 +367,13 @@ export function SuggestInput({
     }
   }
 
+  // Keep the row the arrow keys reach in view: the list scrolls, the
+  // highlight alone would walk off its bottom edge.
+  useEffect(() => {
+    if (!showDropdown || highlighted < 0) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-index="${highlighted}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [highlighted, showDropdown]);
+
   /** Whether the lookup state on screen belongs to the text now in the field. */
   const searchedThis = search.query === value.trim();
 
@@ -386,11 +394,12 @@ export function SuggestInput({
         onClear={() => { onClear(); setOpen(false); setSearch(IDLE); }}
       />
       {showDropdown && (
-        <ul className="suggest-list" role="listbox">
+        <ul ref={listRef} className="suggest-list" role="listbox">
           {filtered.map((s, i) => (
             <li
               key={s.proposal ? `reg-${proposalKey(s.proposal)}` : s.addr ? `${s.place}|${s.addr}` : s.place}
               role="option"
+              data-index={i}
               aria-selected={i === highlighted}
               title={s.proposal?.detail}
               className={
@@ -418,7 +427,7 @@ export function SuggestInput({
               opt-in and rate limited, so they are never queried per
               keystroke. */}
           {canSearch && (
-            <li className={highlighted === lookupIndex ? "suggest-list-foot suggest-list-foot--hi" : "suggest-list-foot"}>
+            <li data-index={lookupIndex} className={highlighted === lookupIndex ? "suggest-list-foot suggest-list-foot--hi" : "suggest-list-foot"}>
               {onLookup && (
                 <button
                   type="button"
