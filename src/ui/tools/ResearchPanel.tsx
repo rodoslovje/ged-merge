@@ -7,6 +7,7 @@ import { researchText, type ResearchNote, type ResearchRef } from "../../gedcom/
 import type { Dataset } from "../../gedcom/types";
 import { ResearchDialog } from "../edit/ResearchDialog";
 import { RESEARCH_ICON, ResearchTitle } from "../edit/ResearchContext";
+import { ResearchLinks, researchLinks } from "../edit/ResearchSection";
 import { applyResearchEdit, NEW_RESEARCH_FIELDS, removeResearchNotes, researchDraftOf, type NewResearchMedia, type ResearchDraft, type ResearchTarget } from "../edit/researchEdit";
 import { foldSearch, matchesTerms } from "../globalSearch";
 import type { RecordPatch } from "../historyTypes";
@@ -75,36 +76,40 @@ export function ResearchPanel({
   const unfiled = shown.filter((note) => !index.refs.get(note.id)?.length);
   const filed = shown.filter((note) => index.refs.get(note.id)?.length);
 
-  const row = (note: ResearchNote) => (
-    <li key={note.id} className={`research-row${note.done ? " is-done" : ""}`}>
-      <input
-        type="checkbox"
-        className="research-chip-check"
-        checked={note.done}
-        title={t(note.done ? "research.reopen" : "research.markDone")}
-        aria-label={t(note.done ? "research.reopen" : "research.markDone")}
-        onChange={() => toggleDone(note)}
-      />
-      <button
-        type="button"
-        className="research-row-open"
-        title={t(`research.kind.${note.kind}`)}
-        onClick={() => { const existing = researchDraftOf(dataset, note.id); if (existing) setDraft(existing); }}
-      >
-        <span aria-hidden="true">{RESEARCH_ICON[note.kind]}</span>
-        <span className="research-row-text"><ResearchTitle note={note} /></span>
-      </button>
-      <span className="research-row-where">
-        {(index.refs.get(note.id) ?? []).map((ref, i) => (
-          <span key={i} className="research-row-ref">
-            <PersonLink dataset={dataset} id={ref.recordId} fallback={whereLabel(ref)} onNavigate={onNavigate} />
-            {ref.eventTag && <span className="research-chip-where">{eventDisplayLabel(ref.eventTag, t)}</span>}
-          </span>
-        ))}
-      </span>
-      {note.created && <span className="research-row-date gm-data">{displayDateText(note.created)}</span>}
-    </li>
-  );
+  const row = (note: ResearchNote) => {
+    const hasLinks = researchLinks(note).length > 0;
+    return (
+      <li key={note.id} className={`research-row${note.done ? " is-done" : ""}${hasLinks ? " has-links" : ""}`}>
+        <input
+          type="checkbox"
+          className="research-chip-check"
+          checked={note.done}
+          title={t(note.done ? "research.reopen" : "research.markDone")}
+          aria-label={t(note.done ? "research.reopen" : "research.markDone")}
+          onChange={() => toggleDone(note)}
+        />
+        <button
+          type="button"
+          className="research-row-open"
+          title={t(`research.kind.${note.kind}`)}
+          onClick={() => { const existing = researchDraftOf(dataset, note.id); if (existing) setDraft(existing); }}
+        >
+          <span aria-hidden="true">{RESEARCH_ICON[note.kind]}</span>
+          <span className="research-row-text"><ResearchTitle note={note} /></span>
+        </button>
+        <ResearchLinks note={note} className="research-row-links" t={t} />
+        <span className="research-row-where">
+          {(index.refs.get(note.id) ?? []).map((ref, i) => (
+            <span key={i} className="research-row-ref">
+              <PersonLink dataset={dataset} id={ref.recordId} fallback={whereLabel(ref)} onNavigate={onNavigate} />
+              {ref.eventTag && <span className="research-chip-where">{eventDisplayLabel(ref.eventTag, t)}</span>}
+            </span>
+          ))}
+        </span>
+        {note.created && <span className="research-row-date gm-data">{displayDateText(note.created)}</span>}
+      </li>
+    );
+  };
 
   return (
     <div className="tools-research">

@@ -8725,6 +8725,8 @@ kbd {
   max-width: 28ch;
 }
 .research-chip-where { color: var(--faint); font-size: 0.78rem; white-space: nowrap; }
+.research-chip-links { display: inline-flex; margin-left: -4px; }
+.research-chip-links .edit-link-open { width: 18px; height: 18px; }
 .research-chip.is-done { background: transparent; }
 .research-chip.is-done .research-chip-text { color: var(--muted); text-decoration: line-through; }
 .research-done-toggle { color: var(--muted); }
@@ -8775,6 +8777,10 @@ kbd {
 .research-row-open:focus-visible .research-row-text { color: var(--accent); }
 .research-row-text { overflow-wrap: anywhere; }
 .research-row.is-done .research-row-text { color: var(--muted); text-decoration: line-through; }
+/* A note's links follow its text; the stretch the text button takes otherwise
+   goes to them, so the ↗ sits right after the words. */
+.research-row.has-links .research-row-open { flex: 0 1 auto; }
+.research-row-links { display: inline-flex; flex: 1 0 auto; align-self: center; margin-left: -8px; }
 .research-row-where { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
 .research-row-ref { display: inline-flex; align-items: baseline; gap: 6px; }
 .research-row-date { margin-left: auto; color: var(--faint); font-size: 0.8rem; white-space: nowrap; }

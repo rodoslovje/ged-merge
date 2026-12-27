@@ -5,6 +5,7 @@ import { isHtmlNote } from "../../gedcom/noteHtml";
 import { researchText, type ResearchNote } from "../../gedcom/research";
 import type { GedNode } from "../../gedcom/types";
 import type { Translate } from "../../locales/i18n";
+import { safeLinkHref } from "../FieldValue";
 import { tipProps } from "../IconTip";
 import { NotebookIcon } from "../icons/NotebookIcon";
 import { RESEARCH_ICON, ResearchTitle, researchTitle, useResearch } from "./ResearchContext";
@@ -15,6 +16,31 @@ function noteTip(note: ResearchNote, opts: { heading?: string; kind: string }) {
   const rich = isHtmlNote(note.text);
   const plain = [rich ? "" : researchText(note), ...note.links].filter(Boolean).join("\n");
   return tipProps(plain, { edit: true, ...opts, ...(rich ? { rich: note.text } : {}) });
+}
+
+/** The web addresses among a note's links, as hrefs, with the link as kept. */
+export function researchLinks(note: ResearchNote): { url: string; href: string }[] {
+  return note.links.flatMap((url) => {
+    const href = safeLinkHref(url);
+    return href ? [{ url, href }] : [];
+  });
+}
+
+/** A ↗ per web link of a note, each opening it in a new tab — the task
+ *  dialog's button, beside a note wherever it is listed. */
+export function ResearchLinks({ note, className, t }: { note: ResearchNote; className: string; t: Translate }) {
+  const links = researchLinks(note);
+  if (!links.length) return null;
+  return (
+    <span className={className}>
+      {links.map(({ url, href }, i) => (
+        <a key={i} className="edit-link-open" href={href} target="_blank" rel="noopener noreferrer"
+          title={`${t("edit.openLink")}\n${url}`} aria-label={`${t("edit.openLink")}: ${url}`}>
+          ↗
+        </a>
+      ))}
+    </span>
+  );
 }
 
 /**
@@ -67,6 +93,7 @@ export function ResearchSection({
           <span className="research-chip-text"><ResearchTitle note={note} /></span>
           {where.length > 0 && <span className="research-chip-where">{where.join(", ")}</span>}
         </button>
+        <ResearchLinks note={note} className="research-chip-links" t={t} />
       </span>
     );
   };
