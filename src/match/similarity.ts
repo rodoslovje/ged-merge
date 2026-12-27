@@ -3,8 +3,8 @@ import { parseDate } from "../gedcom/date";
 import { birthYear } from "../gedcom/lifespan";
 import { localityParts } from "../gedcom/place";
 import { canonicalPlaceToken } from "./place";
-import { cachedFatherName, cachedFindEvent, cachedMotherName } from "./profileCache";
-import { primaryName } from "./relatives";
+import { cachedFatherName, cachedFindEvent, cachedMotherName, cachedPartnerNames } from "./profileCache";
+import { marriedSurnamesOf, primaryName } from "./relatives";
 import { compareKey, foldToken, givenTokens, isPlaceholderName, jaroWinkler } from "./text";
 import { foldedGivenTokenSimilarity, givenTokenSimilarity } from "./givenVariants";
 
@@ -277,6 +277,44 @@ export function parentsVerdictAcross(
   if (father === "agree" || mother === "agree") return "agree";
   if (father === "conflict" || mother === "conflict") return "conflict";
   return "unknown";
+}
+
+/**
+ * True when the two records are married to different people: both name a
+ * partner and no partner of one can be a partner of the other (Martin Stojnič
+ * against Jurij Pezdirc), or both carry a married surname and they share none
+ * (Stojnič against Pezdirc). Two same-named women of one parish, a year apart,
+ * otherwise score as one person — nothing else in the pair says they are two.
+ *
+ * Strict on purpose: a widow whose two copies each know only one of her
+ * husbands reads as two people too, and stays two records rather than one.
+ */
+export function differentPartners(a: Individual, dsA: Dataset, b: Individual, dsB: Dataset): boolean {
+  const ma = marriedSurnamesOf(a);
+  const mb = marriedSurnamesOf(b);
+  if (ma.length && mb.length && !ma.some((x) => mb.some((y) => sameSurname(x, y)))) return true;
+  const pa = cachedPartnerNames(a, dsA).map(comparableName).filter(isPresent);
+  const pb = cachedPartnerNames(b, dsB).map(comparableName).filter(isPresent);
+  if (!pa.length || !pb.length) return false;
+  const ownA = ownComparableName(a)?.surname;
+  const ownB = ownComparableName(b)?.surname;
+  return !pa.some((x) => pb.some((y) => partnersAgree(x, ownA, y, ownB)));
+}
+
+/** Two surnames close enough to be spellings of one (Stojnič / Stojnić) — the
+ *  bar the mother's maiden name is held to ({@link PARENT_SURNAME_CONFLICT}). */
+function sameSurname(a: string, b: string): boolean {
+  return jaroWinkler(foldToken(a), foldToken(b)) >= PARENT_SURNAME_CONFLICT;
+}
+
+/** Whether two partner names can be one person. A part missing on either side
+ *  cannot refute it; nor can a surname that is the person's own — a wife filed
+ *  under her married name — against a maiden name in the other copy. */
+function partnersAgree(x: PersonName, ownX: string | undefined, y: PersonName, ownY: string | undefined): boolean {
+  if (x.given && y.given && givenSimilarity(x.given, y.given) < SAME_PERSON_GIVEN) return false;
+  const sx = x.surname && !(ownX && sameSurname(x.surname, ownX)) ? x.surname : undefined;
+  const sy = y.surname && !(ownY && sameSurname(y.surname, ownY)) ? y.surname : undefined;
+  return !(sx && sy && !sameSurname(sx, sy));
 }
 
 export function nameSimilarity(a: PersonName, b: PersonName): number | undefined {
