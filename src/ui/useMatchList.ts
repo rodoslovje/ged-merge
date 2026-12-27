@@ -21,7 +21,10 @@ export interface SelRef {
  * A recount (a decision or an edit moved some rows' counts) changes what the
  * rows show, not where they stand: the order keeps the counts the list had when
  * it arrived or its sort was last chosen, so confirming a match sorted by new
- * data does not send it — and the reader's place — down the list.
+ * data does not send it — and the reader's place — down the list. The filter
+ * likewise keeps the counts it was chosen with: a confirmed match whose people
+ * it brings in drop its "new" count to 0 must not vanish from an "only new"
+ * list under the reader's cursor.
  */
 export interface MatchListView {
   /** Full ranked list, unfiltered — the base for navigation and display. */
@@ -62,6 +65,14 @@ export function useMatchList(params: {
     basisRef.current = basis = { matches, sort };
   const orderFrom = basis.matches;
 
+  // The list whose counts the filter follows: kept across recounts, renewed by
+  // a new list or a new filter.
+  const filterBasisRef = useRef<{ matches: MatchResult | null; filters: Filters } | null>(null);
+  let filterBasis = filterBasisRef.current;
+  if (!filterBasis || !recounted || filterBasis.filters !== filters || filterBasis.matches?.individuals.length !== matches?.individuals.length)
+    filterBasisRef.current = filterBasis = { matches, filters };
+  const filterFrom = filterBasis.matches;
+
   // Sorted (but not filtered) list — used for navigation across all matches
   // regardless of the active filter, and as the base for the filtered display.
   const allSorted = useMemo(() => {
@@ -76,10 +87,13 @@ export function useMatchList(params: {
 
   // Filtered list for display — preserves the sort order of allSorted. Also
   // drops rejected matches (see `visibleCandidates`).
-  const visible = useMemo(
-    () => visibleCandidates(allSorted, filters, decisions, kinLine),
-    [allSorted, filters, decisions, kinLine],
-  );
+  const visible = useMemo(() => {
+    if (!filterFrom || filterFrom === matches) return visibleCandidates(allSorted, filters, decisions, kinLine);
+    const keep = new Set(
+      visibleCandidates(filterFrom.individuals, filters, decisions, kinLine).map((c) => `${c.mainId}|${c.compareId}`),
+    );
+    return allSorted.filter((c) => keep.has(`${c.mainId}|${c.compareId}`));
+  }, [allSorted, matches, filterFrom, filters, decisions, kinLine]);
 
   // Main ids in `visible`'s order, deduped to one entry per main (first
   // candidate wins, matching `indexByMain` below) — lets Edit's Left/Right
