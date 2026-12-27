@@ -338,3 +338,19 @@ test("B opens a research note for later", async ({ page }) => {
   await page.locator("body").press("b");
   await expect(page.getByRole("dialog", { name: "New task" })).toBeVisible();
 });
+
+test("a task's links open straight from the notebook's list", async ({ page }) => {
+  const ged = readFileSync(writeFixture(), "utf-8")
+    .replace("1 NAME Ana /Kos/", "1 NAME Ana /Kos/\n1 _RESEARCH @RN1@")
+    .replace("0 TRLR", "0 @RN1@ _RESEARCH\n1 TYPE FIND\n1 STAT OPEN\n1 NOTE Ancestry\n1 WWW https://example.org/ancestry\n0 TRLR");
+  const fixture = path.join(tmpdir(), `research-links-${Date.now()}.ged`);
+  writeFileSync(fixture, ged, "utf-8");
+  await page.goto("/");
+  await page.locator("input.file-input").first().setInputFiles(fixture);
+  await page.getByRole("button", { name: "Tools", exact: true }).click();
+  await page.locator(".tools-tab", { hasText: "Tasks" }).click();
+
+  const open = page.locator(".tools-research .research-row", { hasText: "Ancestry" }).locator(".research-row-links a");
+  await expect(open).toHaveAttribute("href", "https://example.org/ancestry");
+  await expect(open).toHaveAttribute("target", "_blank");
+});
