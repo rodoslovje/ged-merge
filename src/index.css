@@ -8725,6 +8725,8 @@ kbd {
   max-width: 28ch;
 }
 .research-chip-where { color: var(--faint); font-size: 0.78rem; white-space: nowrap; }
+.research-chip-links { display: inline-flex; margin-left: -4px; }
+.research-chip-links .edit-link-open { width: 18px; height: 18px; }
 .research-chip.is-done { background: transparent; }
 .research-chip.is-done .research-chip-text { color: var(--muted); text-decoration: line-through; }
 .research-done-toggle { color: var(--muted); }

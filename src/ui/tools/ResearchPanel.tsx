@@ -7,8 +7,8 @@ import { researchText, type ResearchNote, type ResearchRef } from "../../gedcom/
 import type { Dataset } from "../../gedcom/types";
 import { ResearchDialog } from "../edit/ResearchDialog";
 import { RESEARCH_ICON, ResearchTitle } from "../edit/ResearchContext";
+import { ResearchLinks, researchLinks } from "../edit/ResearchSection";
 import { applyResearchEdit, NEW_RESEARCH_FIELDS, removeResearchNotes, researchDraftOf, type NewResearchMedia, type ResearchDraft, type ResearchTarget } from "../edit/researchEdit";
-import { safeLinkHref } from "../FieldValue";
 import { foldSearch, matchesTerms } from "../globalSearch";
 import type { RecordPatch } from "../historyTypes";
 import { PersonLink } from "../PersonLink";
@@ -77,7 +77,7 @@ export function ResearchPanel({
   const filed = shown.filter((note) => index.refs.get(note.id)?.length);
 
   const row = (note: ResearchNote) => {
-    const hasLinks = note.links.some((url) => safeLinkHref(url));
+    const hasLinks = researchLinks(note).length > 0;
     return (
       <li key={note.id} className={`research-row${note.done ? " is-done" : ""}${hasLinks ? " has-links" : ""}`}>
         <input
@@ -97,19 +97,7 @@ export function ResearchPanel({
           <span aria-hidden="true">{RESEARCH_ICON[note.kind]}</span>
           <span className="research-row-text"><ResearchTitle note={note} /></span>
         </button>
-        {hasLinks && (
-          <span className="research-row-links">
-            {note.links.map((url, i) => {
-              const href = safeLinkHref(url);
-              return href ? (
-                <a key={i} className="edit-link-open" href={href} target="_blank" rel="noopener noreferrer"
-                  title={`${t("edit.openLink")}\n${url}`} aria-label={`${t("edit.openLink")}: ${url}`}>
-                  ↗
-                </a>
-              ) : null;
-            })}
-          </span>
-        )}
+        <ResearchLinks note={note} className="research-row-links" t={t} />
         <span className="research-row-where">
           {(index.refs.get(note.id) ?? []).map((ref, i) => (
             <span key={i} className="research-row-ref">

@@ -339,7 +339,7 @@ test("B opens a research note for later", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: "New task" })).toBeVisible();
 });
 
-test("a task's links open straight from the notebook's list", async ({ page }) => {
+test("a task's links open straight from the notebook's list and the person's card", async ({ page }) => {
   const ged = readFileSync(writeFixture(), "utf-8")
     .replace("1 NAME Ana /Kos/", "1 NAME Ana /Kos/\n1 _RESEARCH @RN1@")
     .replace("0 TRLR", "0 @RN1@ _RESEARCH\n1 TYPE FIND\n1 STAT OPEN\n1 NOTE Ancestry\n1 WWW https://example.org/ancestry\n0 TRLR");
@@ -353,4 +353,9 @@ test("a task's links open straight from the notebook's list", async ({ page }) =
   const open = page.locator(".tools-research .research-row", { hasText: "Ancestry" }).locator(".research-row-links a");
   await expect(open).toHaveAttribute("href", "https://example.org/ancestry");
   await expect(open).toHaveAttribute("target", "_blank");
+
+  // On Ana's card the task's chip carries the same link.
+  await page.locator(".tools-research .research-row .person-ref").click();
+  await expect(page.locator(".edit-name-input").first()).toHaveValue("Ana");
+  await expect(page.locator(".research-chip .research-chip-links a")).toHaveAttribute("href", "https://example.org/ancestry");
 });
