@@ -53,9 +53,10 @@ const HOUSE_ZOOM = 17;
 /** Prune a place node to those whose name carries every search term — each
  * typed part on its own, in any order and accent-blind, as the place field
  * reads a query — anywhere in the subtree. A node matching by name keeps its whole subtree;
- * otherwise only matching descendant branches are retained — including the
- * node's own uses, which name the ancestor and not the match, and would
- * otherwise list a town's every person under one matching address. Paths of
+ * otherwise only matching descendant branches are retained. The node keeps its
+ * own uses: they are listed only when its count is clicked, and a count that
+ * said 49 and opened nothing left the 48 written at the town itself out of
+ * reach. Paths of
  * nodes that survive solely as ancestors of a match are collected in
  * `autoOpen` so they can be expanded down to (but not past) the matching
  * entries. */
@@ -71,14 +72,15 @@ function filterPlaceNode(node: PlaceNode, terms: string[], path: string, autoOpe
   }
   if (children.length === 0) return null;
   autoOpen.add(path);
-  return { ...node, children, uses: [] };
+  return { ...node, children };
 }
 
 /**
  * The "other names" reading of the tree: only the places that carry one — one
  * matching `terms`, when there is a query — and the places above them. A match
- * keeps its own uses but not its whole subtree: a town with an old name has a
- * hundred villages without one, and they are not what was asked for.
+ * does not keep its whole subtree: a town with an old name has a hundred
+ * villages without one, and they are not what was asked for. Every kept row
+ * keeps its own uses, behind its count, as {@link filterPlaceNode} does.
  */
 function filterByOtherNames(node: PlaceNode, terms: string[], path: string, autoOpen: Set<string>): PlaceNode | null {
   const own = !!node.translations?.some((tr) => terms.length === 0 || matchesQuery(tr.value, terms));
@@ -89,7 +91,7 @@ function filterByOtherNames(node: PlaceNode, terms: string[], path: string, auto
   }
   if (!own && children.length === 0) return null;
   if (children.length) autoOpen.add(path);
-  return { ...node, children, uses: own ? node.uses : [] };
+  return { ...node, children };
 }
 
 /** Whether any place in the tree carries another name. */
@@ -1182,7 +1184,6 @@ function PlaceTreeRow({
               />
             ))}
           </ul>
-          <UsageList dataset={dataset} uses={node.uses} onNavigate={onNavigate} />
         </div>
       )}
     </li>
