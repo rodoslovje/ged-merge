@@ -4455,6 +4455,7 @@ export const sl = {
   "loader.mediaFolder.neverAsk": "Ne sprašuj več",
   "loader.mediaFolder.noWarn": "Ne opozarjaj več",
   "media.enlarge": "Povečaj fotografijo",
+  "media.dragToReorder": "Povlecite, da spremenite vrstni red",
   "media.enlarged": "Povečana fotografija",
   "media.cropRegion": "Označeno območje te osebe na fotografiji",
   "media.prev": "Prejšnja fotografija",

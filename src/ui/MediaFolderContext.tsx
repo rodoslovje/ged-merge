@@ -19,6 +19,20 @@ function hasPermApi(h: FileSystemHandle): h is FsHandlePerms & Required<FsHandle
   return typeof (h as FsHandlePerms).queryPermission === "function";
 }
 
+/** Write access to the folder: granted already, or asked for now. The prompt
+ *  needs a recent user gesture — without one Chrome throws, which counts as a
+ *  refusal rather than an error that would stop the caller silently. */
+async function requestWrite(dir: FileSystemHandle): Promise<boolean> {
+  if (!hasPermApi(dir)) return true;
+  try {
+    let perm = await dir.queryPermission({ mode: "readwrite" });
+    if (perm === "prompt") perm = await dir.requestPermission({ mode: "readwrite" });
+    return perm === "granted";
+  } catch {
+    return false;
+  }
+}
+
 // ── Two storage modes ──────────────────────────────────────────────────────
 //
 // "handle"  – FileSystemDirectoryHandle from showDirectoryPicker() (Chrome/Edge).
@@ -57,6 +71,11 @@ interface MediaFolderCtx {
    *  folder-relative path, or null when the copy isn't possible/denied.
    *  A name collision gets a `-1`, `-2`, … suffix before the extension. */
   importFile(file: File): Promise<string | null>;
+  /** Ask for write access to the folder, so `importFile` can copy into it.
+   *  Call it straight from a click: the browser shows its prompt only under a
+   *  user gesture, and a few seconds after the click it refuses. True once
+   *  writing is allowed. */
+  allowWrites(): Promise<boolean>;
 }
 
 export const MediaFolderContext = createContext<MediaFolderCtx>({
@@ -69,6 +88,7 @@ export const MediaFolderContext = createContext<MediaFolderCtx>({
   resolveDroppedHandle: async () => null,
   canImportFiles: false,
   importFile: async () => null,
+  allowWrites: async () => false,
 });
 
 /** Whether the picker lists / a drop accepts this file (images + PDFs). */
@@ -393,11 +413,7 @@ export function MediaFolderProvider({ children }: { children: React.ReactNode })
       const dir = folder.handle;
       // Upgrade to readwrite; the browser prompts once per session. Without the
       // permission API (non-Chromium), the create call below just fails → null.
-      if (hasPermApi(dir)) {
-        let perm = await dir.queryPermission({ mode: "readwrite" });
-        if (perm === "prompt") perm = await dir.requestPermission({ mode: "readwrite" });
-        if (perm !== "granted") return null;
-      }
+      if (!(await requestWrite(dir))) return null;
       // Pick a free name: "photo.jpg" → "photo-1.jpg", "photo-2.jpg", …
       const dot = file.name.lastIndexOf(".");
       const base = dot > 0 ? file.name.slice(0, dot) : file.name;
@@ -426,6 +442,11 @@ export function MediaFolderProvider({ children }: { children: React.ReactNode })
     [folder],
   );
 
+  const allowWrites = useCallback(
+    async (): Promise<boolean> => folder?.kind === "handle" && requestWrite(folder.handle),
+    [folder],
+  );
+
   return (
     <MediaFolderContext.Provider
       value={{
@@ -439,6 +460,7 @@ export function MediaFolderProvider({ children }: { children: React.ReactNode })
         resolveDroppedHandle,
         canImportFiles: folder?.kind === "handle",
         importFile,
+        allowWrites,
       }}
     >
       {/* Hidden input for Firefox webkitdirectory fallback */}

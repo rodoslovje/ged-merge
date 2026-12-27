@@ -3970,6 +3970,7 @@ export const en = {
   "loader.mediaFolder.neverAsk": "Never ask again",
   "loader.mediaFolder.noWarn": "Don't warn me again",
   "media.enlarge": "Enlarge photo",
+  "media.dragToReorder": "Drag to change the order",
   "media.enlarged": "Enlarged photo",
   "media.cropRegion": "Marked region of this person in the photo",
   "media.prev": "Previous photo",

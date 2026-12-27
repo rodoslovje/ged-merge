@@ -1081,7 +1081,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
     return {
       refCtx: mediaCtxFor(owner),
       onDelete: (addr: MediaAddress & Pick<MediaRef, "alsoAt">) => handleDeleteMedia(owner, addr),
-      onReorder: (from: number, to: number) => commitFamily(fam, (f) => reorderMedia(f.raw, from, to)),
+      onReorder: (from: number, to: number) => commitFamily(fam, (f) => reorderMedia(f.raw, from, to, dataset.records)),
     };
   });
   const canAddEventMedia = useStableHandler((node: GedNode) => {
@@ -2266,7 +2266,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
               editable={{
                 onAdd: () => handleAddMedia({ kind: "individual" }),
                 onDelete: (addr) => handleDeleteMedia({ kind: "individual" }, addr),
-                onReorder: (from, to) => commit((indi) => reorderMedia(indi.raw, from, to)),
+                onReorder: (from, to) => commit((indi) => reorderMedia(indi.raw, from, to, dataset.records)),
               }}
             />
             <div className="edit-person-side">

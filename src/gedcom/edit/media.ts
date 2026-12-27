@@ -1,6 +1,6 @@
-import { clearObjeNodeCache, CROP_EXTENSION, isPointer, objeInfoOf, type CropRegion } from "../source";
+import { clearObjeNodeCache, CROP_EXTENSION, isPointer, objeInfoOf, objeNodesFor, type CropRegion } from "../source";
 import { childrenByTag, firstChild, removeChildren } from "../node";
-import { mediaContainerOf, type MediaAddress } from "../media";
+import { isPrimaryMedia, mediaContainerOf, mediaSeqOf, type MediaAddress } from "../media";
 import { fileUriOf, newFileFormOf } from "../mediaForm";
 import type { Dataset, GedNode } from "../types";
 import { EVENT_CHILD_ORDER, FAM_CHILD_ORDER, INDI_CHILD_ORDER, insertOrdered, insertRecord, nextXref } from "./shared";
@@ -205,17 +205,58 @@ export function setMediaLinkUrl(dataset: Dataset, container: GedNode, oldUrl: st
 }
 
 /**
- * Move a record's `OBJE` child from position `from` to `to` (0-based among
- * its `OBJE` children), leaving every non-`OBJE` child in place — so a tray
- * reorder doesn't disturb the rest of the record's field order.
+ * Move a record's own photo from position `from` to `to` (0-based among its
+ * `OBJE` children, as a {@link MediaAddress} counts them), leaving every
+ * non-`OBJE` child in place — so a tray reorder doesn't disturb the rest of the
+ * record's field order.
+ *
+ * The move is made in the order the tray shows, which puts a `_PRIM`/`_THUM`
+ * primary photo first and `_SEQ`-numbered links (Family Historian) next. Those
+ * hints are then rewritten to agree with the new order — the primary marker
+ * goes to the new first photo, `_SEQ` is renumbered — or the photo would jump
+ * straight back. A file without them gets none.
  */
-export function reorderMedia(raw: GedNode, from: number, to: number): void {
+export function reorderMedia(raw: GedNode, from: number, to: number, records: GedNode[] = []): void {
   const slots = raw.children.map((c, i) => (c.tag === "OBJE" ? i : -1)).filter((i) => i >= 0);
   const objes = slots.map((i) => raw.children[i]);
   if (from === to || from < 0 || to < 0 || from >= objes.length || to >= objes.length) return;
-  const [moved] = objes.splice(from, 1);
-  objes.splice(to, 0, moved);
-  slots.forEach((slotIdx, k) => { raw.children[slotIdx] = objes[k]; });
+  const objeNodes = objeNodesFor(records);
+  const recordOf = (link: GedNode) => {
+    const val = link.value?.trim();
+    return val && isPointer(val) ? objeNodes.get(val) : link;
+  };
+  const primary = objes.map((o) => isPrimaryMedia(o, recordOf(o)));
+  const seqs = objes.map((o) => mediaSeqOf(o));
+  const shown = objes
+    .map((_, k) => k)
+    .sort((a, b) => Number(primary[b]) - Number(primary[a]) || (seqs[a] ?? Infinity) - (seqs[b] ?? Infinity) || a - b);
+  const order = [...shown];
+  const [moved] = order.splice(shown.indexOf(from), 1);
+  order.splice(shown.indexOf(to), 0, moved);
+  const next = order.map((k) => objes[k]);
+  slots.forEach((slotIdx, k) => { raw.children[slotIdx] = next[k]; });
+
+  if (primary.some(Boolean)) {
+    // A file that writes `_PRIM N` on its other photos keeps doing so; one
+    // that marks only the primary photo keeps marking only that one.
+    const writesNo = next.some((o) => firstChild(o, "_PRIM")?.value?.trim().toUpperCase() === "N");
+    for (const o of next.slice(1)) {
+      const prim = firstChild(o, "_PRIM");
+      if (prim?.value?.trim().toUpperCase() !== "Y") continue;
+      if (writesNo) prim.value = "N";
+      else o.children = o.children.filter((c) => c !== prim);
+    }
+    const prim = firstChild(next[0], "_PRIM");
+    if (prim) prim.value = "Y";
+    else next[0].children.push({ level: next[0].level + 1, tag: "_PRIM", value: "Y", children: [] });
+  }
+  if (seqs.some((n) => n !== undefined)) {
+    next.forEach((o, k) => {
+      const seq = firstChild(o, "_SEQ");
+      if (seq) seq.value = String(k + 1);
+      else o.children.push({ level: o.level + 1, tag: "_SEQ", value: String(k + 1), children: [] });
+    });
+  }
 }
 
 /** Editable descriptive fields of a photo (`OBJE`). Each maps to a sub-tag
