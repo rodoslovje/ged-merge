@@ -174,7 +174,11 @@ export function PersonMedia({ raw, records, refCtx, editable, ownOnly }: Props) 
           <button
             type="button"
             className="person-media-btn"
-            title={eventLabel ? `${ref.title || t("media.enlarge")} · ${eventLabel}` : ref.title || t("media.enlarge")}
+            title={[
+              eventLabel ? `${ref.title || t("media.enlarge")} · ${eventLabel}` : ref.title || t("media.enlarge"),
+              // Only a tray of several can be reordered, and only by dragging.
+              reorderable(i) && items.length > 1 ? t("media.dragToReorder") : "",
+            ].filter(Boolean).join("\n")}
             onClick={() => openPerson(raw, records, ownOnly ? ref : i, refCtx, false, ownOnly ? {} : undefined)}
           >
             {mediaKindOf(ref.file) === "pdf" ? (

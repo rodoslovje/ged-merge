@@ -55,7 +55,7 @@ export function isPrimaryMedia(linkNode: GedNode, objeNode?: GedNode): boolean {
 }
 
 /** Family Historian's `_SEQ` display order on a media link, or undefined. */
-function mediaSeqOf(linkNode: GedNode): number | undefined {
+export function mediaSeqOf(linkNode: GedNode): number | undefined {
   const raw = firstChild(linkNode, "_SEQ")?.value?.trim();
   if (!raw) return undefined;
   const n = Number(raw);

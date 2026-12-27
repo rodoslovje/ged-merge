@@ -26,6 +26,7 @@ export function SitePhotosProvider({ tree, children }: { tree: PublishedTree; ch
       resolveDroppedHandle: async () => null,
       canImportFiles: false,
       importFile: async () => null,
+      allowWrites: async () => false,
     };
   }, [tree]);
   return <MediaFolderContext.Provider value={value}>{children}</MediaFolderContext.Provider>;

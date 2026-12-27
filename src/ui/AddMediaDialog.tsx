@@ -160,7 +160,7 @@ function PickerThumb({ path, cache }: { path: string; cache: ThumbCache }) {
  *  selected photos to the current person. Works in both handle and filemap
  *  modes — it only references files by relative path, never writes. */
 export function AddMediaDialog({ isOpen, onClose, onAdd, dataset, t, single }: Props) {
-  const { folderName, canReferenceFiles, openFolder, listMediaFiles, canImportFiles, importFile } = useMediaFolder();
+  const { folderName, canReferenceFiles, openFolder, listMediaFiles, canImportFiles, importFile, allowWrites } = useMediaFolder();
   const [loading, setLoading] = useState(false);
   const [images, setImages] = useState<FolderImage[]>([]);
   const [thumbs, setThumbs] = useState<ThumbCache>(() => ({ urls: new Map(), closed: false }));
@@ -365,7 +365,15 @@ export function AddMediaDialog({ isOpen, onClose, onAdd, dataset, t, single }: P
               <button
                 className="tree-open-btn add-media-import"
                 title={t("addMedia.importTooltip")}
-                onClick={() => importInputRef.current?.click()}
+                onClick={() => {
+                  // Write access first, while the click still counts as the
+                  // user's: once a file has been chosen it is too late to ask.
+                  setImportError(false);
+                  void allowWrites().then((ok) => {
+                    if (ok) importInputRef.current?.click();
+                    else setImportError(true);
+                  });
+                }}
               >
                 {t("addMedia.import")}
               </button>

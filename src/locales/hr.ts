@@ -4180,6 +4180,7 @@ export const hr = {
   "loader.mediaFolder.neverAsk": "Ne pitaj više",
   "loader.mediaFolder.noWarn": "Ne upozoravaj više",
   "media.enlarge": "Uvećaj fotografiju",
+  "media.dragToReorder": "Povucite da promijenite redoslijed",
   "media.enlarged": "Uvećana fotografija",
   "media.cropRegion": "Označeno područje ove osobe na fotografiji",
   "media.prev": "Prethodna fotografija",

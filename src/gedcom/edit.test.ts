@@ -4,6 +4,7 @@ import { buildDataset } from "./builder";
 import { childrenByTag, firstChild } from "./node";
 import { serializeGedcom } from "./serialize";
 import { cropOf } from "./source";
+import { collectMediaRefs } from "./media";
 import type { Dataset, GedNode } from "./types";
 import { validateConformance } from "../tools/conformance/conformance";
 import {
@@ -2360,6 +2361,49 @@ describe("individual media", () => {
     expect(files).toEqual(["c.jpg", "a.jpg", "b.jpg"]);
     // NAME/SEX/FAMC are still present and ahead of the photos.
     expect(indi.raw.children[0].tag).toBe("NAME");
+  });
+
+  /** Person @I1@ with photos a–d as shared records, each link's sub-lines given. */
+  const photoFile = (links: string[][]) => [
+    "0 HEAD", "1 GEDC", "2 VERS 5.5.1", "1 CHAR UTF-8",
+    "0 @I1@ INDI", "1 NAME Janez /Novak/",
+    ...links.flatMap((sub, k) => [`1 OBJE @O${k + 1}@`, ...sub]),
+    ...links.flatMap((_, k) => [`0 @O${k + 1}@ OBJE`, `1 FILE ${"abcd"[k]}.jpg`, "2 FORM jpg"]),
+    "0 TRLR", "",
+  ].join("\n");
+  const shown = (ds: Dataset) => collectMediaRefs(ds.individuals.get("@I1@")!.raw, ds.records).map((r) => r.file);
+
+  it("moves a primary-marked photo's marker to the photo dragged in front of it", () => {
+    const ds = buildFromText(photoFile([["2 _PRIM Y"], [], [], []]));
+    const raw = ds.individuals.get("@I1@")!.raw;
+    reorderMedia(raw, 3, 0, ds.records);
+    expect(shown(ds)).toEqual(["d.jpg", "a.jpg", "b.jpg", "c.jpg"]);
+    const objes = childrenByTag(raw, "OBJE");
+    expect(objes.map((o) => firstChild(o, "_PRIM")?.value)).toEqual(["Y", undefined, undefined, undefined]);
+  });
+
+  it("keeps a file's _PRIM N on the photos that are no longer first", () => {
+    const ds = buildFromText(photoFile([["2 _PRIM N"], ["2 _PRIM Y"], ["2 _PRIM N"]]));
+    const raw = ds.individuals.get("@I1@")!.raw;
+    // Shown b, a, c: move c (link 2) in front of b (link 1).
+    reorderMedia(raw, 2, 1, ds.records);
+    expect(shown(ds)).toEqual(["c.jpg", "b.jpg", "a.jpg"]);
+    expect(childrenByTag(raw, "OBJE").map((o) => firstChild(o, "_PRIM")?.value)).toEqual(["Y", "N", "N"]);
+  });
+
+  it("renumbers _SEQ to the new order", () => {
+    const ds = buildFromText(photoFile([["2 _SEQ 1"], ["2 _SEQ 2"], ["2 _SEQ 3"], []]));
+    reorderMedia(ds.individuals.get("@I1@")!.raw, 3, 0, ds.records);
+    expect(shown(ds)).toEqual(["d.jpg", "a.jpg", "b.jpg", "c.jpg"]);
+    expect(validateConformance(ds).filter((i) => i.recordId === "@I1@")).toEqual([]);
+  });
+
+  it("adds no ordering hints to a file that has none", () => {
+    const ds = buildFromText(photoFile([[], [], []]));
+    const raw = ds.individuals.get("@I1@")!.raw;
+    reorderMedia(raw, 2, 0, ds.records);
+    expect(shown(ds)).toEqual(["c.jpg", "a.jpg", "b.jpg"]);
+    expect(childrenByTag(raw, "OBJE").every((o) => o.children.length === 0)).toBe(true);
   });
 
   it("pruneUnreferencedMedia is a no-op while a reference remains", () => {
