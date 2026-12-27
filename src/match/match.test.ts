@@ -1070,6 +1070,44 @@ describe("incoming duplicate consolidation: sisters of one family stay two peopl
   });
 });
 
+describe("incoming duplicate consolidation: two women married to different men stay two people", () => {
+  // Main Ana Marentič (b 29 AUG 1801), married to Martin Stojnič. The incoming
+  // file holds her with Martin, and another Ana Marentič whose birth (ABT 1802)
+  // is estimated from her son's baptism, married to Jurij Pezdirc. Name and
+  // years clear every other gate; only the husbands tell them apart.
+  const main = `0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8
+0 @MICH@ INDI\n1 NAME Mihael /Marentič/\n1 SEX M\n1 BIRT\n2 DATE 25 SEP 1766\n1 FAMS @MP@
+0 @KLEP@ INDI\n1 NAME Ana /Klepec/\n1 SEX F\n1 BIRT\n2 DATE SEP 1764\n1 FAMS @MP@
+0 @MP@ FAM\n1 HUSB @MICH@\n1 WIFE @KLEP@\n1 CHIL @ANA@
+0 @ANA@ INDI\n1 NAME Ana /Marentič/\n1 NAME /Stojnič/\n2 TYPE married\n1 SEX F\n1 BIRT\n2 DATE 29 AUG 1801\n1 FAMC @MP@\n1 FAMS @MS@
+0 @MART@ INDI\n1 NAME Martin /Stojnič/\n1 SEX M\n1 BIRT\n2 DATE ABT 1799\n1 FAMS @MS@
+0 @MS@ FAM\n1 HUSB @MART@\n1 WIFE @ANA@
+0 TRLR\n`;
+  const compare = (secondHusband: string, secondMarried: string) => `0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8
+0 @MICH2@ INDI\n1 NAME Mihael /Marentič/\n1 SEX M\n1 BIRT\n2 DATE 25 SEP 1766\n1 FAMS @IP@
+0 @KLEP2@ INDI\n1 NAME Ana /Klepec/\n1 SEX F\n1 BIRT\n2 DATE SEP 1764\n1 FAMS @IP@
+0 @IP@ FAM\n1 HUSB @MICH2@\n1 WIFE @KLEP2@\n1 CHIL @ANA1@
+0 @ANA1@ INDI\n1 NAME Ana /Marentič/\n1 NAME /Stojnič/\n2 TYPE married\n1 SEX F\n1 BIRT\n2 DATE 29 AUG 1801\n1 FAMC @IP@\n1 FAMS @IS@
+0 @MART2@ INDI\n1 NAME Martin /Stojnič/\n1 SEX M\n1 BIRT\n2 DATE ABT 1799\n1 FAMS @IS@
+0 @IS@ FAM\n1 HUSB @MART2@\n1 WIFE @ANA1@
+0 @ANA2@ INDI\n1 NAME Ana /Marentič/\n1 NAME /${secondMarried}/\n2 TYPE married\n1 SEX F\n1 BIRT\n2 DATE ABT 1802\n1 FAMS @IS2@
+0 @HUSB2@ INDI\n1 NAME ${secondHusband}\n1 SEX M\n1 BIRT\n2 DATE ABT 1797\n1 FAMS @IS2@
+0 @IS2@ FAM\n1 HUSB @HUSB2@\n1 WIFE @ANA2@
+0 TRLR\n`;
+  const folded = (text: string) => {
+    const r = matchDatasets(dataset(main), dataset(text));
+    return new Set(r.incomingDuplicates?.flatMap((c) => c.mergeIds) ?? []).has("@ANA2@");
+  };
+
+  it("does not fold Jurij Pezdirc's wife into Martin Stojnič's", () => {
+    expect(folded(compare("Jurij /Pezdirc/", "Pezdirc"))).toBe(false);
+  });
+
+  it("still folds a copy married to the same man, spelled another way", () => {
+    expect(folded(compare("Martin /Stojnić/", "Stojnić"))).toBe(true);
+  });
+});
+
 describe("relationship pass: ignores weak relative matches (no false link from cross-family noise)", () => {
   // Karolina (main) and Antonija (incoming) are different people with totally
   // different names. The greedy pass cross-matches their similar-surnamed but

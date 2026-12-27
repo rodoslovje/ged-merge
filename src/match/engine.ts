@@ -8,7 +8,7 @@ import {
   sexConflicts,
 } from "./scoreIndividual";
 import { buildNameFrequencies, type NameFrequencies } from "./nameFrequency";
-import { birthYearsApart, conflictingBirthYears, differentGiven, parentsVerdict } from "./similarity";
+import { birthYearsApart, conflictingBirthYears, differentGiven, differentPartners, parentsVerdict } from "./similarity";
 import { clearTextCaches } from "./text";
 import { birthYear, deathYear } from "../gedcom/lifespan";
 import {
@@ -321,6 +321,9 @@ function findIncomingDuplicateClusters(
       // and has no business accepting a pair the matcher would have refused to
       // score, e.g. one whose lifespan ends before the other's wedding.
       if (differentGiven(keep, cand) || parentsVerdict(keep, cand, compareDs) === "conflict") continue;
+      // Married to different people: two same-named women of one parish, not
+      // one woman twice — her copies would bring both husbands into one record.
+      if (differentPartners(keep, compareDs, cand, compareDs)) continue;
       if (!halves && birthYearsApart(keep, cand)) continue;
       // Two children of one family with exact births in different years are
       // sisters or brothers (Marija 1859, Marjeta 1862), not one child twice —
