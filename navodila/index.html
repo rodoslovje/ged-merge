@@ -1884,7 +1884,12 @@
                 <li>dogodek, ki ga oseba ima ali nima (rojstvo, smrt, poklic … — ali kateri koli nestandardni
                   dogodek). Pri dogodku po meri, lastnosti, kot je poklic, in nestandardnem dogodku polje z besedilom
                   izbiro zoži na tiste, katerih naziv ali vrednost vsebuje vpisano besedilo, tako da filter
-                  <em>Dogodek</em> → <em>ima</em> → <em>Poklic</em> z besedilom »kmet« najde kmete;</li>
+                  <em>Dogodek</em> → <em>ima</em> → <em>Poklic</em> z besedilom »kmet« najde kmete. Možnosti
+                  <em>nima datuma</em>, <em>ima ocenjen datum</em> in <em>nima ocenjenega datuma</em> preverijo, kako
+                  je zapisani dogodek datiran, polje <em>Opomba dogodka vsebuje…</em> pa izbiro zoži na dogodke, katerih
+                  lastna opomba vsebuje vpisano besedilo. Filter <em>Dogodek</em> → <em>nima ocenjenega datuma</em> →
+                  <em>Rojstvo</em> z opombo »ocenjeno« tako najde rojstva, pri katerih opomba pravi, da je datum
+                  ocenjen, sam datum pa tega ne kaže;</li>
                 <li>vzrok smrti (kateri koli zapisani vzrok ali vzrok, ki vsebuje vpisano besedilo, npr.
                   <em>Vzrok smrti</em> → <em>ima</em> → »jetika«);</li>
                 <li>dogodek, ki ga imajo ali nimajo zveze osebe (poroka, ločitev, stan zveze, dogodek po meri, ki ga
@@ -1945,7 +1950,11 @@
                   <a href="#research-notes">nalogo</a>. Vsaka izbrana oseba s to oznako dobi svojo nalogo z vrednostjo
                   oznake ali z opisom, ki ga vpišete sami, oznaka pa se odstrani, če je vključena možnost
                   <em>Odstrani oznako z osebe</em>. Take osebe najde filter <em>Oznaka po meri</em>, ki išče katero koli
-                  oznako po meri v zapisu osebe, pri oznaki z vrednostmi pa tudi eno od teh vrednosti.</li>
+                  oznako po meri v zapisu osebe, pri oznaki z vrednostmi pa tudi eno od teh vrednosti;</li>
+                <li>ali z enega dogodka izbranih oseb odstranijo opombe, ki vsebujejo vpisano besedilo. Če ukrep
+                  <em>Odstrani opombo dogodka</em> izberete po filtru <em>Dogodek</em> z opombo, sta dogodek in
+                  besedilo že izpolnjena. Deljeni zapis opombe se odstrani šele, ko ga v datoteki ne navaja nič
+                  drugega.</li>
               </ul>
               <p>
                 Ob vsakem zadetku je potrditveno polje, da lahko koga pred

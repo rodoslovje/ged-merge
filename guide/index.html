@@ -1809,7 +1809,11 @@
               death; for people without a death record, to today), living (has a death record or not), an event the
               person has or does not have (birth, death, occupation, … — or any non-standard event; for a custom
               event, an attribute such as occupation, or any non-standard event, a text field narrows it to the ones
-              whose name or value contains what you type, so <em>Event has Occupation farmer</em> finds the farmers),
+              whose name or value contains what you type, so <em>Event has Occupation farmer</em> finds the farmers;
+              <em>has no date for</em>, <em>has an estimated date for</em> and <em>has no estimated date for</em> ask
+              how a recorded event is dated, and <em>Event note contains…</em> narrows it to the events whose own note
+              holds what you type, so <em>Event has no estimated date for Birth</em> with the note <em>estimated</em>
+              finds the births a note calls estimated while the date does not say so),
               the cause of death (any recorded cause, or one containing what you type — <em>Cause of death has
               typhus</em>), an event the
               person's unions carry or lack (marriage, divorce, a partnership status, a custom event narrowed by its
@@ -1856,7 +1860,10 @@
               MacFamilyTree label, say — into a <a href="#research-notes">task</a> for each selected person who carries
               it, described by the tag's value or by a text of your own, and removes the tag where <em>Remove the tag
               from the person</em> is ticked; the <em>Custom tag</em> filter finds those people by any custom tag in
-              their record and, for a tag with values, by one of them. Each match has a checkbox so you can drop individuals before
+              their record and, for a tag with values, by one of them. <strong>Remove event note</strong> takes off
+              the notes of one event of the selected people that contain the text you type; chosen after an event
+              filter with a note, it starts from that filter's event and words, and a shared note record goes once
+              nothing else in the file names it. Each match has a checkbox so you can drop individuals before
               applying — with the estimate actions, each row also previews the date that person or their marriage would get, and with the
               married-name action the surnames it would write. That action also arrives with the doubtful people
               already unchecked, each row saying why: the union records no marriage, it is noted as a partnership, or
