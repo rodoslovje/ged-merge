@@ -33,6 +33,7 @@ import {
   type BatchActionSpec,
   type BatchContext,
   type BatchCriterion,
+  type EventMode,
   type FamilyEventMode,
   type SavedBatchFilter,
 } from "../../tools/batch";
@@ -524,7 +525,9 @@ export function BatchSection({ dataset, editVersionRef, active, onNavigate, onAp
               ? !!(action.fromType && action.toType && (action.fromType !== action.toType || action.phrase?.trim()))
               : action.kind === "tagToTask"
                 ? !!action.tag
-                : !!(action.xref || action.file?.trim()));
+                : action.kind === "removeEventNote"
+                  ? !!(action.tag && action.text.trim())
+                  : !!(action.xref || action.file?.trim()));
 
   function apply() {
     if (!action || !actionReady || targets.length === 0) return;
@@ -681,6 +684,10 @@ export function BatchSection({ dataset, editVersionRef, active, onNavigate, onAp
           filteredNameType={criteria.flatMap((c) => (c.kind === "nameType" && c.mode === "has" ? [c.type] : []))[0]}
           tagOptions={tagOptions}
           filteredTag={criteria.flatMap((c) => (c.kind === "tag" && c.mode === "has" ? [c] : []))[0]}
+          eventOptions={eventOptions}
+          filteredEventNote={criteria.flatMap((c) =>
+            c.kind === "event" && c.mode !== "lacks" && c.note?.trim() && c.tag !== ANY_VENDOR_EVENT ? [{ tag: c.tag, text: c.note }] : [],
+          )[0]}
           tagValueLists={tagValueLists}
           tagValuesOf={(tag, match, value) => customTagValues(targets, tag, match, value)}
           onChange={changeAction}
@@ -931,10 +938,13 @@ function CriterionRow({
           <SelectMenu
             className="batch-select"
             value={c.mode}
-            onChange={(v) => onChange({ ...c, mode: v as "has" | "lacks" })}
+            onChange={(v) => onChange({ ...c, mode: v as EventMode })}
             options={[
               { value: "lacks", label: t("tools.batch.event.lacks") },
               { value: "has", label: t("tools.batch.event.has") },
+              { value: "undated", label: t("tools.batch.event.undated") },
+              { value: "estimated", label: t("tools.batch.event.estimated") },
+              { value: "notEstimated", label: t("tools.batch.event.notEstimated") },
             ]}
           />
           <SelectMenu
@@ -957,6 +967,13 @@ function CriterionRow({
               onChange={(e) => onChange({ ...c, text: e.target.value || undefined })}
             />
           )}
+          <input
+            className="batch-input"
+            placeholder={t("tools.batch.eventNotePlaceholder")}
+            aria-label={t("tools.batch.eventNotePlaceholder")}
+            value={c.note ?? ""}
+            onChange={(e) => onChange({ ...c, note: e.target.value || undefined })}
+          />
         </>
       )}
       {c.kind === "deathCause" && (
@@ -1226,6 +1243,8 @@ function ActionEditor({
   tagValueLists,
   filteredTag,
   tagValuesOf,
+  eventOptions,
+  filteredEventNote,
   onChange,
 }: {
   action: BatchActionSpec | null;
@@ -1251,6 +1270,11 @@ function ActionEditor({
   /** The values the picked people's `tag` lines read as, narrowed by `match`
    *  and `value`. */
   tagValuesOf: (tag: string, match?: string, value?: string) => string[];
+  /** The person-event tags the event filter offers — the note removal's events. */
+  eventOptions: string[];
+  /** The event and note words an event filter selects people by — the notes
+   *  they are picked to have removed. */
+  filteredEventNote?: { tag: string; text: string };
   onChange: (next: BatchActionSpec | null) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -1308,6 +1332,8 @@ function ActionEditor({
       noteKind: "TASK",
       remove: true,
     },
+    // The notes the filter picked people by; else the birth, words to come.
+    removeEventNote: { kind: "removeEventNote", ...(filteredEventNote ?? { tag: "BIRT", text: "" }) },
   };
   // For addMedia, an empty file with a (possibly empty) title marks the
   // "new image" choice — picking an existing option clears the title again.
@@ -1484,6 +1510,26 @@ function ActionEditor({
               onChange={(e) => onChange({ ...action, phrase: e.target.value })}
             />
           )}
+        </>
+      )}
+      {action?.kind === "removeEventNote" && (
+        <>
+          <SelectMenu
+            className="batch-select"
+            value={action.tag}
+            onChange={(v) => onChange({ ...action, tag: v })}
+            options={(eventOptions.includes(action.tag) ? eventOptions : [action.tag, ...eventOptions]).map((tag) => ({
+              value: tag,
+              label: eventMenuLabel(tag, t),
+            }))}
+          />
+          <input
+            className="batch-input"
+            placeholder={t("tools.batch.eventNotePlaceholder")}
+            aria-label={t("tools.batch.eventNotePlaceholder")}
+            value={action.text}
+            onChange={(e) => onChange({ ...action, text: e.target.value })}
+          />
         </>
       )}
       {action?.kind === "tagToTask" && (

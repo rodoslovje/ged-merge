@@ -77,8 +77,15 @@ export type BatchCriterion =
    *  `lacks BIRT` finds everyone without a birth record. The sentinel
    *  {@link ANY_VENDOR_EVENT} tag matches any non-standard (`_`) event. A
    *  non-empty `text` narrows the events to those whose name (`TYPE`) or value
-   *  contains it — `has EVEN "Graduation"`, `has OCCU "farmer"`. */
-  | { kind: "event"; tag: string; mode: "has" | "lacks"; text?: string }
+   *  contains it — `has EVEN "Graduation"`, `has OCCU "farmer"`. `undated`,
+   *  `estimated` and `notEstimated` ask how a recorded event is dated: with
+   *  no date, by an estimate only (see {@link isEstimatedDate}), or not by an
+   *  estimate (an exact date, or none) — people without the event match none
+   *  of them. A non-empty `note` narrows the events to those carrying a note
+   *  (inline or shared) that holds every word — `notEstimated BIRT` with note
+   *  "estimated" finds the births a note calls estimated while the date
+   *  does not say so. */
+  | { kind: "event"; tag: string; mode: EventMode; text?: string; note?: string }
   /** The cause recorded on the person's death (`DEAT`/`CAUS`): `has` with no
    *  text finds any recorded cause, with text a cause containing it; `lacks`
    *  the opposite. */
@@ -134,6 +141,8 @@ export type BatchCriterion =
 
 /** How the family-event criterion tests a union's event. */
 export type FamilyEventMode = "has" | "lacks" | "undated" | "estimated";
+/** How the event criterion tests the person's event. */
+export type EventMode = FamilyEventMode | "notEstimated";
 
 /** Sentinel `tag` for the event criterion: any non-standard (`_`) event. */
 export const ANY_VENDOR_EVENT = "_*";
@@ -160,8 +169,9 @@ export interface BatchRow extends SearchRow {
   /** Tags of the person's lifted events/attributes (BIRT, OCCU, …). */
   eventTags: string[];
   /** The same events with their folded name (`TYPE`) and value, for the
-   *  event criterion's text. */
-  events: { tag: string; text: string }[];
+   *  event criterion's text, how they are dated, and their notes' folded
+   *  text (empty when none). */
+  events: { tag: string; text: string; dated: boolean; estimated: boolean; note: string }[];
   /** Folded causes of the person's death records, joined (empty when none). */
   deathCause: string;
   /** The same across every union the person is a partner in (MARR, DIV, `_MSTAT`, …). */
@@ -338,7 +348,13 @@ function* batchRowSteps(
       age: ageOf(indi, now),
       deceased: isDeceased(indi),
       eventTags: indi.events.map((e) => e.tag),
-      events: indi.events.map((e) => ({ tag: e.tag, text: eventText(e) })),
+      events: indi.events.map((e) => ({
+        tag: e.tag,
+        text: eventText(e),
+        dated: e.date?.year !== undefined,
+        estimated: isEstimatedDate(e.date),
+        note: e.noteRefs?.length ? foldSearch(e.noteRefs.map((n) => n.text).join(" ")) : "",
+      })),
       deathCause: foldSearch(indi.events.filter((e) => e.tag === "DEAT").map((e) => e.cause ?? "").join(" ").trim()),
       familyEventTags: [...new Set(unions.flatMap((f) => f.events.map((e) => e.tag)))],
       sourcedEventTags: [...new Set([indi.raw, ...unions.map((f) => f.raw)].flatMap(citingEventTags))],
@@ -553,12 +569,20 @@ export function matchesBatch(row: BatchRow, criteria: BatchCriterion[], ctx: Bat
         break;
       case "event": {
         const terms = textTerms(c.text);
+        const noteTerms = textTerms(c.note);
+        const dating =
+          c.mode === "undated" ? (e: BatchRow["events"][number]) => !e.dated
+          : c.mode === "estimated" ? (e: BatchRow["events"][number]) => e.estimated
+          : c.mode === "notEstimated" ? (e: BatchRow["events"][number]) => !e.estimated
+          : () => true;
         const has = row.events.some(
           (e) =>
             (c.tag === ANY_VENDOR_EVENT ? isNonStandardTag(e.tag) : e.tag === c.tag) &&
-            terms.every((t) => e.text.includes(t)),
+            terms.every((t) => e.text.includes(t)) &&
+            noteTerms.every((t) => e.note.includes(t)) &&
+            dating(e),
         );
-        if (c.mode === "has" ? !has : has) return false;
+        if (c.mode === "lacks" ? has : !has) return false;
         break;
       }
       case "deathCause": {
@@ -780,11 +804,16 @@ export type BatchActionSpec =
    *  the person, and the record it pointed at (`0 @L2@ _LABL`) once no line
    *  in the file names it. People without such a line, and people already
    *  carrying the same note, are skipped. */
-  | { kind: "tagToTask"; tag: string; match?: string; value?: string; noteKind: ResearchKind; text?: string; remove: boolean };
+  | { kind: "tagToTask"; tag: string; match?: string; value?: string; noteKind: ResearchKind; text?: string; remove: boolean }
+  /** Take off every note of the person's `tag` events whose text holds every
+   *  word of `text` — an inline note goes with its lines, a shared one loses
+   *  this pointer, and the shared record itself once nothing in the file
+   *  names it. People without such a note are skipped. */
+  | { kind: "removeEventNote"; tag: string; text: string };
 
 export const BATCH_ACTION_KINDS: BatchActionSpec["kind"][] = [
   "addMedia", "addSource", "removeMedia", "markDeceased", "estimateBirth", "estimateMarriage", "addMarriedName", "convertEvent",
-  "convertNameType", "tagToTask",
+  "convertNameType", "tagToTask", "removeEventNote",
 ];
 
 export interface BatchApplyResult {
@@ -833,6 +862,8 @@ export function applyBatchAction(
       return convertNameTypeBatch(ds, ids, action, version);
     case "tagToTask":
       return tagToTaskBatch(ds, ids, action);
+    case "removeEventNote":
+      return removeEventNoteBatch(ds, ids, action);
   }
 }
 
@@ -1004,39 +1035,103 @@ function tagToTaskBatch(
       changed++;
     } else skipped++;
   }
-  const removed: RecordPatch[] = [];
-  if (orphaned.size) {
-    // One walk of the file for whatever still names one of them. Only a record
-    // of the line's own tag goes: a label is the labels' alone, a person or a
-    // source a custom line happened to point at is not.
-    const visit = (node: GedNode): void => {
-      const value = node.value?.trim();
-      if (value && orphaned.has(value)) orphaned.delete(value);
-      for (const child of node.children) visit(child);
-    };
-    for (const rec of records) {
-      if (!orphaned.size) break;
-      for (const child of rec.children) visit(child);
-    }
-    // A position is counted as the file stood before this run: undo takes the
-    // notes made here out first, so one filed ahead of the label would
-    // otherwise put the label back one place too late.
-    const made = new Set(created.map((p) => p.id));
-    let index = 0;
-    for (const rec of records) {
-      if (rec.xref && made.has(rec.xref)) continue;
-      if (rec.tag === tag && rec.xref && orphaned.has(rec.xref)) {
-        removed.push({ type: "record", id: rec.xref, before: cloneNode(rec), after: null, index });
-      }
-      index++;
-    }
-    if (removed.length) {
-      removeRecordsByXref(records, removed.map((p) => p.id), (r) => r.tag === tag);
-      bumpContentVersion(records);
-    }
-  }
+  // Only a record of the line's own tag goes: a label is the labels' alone, a
+  // person or a source a custom line happened to point at is not.
+  const removed = dropOrphanedRecords(records, orphaned, (r) => r.tag === tag, new Set(created.map((p) => p.id)));
   if (changed === 0) return { patches: [], changed, skipped };
   return { patches: [...created, ...patchesFromSnapshots(ds, snap), ...removed], changed, skipped };
+}
+
+/**
+ * Remove the records of `orphaned` (xrefs whose pointers a batch run just took
+ * away) that nothing in the file names any more and that `owns` accepts,
+ * returning their undo patches. `made` are records the same run created: a
+ * position is counted as the file stood before the run, since undo takes those
+ * out first — one filed ahead would otherwise put a removed record back one
+ * place too late.
+ */
+function dropOrphanedRecords(
+  records: GedNode[],
+  orphaned: Set<string>,
+  owns: (rec: GedNode) => boolean,
+  made: ReadonlySet<string> = new Set(),
+): RecordPatch[] {
+  const removed: RecordPatch[] = [];
+  if (!orphaned.size) return removed;
+  // One walk of the file for whatever still names one of them.
+  const visit = (node: GedNode): void => {
+    const value = node.value?.trim();
+    if (value && orphaned.has(value)) orphaned.delete(value);
+    for (const child of node.children) visit(child);
+  };
+  for (const rec of records) {
+    if (!orphaned.size) break;
+    for (const child of rec.children) visit(child);
+  }
+  let index = 0;
+  for (const rec of records) {
+    if (rec.xref && made.has(rec.xref)) continue;
+    if (owns(rec) && rec.xref && orphaned.has(rec.xref)) {
+      removed.push({ type: "record", id: rec.xref, before: cloneNode(rec), after: null, index });
+    }
+    index++;
+  }
+  if (removed.length) {
+    removeRecordsByXref(records, removed.map((p) => p.id), owns);
+    bumpContentVersion(records);
+  }
+  return removed;
+}
+
+/** Remove matching event notes (see the `removeEventNote` action). */
+function removeEventNoteBatch(ds: Dataset, ids: string[], action: { tag: string; text: string }): BatchApplyResult {
+  const { tag } = action;
+  const terms = textTerms(action.text);
+  // No words would take every note of the event: never what a filter meant.
+  if (!tag || terms.length === 0) return { patches: [], changed: 0, skipped: ids.length };
+  const records = ds.records;
+  let shared: Map<string, string> | undefined;
+  const textOf = (note: GedNode): string => {
+    const value = note.value?.trim() ?? "";
+    if (!isPointer(value)) return note.value ?? "";
+    if (!shared) {
+      shared = new Map();
+      for (const r of records) if (r.xref && NOTE_TAGS.includes(r.tag)) shared.set(r.xref, r.value ?? "");
+    }
+    return shared.get(value) ?? "";
+  };
+  const snap = snapshotRecords(ds, ids, []);
+  const unlinked = new Set<string>();
+  let changed = 0;
+  let skipped = 0;
+  for (const id of ids) {
+    const indi = ds.individuals.get(id);
+    if (!indi) continue;
+    let touched = false;
+    for (const ev of childrenByTag(indi.raw, tag)) {
+      const gone = ev.children.filter((c) => {
+        if (!NOTE_TAGS.includes(c.tag)) return false;
+        const hay = foldSearch(textOf(c));
+        return terms.every((t) => hay.includes(t));
+      });
+      if (!gone.length) continue;
+      for (const n of gone) {
+        const value = n.value?.trim();
+        if (value && isPointer(value)) unlinked.add(value);
+      }
+      ev.children = ev.children.filter((c) => !gone.includes(c));
+      markEventTouched(ev, "changed");
+      touched = true;
+    }
+    if (touched) {
+      // Rebuilt, or the panel's own filters still find the person.
+      rebuildIndividual(ds, indi);
+      changed++;
+    } else skipped++;
+  }
+  if (changed === 0) return { patches: [], changed, skipped };
+  const removed = dropOrphanedRecords(records, unlinked, (r) => NOTE_TAGS.includes(r.tag));
+  return { patches: [...patchesFromSnapshots(ds, snap), ...removed], changed, skipped };
 }
 
 /** Add `1 DEAT Y` in canonical position to everyone without death evidence;

@@ -1816,7 +1816,12 @@
               smrti; za osobe bez zapisa o smrti, do danas), živi (ima li zapis o smrti ili ne), događaj koji
               osoba ima ili nema (rođenje, smrt, zanimanje, … — ili bilo koji nestandardni događaj; za prilagođeni
               događaj, svojstvo kao što je zanimanje ili bilo koji nestandardni događaj tekstno polje sužava izbor na one
-              čiji naziv ili vrijednost sadrži upisano, pa <em>Događaj ima Zanimanje ratar</em> pronalazi ratare),
+              čiji naziv ili vrijednost sadrži upisano, pa <em>Događaj ima Zanimanje ratar</em> pronalazi ratare;
+              <em>nema datuma</em>, <em>ima procijenjen datum</em> i <em>nema procijenjenog datuma</em> provjeravaju
+              kako je zapisani događaj datiran, a <em>Bilješka događaja sadrži…</em> sužava izbor na događaje čija
+              vlastita bilješka sadrži upisano, pa <em>Događaj nema procijenjenog datuma Rođenje</em> s bilješkom
+              „procijenjeno“ pronalazi rođenja za koja bilješka kaže da je datum procijenjen, a sam datum to ne
+              pokazuje),
               uzrok smrti (bilo koji zapisani uzrok ili onaj koji sadrži upisano — <em>Uzrok smrti ima
               tifus</em>), događaj koji
               zajednice osobe imaju ili nemaju (vjenčanje, razvod, status partnerstva, prilagođeni događaj sužen po svojem
@@ -1864,7 +1869,10 @@
               <a href="#research-notes">zadatak</a> za svaku odabranu osobu koja je nosi, s vrijednošću oznake ili s
               opisom koji sami upišete, a oznaku uklanja ako je uključeno <em>Ukloni oznaku s osobe</em>; te osobe
               nalazi filtar <em>Prilagođena oznaka</em>, po bilo kojoj prilagođenoj oznaci u zapisu osobe, a kod
-              oznake s vrijednostima i po jednoj od njih. Svaki pogodak ima potvrdni okvir, pa pojedince možete izostaviti prije
+              oznake s vrijednostima i po jednoj od njih. Radnja <strong>Ukloni bilješku događaja</strong> s jednog
+              događaja odabranih osoba uklanja bilješke koje sadrže upisani tekst; ako je odaberete nakon filtra
+              <em>Događaj</em> s bilješkom, događaj i tekst već su upisani, a zajednički zapis bilješke uklanja se tek
+              kad ga u datoteci više ništa ne navodi. Svaki pogodak ima potvrdni okvir, pa pojedince možete izostaviti prije
               primjene — kod radnji procjene svaki redak unaprijed pokazuje i datum koji bi dobila ta osoba ili njezino vjenčanje, a kod
               radnje bračnog prezimena prezimena koja bi zapisala. Ta radnja dolazi i s dvojbenim osobama
               unaprijed neoznačenima, a svaki redak kaže zašto: zajednica nema zapisano vjenčanje, zabilježena je kao partnerstvo ili
