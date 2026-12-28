@@ -2013,6 +2013,26 @@ describe("aligned relative lists (children/partners)", () => {
   });
 });
 
+describe("family order", () => {
+  it("lists a person's unions by marriage date, else by the first child's birth, not file order", () => {
+    const text = `0 HEAD\n1 GEDC\n2 VERS 5.5.1\n` +
+      `0 @H@ INDI\n1 NAME Janez /Gornik/\n1 SEX M\n1 FAMS @F2@\n1 FAMS @F3@\n1 FAMS @F1@\n` +
+      `0 @W1@ INDI\n1 NAME Ana /Logar/\n1 SEX F\n1 FAMS @F1@\n` +
+      `0 @W2@ INDI\n1 NAME Barbara /Nemanic/\n1 SEX F\n1 FAMS @F2@\n` +
+      `0 @W3@ INDI\n1 NAME Marija /Kos/\n1 SEX F\n1 FAMS @F3@\n` +
+      `0 @C3@ INDI\n1 NAME Jurij /Gornik/\n1 BIRT\n2 DATE 1878\n1 FAMC @F3@\n` +
+      `0 @F1@ FAM\n1 HUSB @H@\n1 WIFE @W1@\n1 MARR\n2 DATE 3 FEB 1875\n` +
+      `0 @F2@ FAM\n1 HUSB @H@\n1 WIFE @W2@\n1 MARR\n2 DATE 16 FEB 1881\n` +
+      `0 @F3@ FAM\n1 HUSB @H@\n1 WIFE @W3@\n1 CHIL @C3@\n0 TRLR\n`;
+    const ds = dataset(text);
+    const h = ds.individuals.get("@H@")!;
+    const headers = individualFieldRows(tr, h, h, ds, ds)
+      .filter((r) => /^fam\.@[^.]+@\.header$/.test(r.key))
+      .map((r) => r.key);
+    expect(headers).toEqual(["fam.@F1@.header", "fam.@F3@.header", "fam.@F2@.header"]);
+  });
+});
+
 describe("family header naming", () => {
   const header = (body: string) => {
     const ds = dataset(`0 HEAD\n1 GEDC\n2 VERS 5.5.1\n${body}0 TRLR\n`);
