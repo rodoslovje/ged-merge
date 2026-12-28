@@ -1579,3 +1579,101 @@ describe("batch media and source actions keep the typed person current", () => {
     expect(ds.individuals.get("@I1@")!.links ?? []).toContain("https://example.com/b.jpg");
   });
 });
+
+describe("births a note calls estimated", () => {
+  // @E1@ exact date + inline note; @E2@ ABT + note; @E3@ exact date + shared
+  // note (also named by @E4@'s death); @E4@ exact, no note; @E5@ undated + note;
+  // @E6@ no birth; @E7@ CAL + note.
+  const FILE = `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @E1@ INDI
+1 NAME One /Ex/
+1 BIRT
+2 DATE 1850
+2 NOTE Datum rojstva izračunano iz starosti ob smrti
+2 NOTE Krščen doma
+0 @E2@ INDI
+1 NAME Two /Ex/
+1 BIRT
+2 DATE ABT 1850
+2 NOTE Ocenjeno
+0 @E3@ INDI
+1 NAME Three /Ex/
+1 BIRT
+2 DATE 3 MAR 1860
+2 NOTE @N1@
+0 @E4@ INDI
+1 NAME Four /Ex/
+1 BIRT
+2 DATE 1870
+1 DEAT
+2 NOTE @N1@
+0 @E5@ INDI
+1 NAME Five /Ex/
+1 BIRT
+2 NOTE ocenjeno
+0 @E6@ INDI
+1 NAME Six /Ex/
+1 NOTE ocenjeno
+0 @E7@ INDI
+1 NAME Seven /Ex/
+1 BIRT
+2 DATE CAL 1880
+2 NOTE izračunano
+0 @N1@ NOTE Leto rojstva ocenjeno
+0 TRLR
+`;
+  const ctx = { lineSides: null, kinship: null, fullText: () => "" };
+  const match = (ds: Dataset, c: BatchCriterion[]) =>
+    buildBatchRows(ds, nameOf).filter((r) => matchesBatch(r, c, ctx)).map((r) => r.id).sort();
+  const notes = (ds: Dataset, id: string, tag: string) =>
+    ds.individuals.get(id)!.raw.children.find((c) => c.tag === tag)!.children.filter((c) => c.tag === "NOTE").map((c) => c.value);
+
+  it("tells births by how they are dated", () => {
+    const ds = dataset(FILE);
+    expect(match(ds, [{ kind: "event", tag: "BIRT", mode: "estimated" }])).toEqual(["@E2@", "@E7@"]);
+    expect(match(ds, [{ kind: "event", tag: "BIRT", mode: "undated" }])).toEqual(["@E5@"]);
+    // People with no birth at all have no birth dated any way.
+    expect(match(ds, [{ kind: "event", tag: "BIRT", mode: "notEstimated" }])).toEqual(["@E1@", "@E3@", "@E4@", "@E5@"]);
+  });
+
+  it("narrows to the births whose own note holds the words, accents folded", () => {
+    const ds = dataset(FILE);
+    const find = (note: string) => match(ds, [{ kind: "event", tag: "BIRT", mode: "notEstimated", note }]);
+    // A shared note reads as its record's text; a record-level note is not the birth's.
+    expect(find("ocenjeno")).toEqual(["@E3@", "@E5@"]);
+    expect(find("izracunano")).toEqual(["@E1@"]);
+    // Case folded too: @E2@'s "Ocenjeno" is one of them.
+    expect(match(ds, [{ kind: "event", tag: "BIRT", mode: "lacks", note: "ocenjeno" }])).toEqual([
+      "@E1@", "@E4@", "@E6@", "@E7@",
+    ]);
+  });
+
+  it("removes only the matching notes of the event, and a shared note once no one names it", () => {
+    const ds = dataset(FILE);
+    const res = applyBatchAction(ds, ["@E1@", "@E3@", "@E4@"], { kind: "removeEventNote", tag: "BIRT", text: "izračunano" }, "5.5.1");
+    expect(res).toMatchObject({ changed: 1, skipped: 2 });
+    expect(notes(ds, "@E1@", "BIRT")).toEqual(["Krščen doma"]);
+    expect(ds.individuals.get("@E1@")!.events.find((e) => e.tag === "BIRT")!.noteRefs?.map((n) => n.text)).toEqual(["Krščen doma"]);
+
+    const shared = applyBatchAction(ds, ["@E3@", "@E4@"], { kind: "removeEventNote", tag: "BIRT", text: "ocenjeno" }, "5.5.1");
+    expect(shared).toMatchObject({ changed: 1, skipped: 1 });
+    expect(notes(ds, "@E3@", "BIRT")).toEqual([]);
+    // @E4@'s death still names the shared note: it stays.
+    expect(ds.records.some((r) => r.xref === "@N1@")).toBe(true);
+    applyBatchAction(ds, ["@E4@"], { kind: "removeEventNote", tag: "DEAT", text: "ocenjeno" }, "5.5.1");
+    expect(ds.records.some((r) => r.xref === "@N1@")).toBe(false);
+    expect(validateConformance(ds).filter((i) => i.recordId)).toEqual([]);
+  });
+
+  it("removes nothing without words to look for", () => {
+    const ds = dataset(FILE);
+    expect(applyBatchAction(ds, ["@E1@"], { kind: "removeEventNote", tag: "BIRT", text: "  " }, "5.5.1")).toMatchObject({
+      changed: 0,
+      patches: [],
+    });
+  });
+});
