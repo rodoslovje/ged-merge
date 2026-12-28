@@ -10,6 +10,7 @@ import { findEvent, fullDatesLabel, lifespanLabel, displayName, nameTypeLabel } 
 import { birthDateOf, formatLifespan, isDeceased, yearsApprox, type YearsApprox } from "../gedcom/lifespan";
 import { dateText, dateToSortKey, parseDate } from "../gedcom/date";
 import { orderingDate } from "../gedcom/sortDate";
+import { marriageSortKey } from "../gedcom/familySort";
 import { exidTypeLabel } from "../gedcom/exid";
 import { translationLine } from "../gedcom/translation";
 import { ageBetween, coupleAgesDisplay, fullAgeBetween, lifespanAge, type AgeBadge } from "../gedcom/age";
@@ -787,7 +788,18 @@ function pairFamilies(
   cFams.forEach((cf, ii) => {
     if (!usedC.has(ii)) pairs.push({ compareFam: cf });
   });
-  return pairs;
+  // Shown in life order, as Edit shows them: by the marriage date (else the
+  // first child's birth) — the main side's when it has one, else the incoming
+  // side's. Undatable unions keep their file order at the end (stable sort).
+  if (pairs.length < 2) return pairs;
+  const key = (p: FamPair): number => {
+    const m = p.mainFam ? marriageSortKey(p.mainFam, mainDs) : Infinity;
+    return m !== Infinity ? m : p.compareFam ? marriageSortKey(p.compareFam, compareDs) : Infinity;
+  };
+  return pairs
+    .map((p) => ({ p, k: key(p) }))
+    .sort((a, b) => (a.k === b.k ? 0 : a.k - b.k))
+    .map((x) => x.p);
 }
 
 /**
