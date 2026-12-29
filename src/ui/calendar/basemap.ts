@@ -97,32 +97,41 @@ async function draw(coords: GeoCoord[], { aspect, widthEm, clear }: MapShape): P
   const box = document.createElement("div");
   box.style.cssText = `position:fixed;left:-20000px;top:0;width:${WIDTH}px;height:${height}px;`;
   document.body.appendChild(box);
-  const lats = coords.map((c) => c.lat);
-  const lons = coords.map((c) => c.lon);
-  const map = new GlMap({
-    container: box,
-    style: STYLE,
-    interactive: false,
-    attributionControl: false,
-    // A tall picture is drawn a little coarser, to stay inside what a
-    // graphics card draws in one piece.
-    pixelRatio: Math.min(PIXEL_RATIO, MAX_PIXELS / Math.max(WIDTH, height)),
-    fadeDuration: 0,
-    // The picture is read back off the canvas once it is drawn.
-    canvasContextAttributes: { preserveDrawingBuffer: true },
-    bounds: [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-    // The places keep to the middle: a column of boxes stands down each side.
-    fitBoundsOptions: {
-      padding: { top: height * 0.1, bottom: height * 0.12, left: WIDTH * clear[0], right: WIDTH * clear[1] },
-      maxZoom: MAX_ZOOM,
-    },
-  });
+  let removeMap = () => {};
   try {
+    const lats = coords.map((c) => c.lat);
+    const lons = coords.map((c) => c.lon);
+    const map = new GlMap({
+      container: box,
+      style: STYLE,
+      interactive: false,
+      attributionControl: false,
+      // A tall picture is drawn a little coarser, to stay inside what a
+      // graphics card draws in one piece.
+      pixelRatio: Math.min(PIXEL_RATIO, MAX_PIXELS / Math.max(WIDTH, height)),
+      fadeDuration: 0,
+      // The picture is read back off the canvas once it is drawn.
+      canvasContextAttributes: { preserveDrawingBuffer: true },
+      bounds: [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+      // The places keep to the middle: a column of boxes stands down each side.
+      fitBoundsOptions: {
+        padding: { top: height * 0.1, bottom: height * 0.12, left: WIDTH * clear[0], right: WIDTH * clear[1] },
+        maxZoom: MAX_ZOOM,
+      },
+    });
+    removeMap = () => map.remove();
     await new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(() => reject(new Error("basemap: timed out")), TIMEOUT_MS);
       map.once("idle", () => {
         window.clearTimeout(timer);
         resolve();
+      });
+      // Offline, or the style refused: give up now rather than at the
+      // timeout. A single tile that fails still leaves a map to draw.
+      map.on("error", (e) => {
+        if ((e as { tile?: unknown }).tile) return;
+        window.clearTimeout(timer);
+        reject(new Error(`basemap: ${e.error?.message ?? "failed to load"}`));
       });
     });
     const spots = coords.map((c) => {
@@ -133,7 +142,7 @@ async function draw(coords: GeoCoord[], { aspect, widthEm, clear }: MapShape): P
     if (!blob) throw new Error("basemap: no picture");
     return { url: URL.createObjectURL(blob), spots };
   } finally {
-    map.remove();
+    removeMap();
     box.remove();
   }
 }
