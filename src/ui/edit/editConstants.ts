@@ -1,6 +1,6 @@
 import { vendorTagInfo } from "../../gedcom/vendorTags";
 import { allowsChild } from "../../tools/conformance/allows";
-import type { Family, Sex, SourceCitation } from "../../gedcom/types";
+import type { Sex, SourceCitation } from "../../gedcom/types";
 import { EDITABLE_FAM_EVENT_TAGS, INDI_EVENT_TAG_ORDER } from "../../gedcom/eventTags";
 import { EVENT_TEXT_SUBS, type MatchDecisionStatus } from "../../review/types";
 
@@ -66,33 +66,27 @@ export function offeredEventGroups(offer: EventOffer): { labelKey: string; tags:
  * `INDIVIDUAL_EVENT_GROUPS`) — BIRT is excluded (always shown separately). */
 export const ASSIGNABLE_EVENT_TAGS: Set<string> = new Set(INDIVIDUAL_EVENT_GROUPS.flatMap((g) => g.tags));
 
-/** Family event tags — each gets a row only once the family really has that
- * event (or a merge brings one in), and is otherwise offered by the "Add family
- * event" menu. Marriage is no exception: an always-shown empty MARR row claimed
+/** Family event tags — each event of these the family really has (or a merge
+ * brings in) gets its own row, a civil and a church wedding two rows; the "Add
+ * family event" menu offers every one of them, a second of a tag included.
+ * Marriage is no exception: an always-shown empty MARR row claimed
  * an event the file doesn't hold, and its type dropdown could not do anything
  * (retagging needs a node). Also the tags the type-change dropdown switches
  * between. */
 export const FAMILY_EVENT_TAGS = EDITABLE_FAM_EVENT_TAGS;
 
-/** Tags `tag`'s type-change dropdown may switch to: every `FAMILY_EVENT_TAGS`
- * tag not already used by a different event on `fam` (switching into one
- * already in use would silently shadow it, since each family event tag maps
- * to exactly one row), plus `tag` itself. */
-export function familyTagChoices(fam: Family, tag: string): string[] {
-  return FAMILY_EVENT_TAGS.filter((tg) => tg === tag || !fam.events.some((e) => e.tag === tg));
-}
-
 /** Whether a confirmed merge has incoming data for a normally-hidden family
- * event (`<famMergeKeyBase>.<tag>.*`), so the row should show even though the
- * family doesn't have that event yet. */
+ * event (`<famMergeKeyBase>.<keySeg>.*`, where `keySeg` is `MARR` for a tag's
+ * first instance and `MARR#1`, … for later ones — see `familyEventKey`), so
+ * the row should show even though the family doesn't have that event yet. */
 export function familyEventHasMergeData(
   famMergeKeyBase: string | undefined,
-  tag: string,
+  keySeg: string,
   mergeHighlight: Map<string, string>,
   mergeIncomingSources: Map<string, SourceCitation[]>,
 ): boolean {
   if (!famMergeKeyBase) return false;
-  const base = `${famMergeKeyBase}.${tag}`;
+  const base = `${famMergeKeyBase}.${keySeg}`;
   if (EVENT_TEXT_SUBS.some((s) => mergeHighlight.has(`${base}.${s}`))) return true;
   return (mergeIncomingSources.get(`${base}.sources`)?.length ?? 0) > 0;
 }

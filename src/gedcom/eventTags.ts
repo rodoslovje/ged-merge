@@ -267,6 +267,12 @@ export function famEventNodes(record: GedNode): GedNode[] {
   return record.children.filter((c) => FAM_EVENT_TAGS.has(c.tag) && !isChangeStampEvent(c));
 }
 
+/** A family's events of one tag, in file order — instance `n` here is the
+ *  `n`-th event of `tag` in `Family.events` (see {@link famEventNodes}). */
+export function famEventNodesByTag(record: GedNode, tag: string): GedNode[] {
+  return famEventNodes(record).filter((c) => c.tag === tag);
+}
+
 /** The `_UPD` change stamp on a record, in whichever of MyHeritage's two
  *  spellings the record uses: the `_UPD` tag, or the `EVEN` above. */
 export function changeStampNode(record: GedNode): GedNode | undefined {

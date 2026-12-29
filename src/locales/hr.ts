@@ -2036,7 +2036,6 @@ export const hr = {
   "copyEvent.childCount_few": "{{count}} djeteta",
   "copyEvent.childCount_other": "{{count}} djece",
   "copyEvent.blocked.duplicate": "već ima ovaj događaj",
-  "copyEvent.blocked.tagTaken": "već ima ovu vrstu događaja",
   "copyEvent.cancel": "Odustani",
   "copyEvent.confirm_one": "Kopiraj u {{count}} zapis",
   "copyEvent.confirm_few": "Kopiraj u {{count}} zapisa",

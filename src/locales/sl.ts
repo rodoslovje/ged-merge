@@ -2188,7 +2188,6 @@ export const sl = {
   "copyEvent.childCount_few": "{{count}} otroci",
   "copyEvent.childCount_other": "{{count}} otrok",
   "copyEvent.blocked.duplicate": "ta dogodek že ima",
-  "copyEvent.blocked.tagTaken": "to vrsto dogodka že ima",
   "copyEvent.cancel": "Prekliči",
   "copyEvent.confirm_one": "Kopiraj v {{count}} zapis",
   "copyEvent.confirm_two": "Kopiraj v {{count}} zapisa",

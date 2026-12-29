@@ -599,7 +599,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
     extraMergeEvents, familyMergeKeyBases: familyKeyBaseById,
     mergeGen, resolvedSessionFields, materializedEventIds, markMaterializedEvent,
     rejectIncomingEvent, materializeMergeEventSources, dismissExtraEvent, mergeAdditionalNames, takeMergeField, skipMergeField,
-    mergePersonPreview: mergePreview, mergeFamilyPreviews, pendingRelativeLinks,
+    mergePersonPreview: mergePreview, mergeFamilyPreviews, mergeFamilyEventInstances, pendingRelativeLinks,
     resolveMergeFields, markFamilyTagRetagged,
   } = useMergeOverlay({ person, selectedId, dataset, compareDataset, decisions, matches, onUpdateDecision, formatOverrides: formatOverrides, tick, t });
   /** Take a previewed incoming row (`key`) into the person's record now, in one
@@ -2529,6 +2529,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
               onCopyFamilyEvent={onCopyFamilyEvent}
               famMergeKeyBase={fam ? familyKeyBaseById.get(fam.id) : undefined}
               mergePreview={fam ? mergeFamilyPreviews.get(fam.id) : undefined}
+              famEventInstances={fam ? mergeFamilyEventInstances.get(fam.id) : undefined}
               takeMergeField={takeMergeField}
               skipMergeField={skipMergeField}
               pending={fam ? pendingByFam.get(fam.id) : undefined}

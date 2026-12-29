@@ -13,8 +13,7 @@ import { isSameSexCouple } from "../../gedcom/couple";
 import { childrenByBirth } from "../../gedcom/familySort";
 import type { Translate } from "../../locales/i18n";
 import type { MatchDecisionStatus } from "../../review/types";
-import { firstChild } from "../../gedcom/node";
-import { FAM_HOUSEHOLD_TAGS, customEventLabel, famEventNodes, familyEventLabel } from "../../gedcom/eventTags";
+import { FAM_HOUSEHOLD_TAGS, customEventLabel, famEventNodes, famEventNodesByTag, familyEventLabel } from "../../gedcom/eventTags";
 import { coupleAgesDisplay, lifespanTooltipOf, lifespanWithAge } from "../../gedcom/age";
 import type { TagSuggestions } from "./fieldSuggestions";
 import { kinshipInfo, kinshipTooltip as kinshipTooltipText, lineageClass } from "../../match/kinship";
@@ -55,6 +54,7 @@ import { FAMILY_EVENT_TAGS, familyEventHasMergeData, offersEventTag } from "./ed
 import type { FamilyCommit, OpenEditSource, OpenMediaLink, SourceDialogTarget } from "./types";
 import type { RecordMergePreview } from "../../merge/recordPreview";
 import type { PendingRelativeLink } from "../../merge/materialize";
+import { familyEventKey, type FamilyEventInstance } from "../../review/fields";
 import type { RecordPatch } from "../historyTypes";
 
 /**
@@ -545,11 +545,15 @@ interface FamilySectionProps extends SharedSectionProps {
   openMediaLink: OpenMediaLink;
   onOpenSourceDialog: (target: SourceDialogTarget | null) => void;
   onAddFamNote: (famId: string) => void;
-  markFamilyTagRetagged: (keyBase: string, newTag: string) => void;
+  markFamilyTagRetagged: (keyBase: string, keySeg: string) => void;
   dismissExtraEvent: (keyBase: string) => void;
   /** Open the "Copy event to…" picker for one of this family's events. */
   onCopyFamilyEvent: (fam: Family, node: GedNode, label: string) => void;
   famMergeKeyBase: string | undefined;
+  /** The family's events paired with the confirmed incoming family's (see
+   *  `familyEventInstances`): which merge key each event answers to, and
+   *  which incoming events have no counterpart here. */
+  famEventInstances?: FamilyEventInstance[];
   /** What a confirmed merge will write into the family record itself — its
    *  notes, private flag and "did not happen" statements. */
   mergePreview?: RecordMergePreview;
@@ -651,6 +655,7 @@ export const FamilySection = memo(function FamilySection({
   dismissExtraEvent,
   onCopyFamilyEvent,
   famMergeKeyBase,
+  famEventInstances,
   mergePreview,
   takeMergeField,
   skipMergeField,
@@ -718,12 +723,29 @@ export const FamilySection = memo(function FamilySection({
   const partnerId = fam && (fam.husband === personId ? fam.wife : fam.husband);
   const partnerRole = fam && (fam.husband === personId ? "WIFE" : "HUSB");
   const partnerName = personName(partnerId ?? undefined);
-  const shownFamilyTags = FAMILY_EVENT_TAGS.filter(
-    (tag) => fam?.events.some((e) => e.tag === tag) || familyEventHasMergeData(famMergeKeyBase, tag, mergeHighlight, mergeIncomingSources),
-  );
-  const emptyFamilyTags = FAMILY_EVENT_TAGS.filter(
-    (tag) => !shownFamilyTags.includes(tag) && offersEventTag(tag, "FAM", eventOffer),
-  );
+  // One row per family event — a civil and a church wedding are two — tag by
+  // tag in `FAMILY_EVENT_TAGS` order, each tag's in file order, then the
+  // incoming-only ones a confirmed merge brings. `keySeg` is the review's key
+  // for the instance (`MARR`, `MARR#1`, …), which the merge pairing decides.
+  const famEventRows: { tag: string; instance: number; node?: GedNode; keySeg: string }[] = [];
+  if (fam) {
+    for (const tag of FAMILY_EVENT_TAGS) {
+      const nodes = famEventNodesByTag(fam.raw, tag);
+      const insts = famEventInstances?.filter((inst) => inst.tag === tag) ?? [];
+      const keyIdxOf = new Map(insts.filter((inst) => inst.mainIdx >= 0).map((inst) => [inst.mainIdx, inst.keyIdx]));
+      nodes.forEach((node, n) => famEventRows.push({ tag, instance: n, node, keySeg: familyEventKey(tag, keyIdxOf.get(n) ?? n) }));
+      const extras = famEventInstances
+        ? insts.filter((inst) => inst.mainIdx < 0).map((inst) => familyEventKey(tag, inst.keyIdx))
+        : [tag];
+      for (const keySeg of extras) {
+        if (familyEventHasMergeData(famMergeKeyBase, keySeg, mergeHighlight, mergeIncomingSources)) {
+          famEventRows.push({ tag, instance: nodes.length, keySeg });
+        }
+      }
+    }
+  }
+  // Every tag stays on the menu: a couple may marry twice (civil, church).
+  const addableFamilyTags = FAMILY_EVENT_TAGS.filter((tag) => offersEventTag(tag, "FAM", eventOffer));
   const partnerPickerOpen = pickingSlot?.kind === "partner" && pickingSlot.fam === fam;
   const pendingPartner = !partnerId ? pending?.find((l) => l.role === "partner") : undefined;
   const childPickerOpen = pickingSlot?.kind === "child" && pickingSlot.fam === fam;
@@ -777,12 +799,17 @@ export const FamilySection = memo(function FamilySection({
           )}
           {fam && (
             <AddEventSelect
-              tags={emptyFamilyTags}
+              tags={addableFamilyTags}
               label={t("edit.addFamilyEvent")}
               tooltip={t("edit.addFamilyEventTooltip")}
               t={t}
               labelOf={familyEventLabel}
-              onAdd={(tag) => { commitFamily(fam, (f) => addFamilyEventNode(f, tag)); setPendingFocusFamEventKey(`${fam.id}-${tag}`); }}
+              onAdd={(tag) => {
+                // The new event goes after the tag's last one (`insertOrdered`).
+                const n = famEventNodesByTag(fam.raw, tag).length;
+                commitFamily(fam, (f) => addFamilyEventNode(f, tag));
+                setPendingFocusFamEventKey(`${fam.id}-${familyEventKey(tag, n)}`);
+              }}
               // What the couple never had — no marriage, no divorce — ends the
               // same menu, so it is found where the events are.
               denyTags={deniableTags(fam.noEvents ?? [], NO_FAM_EVENT_TAGS, new Set(fam.events.map((e) => e.tag)))}
@@ -856,27 +883,28 @@ export const FamilySection = memo(function FamilySection({
           merge={mergePreview?.noEvents && { assertions: mergePreview.noEvents, ...famMergeActions("noEvents") }}
         />
       )}
-      {fam && shownFamilyTags.map((tag) => {
-        const eventNode = firstChild(fam.raw, tag);
-        const hasRealEvent = eventNode !== undefined;
+      {fam && famEventRows.map(({ tag, instance, node: eventNode, keySeg }) => {
+        const keyBase = famMergeKeyBase ?? `fam.${fam.id}`;
         return (
           <FamilyEventRow
             // Re-keyed on the underlying node's identity (not just `undoVersion`)
             // so that retagging this event away (via the type-change dropdown)
             // unmounts this row instead of leaving its local field state (date,
             // place, …) stale once `ev` silently becomes undefined underneath it.
-            key={`${fam.id}-${tag}-${eventNode ? nodeId(eventNode) : "empty"}-${undoVersion}-${mergeGen}`}
+            key={`${fam.id}-${keySeg}-${eventNode ? nodeId(eventNode) : "empty"}-${undoVersion}-${mergeGen}`}
             fam={fam}
             tag={tag}
+            instance={instance}
+            keySeg={keySeg}
             t={t}
             commit={commitFamily}
             openEditSource={openEditSource}
             openMediaLink={openMediaLink}
             onOpenSourceDialog={onOpenSourceDialog}
-            autoFocusLead={pendingFocusFamEventKey === `${fam.id}-${tag}`}
-            onRemove={hasRealEvent ? () => commitFamily(fam, (f) => removeFamilyEvent(f, tag)) : () => dismissExtraEvent(`${famMergeKeyBase ?? `fam.${fam.id}`}.${tag}`)}
+            autoFocusLead={!!eventNode && pendingFocusFamEventKey === `${fam.id}-${familyEventKey(tag, instance)}`}
+            onRemove={eventNode ? () => commitFamily(fam, (f) => removeFamilyEvent(f, tag, instance)) : () => dismissExtraEvent(`${keyBase}.${keySeg}`)}
             onCopy={eventNode ? () => onCopyFamilyEvent(fam, eventNode, familyEventLabel(tag, t)) : undefined}
-            onRetag={(newTag) => markFamilyTagRetagged(famMergeKeyBase ?? `fam.${fam.id}`, newTag)}
+            onRetag={(newTag, newInstance) => markFamilyTagRetagged(keyBase, familyEventKey(newTag, newInstance))}
             placeSuggestions={placeSuggestions}
             placeToAddrs={placeToAddrs}
             placeCanonical={placeCanonical}

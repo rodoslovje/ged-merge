@@ -7,6 +7,7 @@ import { cropOf } from "./source";
 import { collectMediaRefs } from "./media";
 import type { Dataset, GedNode } from "./types";
 import { validateConformance } from "../tools/conformance/conformance";
+import { famEventNodesByTag } from "./eventTags";
 import {
   addAdditionalName,
   addChild,
@@ -45,6 +46,7 @@ import {
   INDI_CHILD_ORDER,
   insertRecord,
   copyEventToFamily,
+  familyCopyBlock,
   copyEventToIndividual,
   rebuildFamily,
   rebuildIndividual,
@@ -433,16 +435,26 @@ describe("copyEventToFamily", () => {
     expect(updated.events.find((e) => e.tag === "MARR")?.date?.raw).toBe("4 MAY 1901");
   });
 
-  it("leaves a family that already has an event of this tag alone — the editor holds one per tag", () => {
+  it("adds the copy beside a family's own event of this tag — a second wedding", () => {
     const ds = buildFromText(TWO_FAMILIES);
     const marr = ds.families.get("@F1@")!.raw.children.find((c) => c.tag === "MARR")!;
     const target = ds.families.get("@F2@")!;
     setFamilyEventField(target, "MARR", { date: "1899" });
 
-    expect(copyEventToFamily(target, marr)).toBeUndefined();
+    expect(copyEventToFamily(target, marr)).toBeDefined();
     const updated = rebuildFamily(ds, target);
-    expect(updated.events.filter((e) => e.tag === "MARR")).toHaveLength(1);
-    expect(updated.events[0].date?.raw).toBe("1899");
+    expect(updated.events.filter((e) => e.tag === "MARR").map((e) => e.date?.raw)).toEqual(["1899", "4 MAY 1901"]);
+  });
+
+  it("refuses a copy identical to an event the family already has", () => {
+    const ds = buildFromText(TWO_FAMILIES);
+    const marr = ds.families.get("@F1@")!.raw.children.find((c) => c.tag === "MARR")!;
+    const target = ds.families.get("@F2@")!;
+    copyEventToFamily(target, marr);
+
+    expect(familyCopyBlock(target, marr)).toBe("duplicate");
+    expect(copyEventToFamily(target, marr)).toBeUndefined();
+    expect(rebuildFamily(ds, target).events).toHaveLength(1);
   });
 });
 
@@ -650,6 +662,86 @@ describe("setFamilyEventField", () => {
 
 // ─── addFamilyEventNode / removeFamilyEvent ───────────────────────────────────
 
+/** A civil and a church wedding: two `MARR` on one family. */
+const TWO_MARR = [
+  "0 HEAD",
+  "1 GEDC",
+  "2 VERS 5.5.1",
+  "2 FORM LINEAGE-LINKED",
+  "1 CHAR UTF-8",
+  "0 @F1@ FAM",
+  "1 MARR",
+  "2 DATE 4 MAY 1901",
+  "2 PLAC Kranj",
+  "1 MARR",
+  "2 DATE 9 JUN 1901",
+  "2 PLAC Ljubljana",
+  "1 DIV",
+  "2 DATE 1920",
+  "0 TRLR",
+  "",
+].join("\n");
+
+describe("repeated family events, addressed by instance", () => {
+  it("updates the second MARR and leaves the first alone", () => {
+    const ds = buildFromText(TWO_MARR);
+    const fam = ds.families.get("@F1@")!;
+    setFamilyEventField(fam, "MARR", { date: "10 JUN 1901" }, undefined, 1);
+    const updated = rebuildFamily(ds, fam);
+    expect(updated.events.map((e) => e.date?.raw)).toEqual(["4 MAY 1901", "10 JUN 1901", "1920"]);
+    expect(famEventNodesByTag(fam.raw, "MARR")[1].auditStamp).toBe("changed");
+    expect(famEventNodesByTag(fam.raw, "MARR")[0].auditStamp).toBeUndefined();
+  });
+
+  it("instance 0 keeps addressing the first, as before", () => {
+    const ds = buildFromText(TWO_MARR);
+    const fam = ds.families.get("@F1@")!;
+    setFamilyEventField(fam, "MARR", { place: "Kranj, Slovenija" });
+    expect(rebuildFamily(ds, fam).events.map((e) => e.place?.raw)).toEqual(["Kranj, Slovenija", "Ljubljana", undefined]);
+  });
+
+  it("writes an instance the family lacks as a new event after the tag's last", () => {
+    const ds = buildFromText(TWO_MARR);
+    const fam = ds.families.get("@F1@")!;
+    setFamilyEventField(fam, "MARR", { date: "1950" }, undefined, 2);
+    const updated = rebuildFamily(ds, fam);
+    expect(updated.events.map((e) => `${e.tag} ${e.date?.raw}`)).toEqual(["MARR 4 MAY 1901", "MARR 9 JUN 1901", "MARR 1950", "DIV 1920"]);
+  });
+
+  it("removes the instance asked for, not the first", () => {
+    const ds = buildFromText(TWO_MARR);
+    const fam = ds.families.get("@F1@")!;
+    removeFamilyEvent(fam, "MARR", 1);
+    expect(rebuildFamily(ds, fam).events.map((e) => e.date?.raw)).toEqual(["4 MAY 1901", "1920"]);
+    removeFamilyEvent(fam, "MARR", 0);
+    expect(rebuildFamily(ds, fam).events.map((e) => e.date?.raw)).toEqual(["1920"]);
+    removeFamilyEvent(fam, "MARR", 3);
+    expect(rebuildFamily(ds, fam).events).toHaveLength(1);
+  });
+
+  it("adds a second MARR after the first, so it is the tag's next instance", () => {
+    const ds = buildFromText(TWO_MARR);
+    const fam = ds.families.get("@F1@")!;
+    removeFamilyEvent(fam, "MARR", 1);
+    addFamilyEventNode(fam, "MARR");
+    setFamilyEventField(fam, "MARR", { date: "1902" }, undefined, 1);
+    expect(rebuildFamily(ds, fam).events.map((e) => `${e.tag} ${e.date?.raw}`)).toEqual(["MARR 4 MAY 1901", "MARR 1902", "DIV 1920"]);
+  });
+
+  it("writes lines strict 5.5.1 and 7.0 accept", () => {
+    for (const vers of ["5.5.1", "7.0"]) {
+      const ds = buildFromText(TWO_MARR.replace("2 VERS 5.5.1", `2 VERS ${vers}`));
+      const before = validateConformance(ds).length;
+      const fam = ds.families.get("@F1@")!;
+      setFamilyEventField(fam, "MARR", { date: "10 JUN 1901", place: "Ljubljana, Slovenija" }, undefined, 1);
+      addFamilyEventNode(fam, "MARR");
+      setFamilyEventField(fam, "MARR", { date: "1950" }, undefined, 2);
+      removeFamilyEvent(fam, "MARR", 0);
+      expect(validateConformance(ds)).toHaveLength(before);
+    }
+  });
+});
+
 describe("addFamilyEventNode", () => {
   it("appends a new ENGA event in canonical order after MARR", () => {
     const ds = buildFromText(FAM_BASE);
@@ -704,15 +796,23 @@ describe("changeFamilyEventTag", () => {
     expect(updated.events[0].place?.raw).toBe("Kranj");
   });
 
-  it("is a no-op when the target tag already exists on the family", () => {
+  it("retags into a tag the family already has, the two events kept apart", () => {
     const ds = buildFromText(FAM_BASE);
     const fam = ds.families.get("@F1@")!;
     setFamilyEventField(fam, "MARR", { date: "1880" });
     setFamilyEventField(fam, "DIV", { date: "1900" });
-    const before = clone(fam.raw);
 
     changeFamilyEventTag(fam, "MARR", "DIV");
-    expect(JSON.stringify(fam.raw)).toBe(JSON.stringify(before));
+    const updated = rebuildFamily(ds, fam);
+    expect(updated.events.map((e) => `${e.tag} ${e.date?.raw}`)).toEqual(["DIV 1880", "DIV 1900"]);
+  });
+
+  it("retags the given instance, not the first of its tag", () => {
+    const ds = buildFromText(TWO_MARR);
+    const fam = ds.families.get("@F1@")!;
+    changeFamilyEventTag(fam, "MARR", "ENGA", 1);
+    const updated = rebuildFamily(ds, fam);
+    expect(updated.events.map((e) => `${e.tag} ${e.date?.raw}`)).toEqual(["MARR 4 MAY 1901", "ENGA 9 JUN 1901", "DIV 1920"]);
   });
 
   it("is a no-op when the source tag is absent or unchanged", () => {
