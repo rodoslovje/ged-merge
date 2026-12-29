@@ -2340,6 +2340,7 @@ export const en = {
   "preview.version.change": "Change…",
   "preview.version.convert": "The saved file is converted from GEDCOM {{from}} to GEDCOM {{to}}, and from then on you work on the open file in GEDCOM {{to}}.",
   "preview.version.changes": "Lines the conversion rewrites: {{count}}",
+  "preview.version.changesUncounted": "Lines the conversion rewrites (counted when you open the list)",
   "preview.version.more": "…and {{count}} more, all listed in the change report.",
   "preview.cancel": "Cancel",
   // The downloaded change report (`.gedmerge.report.txt`) — the written record

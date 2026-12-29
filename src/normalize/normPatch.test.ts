@@ -100,6 +100,52 @@ describe("normalization edits", () => {
     expect(replayed.individuals.size).toBe(2);
   });
 
+  it("an incoming file's dropped research notes travel as removed records", () => {
+    const main = wrap("0 @I1@ INDI\n1 NAME Janez /Novak/\n1 BIRT\n2 DATE 02.02.1850\n");
+    const compare = wrap(
+      "0 @I1@ INDI\n1 NAME Ana /Kos/\n1 _RESEARCH @RN1@\n1 BIRT\n2 DATE 3 MAR 1801\n2 _RESEARCH @RN2@\n" +
+        "0 @RN1@ _RESEARCH\n1 TYPE QUESTION\n1 NOTE Who were her parents?\n" +
+        "0 @I2@ INDI\n1 NAME Jože /Kos/\n" +
+        "0 @RN2@ _RESEARCH\n1 TYPE TASK\n",
+    );
+    const { normalized, applied, replayed, patch } = roundTrip(enc(main), enc(compare));
+    expect(applied).toBe(true);
+    expect(Array.from(patch.removed ?? [])).toEqual([2, 4]);
+    expect(normalized.records.some((r) => r.tag === "_RESEARCH")).toBe(false);
+    expect(forestDiff(normalized.records, replayed.records)).toBeUndefined();
+    // No record is replaced whole: only the pointer lines and the date change.
+    expect(patch.objs).toEqual([]);
+    // The worker's in-place path gives the same patch.
+    const profile = applyFormatOverrides(inferMainProfile(buildDataset(parseGedcom(enc(main)))), undefined);
+    const raw = buildDataset(parseGedcom(enc(compare)));
+    const heads = raw.records.map((r) => ({ tag: r.tag, xref: r.xref }));
+    const inPlace = normalizeDataset(raw, profile, collectLayoutValues(raw).dateValues, { ...ALL_PASSES, inPlace: true });
+    expect(diffNormalizedFromBytes(enc(compare), heads, inPlace.dataset.records)).toEqual(patch);
+  });
+
+  it("lines the forests up when the dropped records offset the added ones", () => {
+    const text = wrap("0 @I1@ INDI\n1 NAME A /B/\n0 @RN1@ _RESEARCH\n1 TYPE IDEA\n0 @I2@ INDI\n1 NAME C /D/\n");
+    const before = parseGedcom(enc(text)).records;
+    const after = structuredClone(before);
+    // As many records out as in: the note gone, a media record added after I2.
+    after.splice(2, 1);
+    after.splice(3, 0, { level: 0, xref: "@O1@", tag: "OBJE", children: [{ level: 1, tag: "FILE", value: "a.jpg", children: [] }] });
+    expect(after.length).toBe(before.length);
+    const patch = diffNormalized(before, after)!;
+    expect(patch.ops.length).toBe(0);
+    expect(Array.from(patch.removed!)).toEqual([2]);
+    expect(patch.added?.at).toBe(3);
+    const replayed = parseGedcom(enc(text)).records;
+    expect(applyNormPatch(replayed, structuredClone(patch))).toBe(true);
+    expect(forestDiff(replayed, after)).toBeUndefined();
+  });
+
+  it("refuses forests that do not line up in order", () => {
+    const records = parseGedcom(enc(wrap("0 @I1@ INDI\n0 @I2@ INDI\n"))).records;
+    const swapped = [records[0], records[2], records[1], records[3]].map((r) => structuredClone(r));
+    expect(diffNormalized(records, swapped)).toBeUndefined();
+  });
+
   it("refuses a forest of another length, or a path that is not there", () => {
     const patch: NormPatch = { count: 3, ops: Int32Array.from([1, 1, 1, 5, 2]), lens: Int32Array.from([1]), text: "x", objs: [] };
     expect(applyNormPatch(parseGedcom(enc(wrap(""))).records, patch)).toBe(false);

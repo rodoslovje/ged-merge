@@ -22,6 +22,10 @@ import { useTargetFormat } from "./TargetFormatContext";
 /** At most this many of the conversion's rewrites are listed in the dialog;
  *  the change report carries them all. */
 const MAX_CONVERSION_LINES = 200;
+/** Above this many records the conversion's rewrites are worked out only when
+ *  the reader opens their list: listing them converts a copy of the whole
+ *  file, seconds and a second copy in memory on a file of half a million. */
+const EAGER_CONVERSION_RECORDS = 20_000;
 import { SourceRefs } from "./SourceRef";
 import { LinkIcons } from "./FieldValue";
 import type { Translate } from "../locales/i18n";
@@ -225,13 +229,16 @@ export function SaveDialog({
     [records, dataset, version, author],
   );
   // What the conversion would rewrite, worked out on a copy — the download
-  // converts the very records it writes, once the reader confirms.
+  // converts the very records it writes, once the reader confirms. A large
+  // file's copy is made only when the reader opens the list.
+  const [conversionAsked, setConversionAsked] = useState(false);
+  const conversionShown = conversionAsked || records.length <= EAGER_CONVERSION_RECORDS;
   const conversion = useMemo(() => {
-    if (!converting || !fileVersion) return null;
+    if (!converting || !fileVersion || !conversionShown) return null;
     const copy = records.map(cloneNode);
     completeStructure(copy, version, true, author);
     return convertVersion(copy, fileVersion, version);
-  }, [converting, records, fileVersion, version, author]);
+  }, [converting, records, fileVersion, version, author, conversionShown]);
   const canDownload = groups.length > 0 || fixes.length > 0 || converting;
 
   // Maps each event's translated group label (e.g. "Baptism") to its
@@ -396,16 +403,27 @@ export function SaveDialog({
                 <li key={f}><code>{f}</code></li>
               ))}
             </ul>
-            {conversion && (
+            {converting && (
               <>
                 <p className="preview-note">{t("preview.version.convert", { from: fileVersion, to: version })}</p>
-                <details className="preview-conversion">
-                  <summary>{t("preview.version.changes", { count: conversion.length })}</summary>
-                  <ul>
-                    {conversion.slice(0, MAX_CONVERSION_LINES).map((c, i) => <li key={i}><code>{c}</code></li>)}
-                  </ul>
-                  {conversion.length > MAX_CONVERSION_LINES && (
-                    <p className="preview-note">{t("preview.version.more", { count: conversion.length - MAX_CONVERSION_LINES })}</p>
+                <details
+                  className="preview-conversion"
+                  onToggle={(e) => { if (e.currentTarget.open) setConversionAsked(true); }}
+                >
+                  <summary>
+                    {conversion
+                      ? t("preview.version.changes", { count: conversion.length })
+                      : t("preview.version.changesUncounted")}
+                  </summary>
+                  {conversion && (
+                    <>
+                      <ul>
+                        {conversion.slice(0, MAX_CONVERSION_LINES).map((c, i) => <li key={i}><code>{c}</code></li>)}
+                      </ul>
+                      {conversion.length > MAX_CONVERSION_LINES && (
+                        <p className="preview-note">{t("preview.version.more", { count: conversion.length - MAX_CONVERSION_LINES })}</p>
+                      )}
+                    </>
                   )}
                 </details>
               </>

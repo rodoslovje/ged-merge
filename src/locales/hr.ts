@@ -2448,6 +2448,7 @@ export const hr = {
   "preview.version.change": "Promijeni…",
   "preview.version.convert": "Spremljena datoteka pretvara se iz inačice GEDCOM {{from}} u inačicu GEDCOM {{to}}; s otvorenom datotekom zatim radite u inačici GEDCOM {{to}}.",
   "preview.version.changes": "Retci koje pretvorba prepisuje: {{count}}",
+  "preview.version.changesUncounted": "Retci koje pretvorba prepisuje (prebrojit će se kad otvorite popis)",
   "preview.version.more": "Neprikazani retci: {{count}} — svi su navedeni u izvješću o promjenama.",
   "preview.cancel": "Odustani",
   "changeReport.title": "Spremanje — izvješće o promjenama",
