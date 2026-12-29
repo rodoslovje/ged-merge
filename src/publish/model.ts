@@ -1,4 +1,5 @@
-import type { Dataset, GedEvent, Individual } from "../gedcom/types";
+import type { Dataset, GedEvent, Individual, PersonName } from "../gedcom/types";
+import { isPrivateNode } from "../gedcom/private";
 import { ALL_EVENT_TAGS, LDS_ORDINANCE_TAGS } from "../gedcom/eventTags";
 import { computeKinship } from "../tools/batch";
 import { defaultPrivacyOptions, livingReason } from "../tools/privacy";
@@ -656,7 +657,19 @@ export function* buildPublishedTreeSteps(
   return { tree, summary, files };
 }
 
-function pubPerson(indi: Individual, id: string, mode: LivingMode, isLiving: boolean, ctx: Ctx): PubPerson {
+/** The person's names without those the file flags private (a `NAME` with its
+ *  own `RESN privacy`, `_PRIV` or `PRIV`), in their order — read off the raw
+ *  record, where the names stand in the same order. A person whose every name
+ *  is private is published nameless, as the anonymous living mode is. */
+function publicNames(indi: Individual): PersonName[] {
+  const raw = indi.raw.children.filter((c) => c.tag === "NAME");
+  if (!raw.some(isPrivateNode)) return indi.names;
+  return indi.names.filter((_, i) => !(raw[i] && isPrivateNode(raw[i])));
+}
+
+function pubPerson(person: Individual, id: string, mode: LivingMode, isLiving: boolean, ctx: Ctx): PubPerson {
+  const names = publicNames(person);
+  const indi = names === person.names ? person : { ...person, names };
   const name = indi.names[0];
   const out: PubPerson = { id };
   if (mode === "anonymous") {

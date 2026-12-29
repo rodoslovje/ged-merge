@@ -5,7 +5,7 @@ import { displayName, primaryName } from "../match/relatives";
 import type { Individual } from "../gedcom/types";
 import { buildDescendants } from "./descendants";
 import { factText, reportToText } from "./text";
-import type { FactLine } from "./model";
+import { publicReport, type FactLine } from "./model";
 
 function dataset(text: string) {
   return buildDataset(parseGedcom(new TextEncoder().encode(text).buffer));
@@ -231,5 +231,44 @@ describe("factText (⚭ partner tail)", () => {
 
   it("leads with the partner alone on a dateless line", () => {
     expect(factText(tr, { tag: "MARR", glyph: "⚭", spouse: "Neza Kovac" })).toBe("⚭ — Neza Kovac");
+  });
+});
+
+describe("what the file flags private", () => {
+  // Janez's death and one of his notes are private, so is the note on his
+  // birth (a shared record); his second family is private as a whole.
+  const flagged = dataset(
+    DESCENDANTS.replace(
+      "1 NAME Janez /Novak/\n1 SEX M\n1 BIRT\n2 DATE 1870\n1 DEAT\n2 DATE 1940\n",
+      "1 NAME Janez /Novak/\n1 SEX M\n1 BIRT\n2 DATE 1870\n2 NOTE @N1@\n1 DEAT\n2 DATE 1940\n2 PLAC Skrita vas\n2 RESN privacy\n" +
+        "1 NOTE Secret diary\n2 RESN privacy\n1 NOTE Kept a mill\n",
+    )
+      .replace("1 CHIL @I6@\n1 MARR\n2 DATE 1920\n", "1 CHIL @I6@\n1 RESN privacy\n1 MARR\n2 DATE 1920\n2 PLAC Tajno\n")
+      .replace("0 TRLR", "0 @N1@ NOTE Born out of wedlock\n1 RESN privacy\n0 TRLR"),
+  );
+  const text = reportToText(tr, buildDescendants(flagged, "@I1@", nameOf, NOW, { notes: true })!, "descendants", "Register");
+
+  it("never prints a private event, note or family's events", () => {
+    expect(text).not.toMatch(/1940|Skrita vas|Secret diary|out of wedlock|1920|Tajno/);
+    expect(text).toContain("Kept a mill");
+    // The private family's partner is still named.
+    expect(text).toContain("Neza Kovac");
+  });
+});
+
+describe("publicReport (a living partner's union)", () => {
+  // Neža, Janez's second wife, is living: born 1950, no death.
+  const living = dataset(DESCENDANTS.replace("2 DATE 1890\n1 DEAT\n2 DATE 1950\n1 FAMS @F2@", "2 DATE 1950\n1 FAMS @F2@").replace("1 MARR\n2 DATE 1920\n", "1 MARR\n2 DATE 1971\n2 PLAC Bled\n"));
+  const data = buildDescendants(living, "@I1@", nameOf, 2026, { age: true })!;
+  const opts = { privacyLiving: true, livingNameOf: () => "Living" };
+
+  it("shows the couple's mark and the partner only — no date, place or ages", () => {
+    const janez = publicReport(data).generations[0].entries[0];
+    const union = janez.facts.find((f) => f.fam === "@F2@")!;
+    expect(factText(tr, union, opts)).toBe("⚭ — Living");
+    const text = reportToText(tr, publicReport(data), "descendants", "Register", opts);
+    expect(text).not.toMatch(/1971|Bled/);
+    // The first marriage, with a dead wife, keeps its details.
+    expect(text).toContain("⚭ 1895");
   });
 });
