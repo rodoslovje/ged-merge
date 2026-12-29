@@ -252,6 +252,29 @@ export function DropdownMenu({
     };
   }, [open, place, setOpenState]);
 
+  // Escape is the menu's first, and bound natively on the trigger: inside a
+  // dialog, `useModalKeyboard` listens on the dialog's own node, which a
+  // native bubble reaches before React's root-delegated `onKeyDown` below —
+  // so the dialog closed, typed input and all, with the menu still open.
+  // On the trigger the key is caught at its target and stopped there; a
+  // second Escape, the menu gone, closes the dialog. Swallowed outside a
+  // dialog too: an Esc that escapes the menu can reach a stay-mounted
+  // panel's window handler and discard staged work there.
+  useEffect(() => {
+    if (!open) return;
+    const btn = btnRef.current;
+    if (!btn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpenState(false);
+      btn.focus();
+    };
+    btn.addEventListener("keydown", onKey);
+    return () => btn.removeEventListener("keydown", onKey);
+  }, [open, setOpenState]);
+
   // A list anchored to something the reader can no longer see is pointing at
   // nothing, so it goes. The observer answers this for every way the trigger
   // can leave — the window scrolling, a panel scrolling, an ancestor clipping
@@ -314,13 +337,7 @@ export function DropdownMenu({
         if (idx >= 0 && idx < flat.length) pick(flat[idx].value);
         break;
       }
-      case "Escape":
-        // Swallow it: an Esc that escapes the menu can reach a stay-mounted
-        // panel's window handler and discard staged work there.
-        e.preventDefault();
-        e.stopPropagation();
-        close(true);
-        break;
+      // Escape is handled natively on the trigger — see the effect above.
       case "Tab":
         // Close, then let Tab do its ordinary thing: focus is already on the
         // trigger, so the next stop is the one following it in the document.
