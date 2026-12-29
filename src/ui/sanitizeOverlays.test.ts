@@ -51,3 +51,15 @@ describe("sanitizeOverlays", () => {
     expect(sanitizeOverlays("not an array")).toEqual([]);
   });
 });
+
+describe("retired cadastre layers", () => {
+  it("drops a layer added from a per-k.o. cadastre preset, or pointing at its tiles, and keeps the rest", () => {
+    const kept = { id: "a", name: "Mine", url: "https://tiles.example.com/{z}/{x}/{y}.png" };
+    const out = sanitizeOverlays([
+      { id: "k1", name: "", url: "https://tiles.gedmerge.com/kataster-kranj/{z}/{x}/{y}.webp", presetKey: "settings.map.overlays.preset.kataster.kranj" },
+      { id: "k2", name: "Renamed", url: "https://tiles.gedmerge.com/kataster-bela/{z}/{x}/{y}.webp" },
+      kept,
+    ]);
+    expect(out).toEqual([kept]);
+  });
+});

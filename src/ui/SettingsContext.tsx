@@ -437,11 +437,20 @@ function sanitizePyramid(v: unknown): NativePyramid | undefined {
  *  {@link MapOverlay} must be carried through here — a field this function
  *  doesn't know is silently stripped from the user's saved config on the next
  *  load. Exported for the parity test that enforces exactly that. */
+/** The per-k.o. Franciscean cadastre pyramids were retired for a single
+ *  cadastre layer: a layer added from one of them (or pointing at their tiles)
+ *  is dropped on load instead of lingering with no preset behind it. */
+function isRetiredOverlay(o: Partial<MapOverlay>): boolean {
+  return (o.presetKey?.startsWith("settings.map.overlays.preset.kataster.") ?? false) ||
+    /^https:\/\/tiles\.gedmerge\.com\/kataster-/.test(o.url ?? "");
+}
+
 export function sanitizeOverlays(v: unknown): MapOverlay[] {
   if (!Array.isArray(v)) return [];
   const out: MapOverlay[] = [];
   for (const o of v as Partial<MapOverlay>[]) {
     if (!o || typeof o.id !== "string" || typeof o.name !== "string" || typeof o.url !== "string") continue;
+    if (isRetiredOverlay(o)) continue;
     const layer: MapOverlay = { id: o.id, name: o.name, url: o.url };
     if (typeof o.presetKey === "string" && o.presetKey) layer.presetKey = o.presetKey;
     if (o.wms === true) layer.wms = true;
