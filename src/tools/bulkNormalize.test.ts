@@ -8,6 +8,8 @@ import { parseGedcom } from "../gedcom/parser";
 import { serializeGedcom } from "../gedcom/serialize";
 import { applyBulkNormalize, bulkNormalize } from "./bulkNormalize";
 import { nextXref } from "../gedcom/edit";
+import { targetFormatOverrides } from "../normalize/target";
+import { validateConformance } from "./conformance/conformance";
 
 function dataset(bytes: ArrayBuffer) {
   return buildDataset(parseGedcom(bytes));
@@ -113,4 +115,21 @@ describe("bulkNormalize", () => {
     expect(taken.length).toBeGreaterThan(1);
     expect(taken).not.toContain(nextXref(ds.records, "N"));
   });
+});
+
+describe("bulkNormalize in a strict target keeps a nickname as NICK", () => {
+  const ALL_PASSES = { dates: true, places: true, links: true, names: true, vendorTags: true, sourceCoverage: true, noteShape: true, repairs: true, stripInternal: false };
+  for (const version of ["5.5.1", "7.0"] as const) {
+    it(`leaves 2 NICK on the name in strict ${version}, and the file valid`, () => {
+      const head = version === "7.0" ? "0 HEAD\n1 GEDC\n2 VERS 7.0\n" : "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n1 SOUR test\n";
+      const ds = buildDataset(parseGedcom(new TextEncoder().encode(
+        `${head}0 @I1@ INDI\n1 NAME Josip /Kos/\n2 NICK Pepi\n0 TRLR\n`,
+      ).buffer));
+      applyBulkNormalize(ds, ALL_PASSES, targetFormatOverrides({}, { strict: true, version }));
+      const out = serializeGedcom(ds.records);
+      expect(out).toContain("1 NAME Josip /Kos/\n2 NICK Pepi\n");
+      expect(out).not.toMatch(/TYPE nick/i);
+      expect(validateConformance(ds)).toEqual([]);
+    });
+  }
 });

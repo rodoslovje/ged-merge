@@ -3497,7 +3497,7 @@ function AppContent() {
                   { survivorId, removedId, decision },
                   ...alsoMerge.filter((r) => r.when === "after").map(step),
                 ];
-                if (applyToolPatches(mergeDuplicateChain(mainDataset, steps, t)) === 0) return false;
+                if (applyToolPatches(mergeDuplicateChain(mainDataset, steps, t, formatOverrides)) === 0) return false;
                 // The absorbed records are gone from the dataset. Anything still
                 // pointing at one would render the "no person" empty state, so
                 // follow it to the survivor it was merged into.
@@ -3517,6 +3517,7 @@ function AppContent() {
                   memberIds,
                   groups,
                   t,
+                  formatOverrides,
                 );
                 if (applyToolPatches(patches) === 0) return [];
                 // Anything still pointing at an absorbed record would render

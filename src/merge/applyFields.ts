@@ -737,7 +737,10 @@ export function applyFsIds(
   const tag = standard === "7.0" ? "EXID" : standard && own === "EXID" ? "_FSFTID" : own;
   let rest = fresh;
   if (choice !== "both" && existing.length) {
-    existing[0].value = fresh[0];
+    // In place; a strict target also writes it in its own tag, so a 7.0
+    // file's `_FSFTID` becomes the `EXID` the new ids are written as.
+    if (!standard || existing[0].tag === tag) existing[0].value = fresh[0];
+    else target.children[target.children.indexOf(existing[0])] = fsIdNode(tag, fresh[0], existing[0].level);
     rest = fresh.slice(1);
   }
   for (const value of rest) {
@@ -1953,10 +1956,12 @@ export function materializeRecordField(
   field: RecordField,
   choice: FieldChoice,
   order: string[],
+  /** The main file's target format, as the save writes with it. */
+  overrides?: FormatOverrides,
 ): GedNode[] {
   const before = new Set(dataset.records.filter((r) => r.xref).map((r) => r.xref as string));
   const sourMap = buildSourXrefMap(compare.records, dataset.records, mergeTargetVersion(dataset));
-  if (!applyRecordField(target, incoming, field, choice, sourMap, dataset.records, order, {})) return [];
+  if (!applyRecordField(target, incoming, field, choice, sourMap, dataset.records, order, {}, overrides)) return [];
   importSourRecords(dataset.records, compare, sourMap, {});
   const added = dataset.records.filter((r) => r.xref && !before.has(r.xref));
   // Lines built here may carry `level: 0`; set them from depth (`relevelRecords`).

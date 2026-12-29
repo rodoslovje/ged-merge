@@ -38,6 +38,7 @@ import {
   type RecordPatch,
 } from "../ui/historyTypes";
 import type { Translate } from "../locales/i18n";
+import type { FormatOverrides } from "../normalize/formatOverrides";
 
 /**
  * Collapse two within-file duplicate records into one.
@@ -245,6 +246,8 @@ export function mergeDuplicateChain(
   dataset: Dataset,
   steps: DuplicateMergeStep[],
   t: Translate,
+  /** The file's target format: every line the chain writes follows it. */
+  overrides?: FormatOverrides,
 ): RecordPatch[] {
   const byKey = new Map<string, RecordPatch>();
   // Where each record removed so far sat before the chain, ascending. A step's
@@ -265,7 +268,7 @@ export function mergeDuplicateChain(
   // One index of who names whom for the whole chain: each step then asks the
   // few records that name its pair instead of walking the file several times.
   applyPassSafely(dataset, (journal) => withPointerIndex(dataset, () => {
-    const placement = steps.length > 1 ? linkPlacementFor(dataset) : undefined;
+    const placement = linkPlacementFor(dataset, overrides);
     for (const step of steps) {
       const removedNow: number[] = [];
       for (const p of mergeDuplicate(dataset, step.survivorId, step.removedId, step.decision, t, journal, placement)) {

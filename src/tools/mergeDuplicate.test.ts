@@ -6,6 +6,8 @@ import { applyRecordPatches } from "../ui/historyTypes";
 import { individualFieldRows } from "../review/fields";
 import type { CandidateDecision, FieldChoice } from "../review/types";
 import { validateDataset } from "./validate";
+import { validateConformance } from "./conformance/conformance";
+import { targetFormatOverrides } from "../normalize/target";
 import { removeIndividual } from "../gedcom/edit";
 import { findDuplicates, makeDuplicatePair } from "./duplicates";
 import { clusterMergeSteps } from "./mergeCluster";
@@ -752,6 +754,38 @@ describe("mergeDuplicate honours the row choices for shared notes, external ids 
     expect(out).toContain("EXID 222");
     expect(out).toContain("1 NO MARR");
   });
+});
+
+describe("mergeDuplicateChain writes in the file's strict target", () => {
+  const head = (version: "5.5.1" | "7.0") =>
+    version === "7.0" ? "0 HEAD\n1 GEDC\n2 VERS 7.0\n" : "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n1 SOUR test\n";
+  const fsId = (version: "5.5.1" | "7.0", id: string) =>
+    version === "7.0" ? `1 EXID ${id}\n2 TYPE https://www.familysearch.org/tree/person/\n` : `1 _FSFTID ${id}\n`;
+
+  for (const version of ["5.5.1", "7.0"] as const) {
+    it(`takes over the removed record's privacy as ${version} writes it`, () => {
+      const ds = dataset(`${head(version)}0 @I1@ INDI\n1 NAME Janez /Novak/\n1 SEX M\n` +
+        `0 @I2@ INDI\n1 RESN ${version === "7.0" ? "PRIVACY" : "privacy"}\n1 NAME Janez /Novak/\n1 SEX M\n0 TRLR\n`);
+      expect(validateConformance(ds)).toEqual([]);
+      mergeDuplicateChain(ds, [{ survivorId: "@I1@", removedId: "@I2@", decision: decide({ private: "incoming" }) }], tr,
+        targetFormatOverrides({}, { strict: true, version }));
+      expect(serializeGedcom(ds.records)).toContain(`1 SEX M\n1 RESN ${version === "7.0" ? "PRIVACY" : "privacy"}\n`);
+      expect(validateConformance(ds)).toEqual([]);
+    });
+
+    it(`replaces a conflicting FamilySearch id in the ${version} tag`, () => {
+      // A strict 7.0 file still holding a 5.5.1-style `_FSFTID` from before Normalize.
+      const ds = dataset(`${head(version)}0 @I1@ INDI\n1 NAME Janez /Novak/\n1 SEX M\n1 _FSFTID AAAA-111\n` +
+        `0 @I2@ INDI\n1 NAME Janez /Novak/\n1 SEX M\n${fsId(version, "BBBB-222")}0 TRLR\n`);
+      mergeDuplicateChain(ds, [{ survivorId: "@I1@", removedId: "@I2@", decision: decide({ fsid: "incoming" }) }], tr,
+        targetFormatOverrides({}, { strict: true, version }));
+      const out = serializeGedcom(ds.records);
+      expect(out).not.toContain("AAAA-111");
+      expect(out).toContain(`${version === "7.0" ? "EXID" : "_FSFTID"} BBBB-222`);
+      if (version === "7.0") expect(out).not.toContain("_FSFTID");
+      expect(validateConformance(ds)).toEqual([]);
+    });
+  }
 });
 
 describe("mergeDuplicate with one-sided family links", () => {

@@ -8,6 +8,7 @@ import type { GedNode } from "../gedcom/types";
 import { inferMainProfile } from "../normalize/profile";
 import { normalizeDataset } from "../normalize/normalize";
 import { applyFormatOverrides } from "../normalize/formatOverrides";
+import { targetFormatOverrides } from "../normalize/target";
 import { formatReport, materializeEventSources, materializeRecordField, mergeDecisions, type ChangeReport, type FieldChange } from "./merge";
 import { rowCanKeepBoth } from "./applyFields";
 import { FAM_CHILD_ORDER, INDI_CHILD_ORDER } from "../gedcom/edit/shared";
@@ -3578,6 +3579,20 @@ describe("materializeRecordField", () => {
     materializeRecordField(kept, compareDs, fam, compareDs.families.get("@G1@")!.raw, "notes", "incoming", FAM_CHILD_ORDER);
     expect(notesOf(fam)).toEqual(["Family note"]);
   });
+
+  for (const version of ["5.5.1", "7.0"] as const) {
+    it(`writes a taken-over privacy flag in the main's strict ${version} form`, () => {
+      const head = version === "7.0" ? "0 HEAD\n1 GEDC\n2 VERS 7.0\n" : "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n1 SOUR test\n";
+      const resn = version === "7.0" ? "PRIVACY" : "privacy";
+      const mainDs = dataset(`${head}0 @I1@ INDI\n1 NAME Ana /Kos/\n1 SEX F\n0 TRLR\n`);
+      const compareDs = dataset(`${head}0 @P1@ INDI\n1 RESN ${resn}\n1 NAME Ana /Kos/\n1 SEX F\n0 TRLR\n`);
+      const target = mainDs.records.find((r) => r.xref === "@I1@")!;
+      materializeRecordField(mainDs, compareDs, target, compareDs.individuals.get("@P1@")!.raw, "private", "incoming", INDI_CHILD_ORDER,
+        targetFormatOverrides({}, { strict: true, version }));
+      expect(target.children.find((c) => c.tag === "RESN")?.value).toBe(resn);
+      expect(validateConformance(mainDs)).toEqual([]);
+    });
+  }
 });
 
 describe("an incoming citation that names its page by address", () => {
