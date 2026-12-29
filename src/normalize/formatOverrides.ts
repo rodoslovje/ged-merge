@@ -213,6 +213,9 @@ export function applyFormatOverrides(profile: MainProfile, o: FormatOverrides | 
     out.standard = o.standard;
     // …nor a bare link tag on a person or family record.
     out.recordLinks = { tag: RECORD_LINK_EXTENSION, keep: [] };
+    // …nor a bare vendor tag, nor a stamp below a record.
+    delete out.bareTags;
+    delete out.nestedStamps;
   }
   return out;
 }

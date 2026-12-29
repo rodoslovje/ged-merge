@@ -1,5 +1,6 @@
 import type { Dataset, ExternalId, Family, GedDate, GedEvent, Individual, NegativeAssertion, PersonName, Sex, SourceCitation } from "../gedcom/types";
 import { EDITABLE_FAM_EVENT_TAGS, INDI_EVENT_TAG_ORDER, SECONDARY_VALUE_EVENT_TAGS, SINGLE_EVENT_TAGS, VALUE_EVENT_TAGS, eventDisplayLabel, familyEventLabel, isOccurrenceFlag } from "../gedcom/eventTags";
+import { bareTwinOf } from "../gedcom/vendorTags";
 import { sourceCitationKey } from "../gedcom/source";
 import { decomposePlace } from "../gedcom/place";
 import { eventAddressFullText } from "../gedcom/address";
@@ -1858,7 +1859,7 @@ export function minDeathZoneKey(events: { tag: string; date?: GedDate }[]): numb
  * sorts after any specific date in that year). Other tags pass through.
  */
 export function clampBeforeDeathZone(tag: string, key: number, minDeathKey: number | undefined): number {
-  if (LIFE_ZONE_TAGS.has(tag) && minDeathKey != null && key >= minDeathKey) return minDeathKey - 1;
+  if (LIFE_ZONE_TAGS.has(bareTwinOf(tag) ?? tag) && minDeathKey != null && key >= minDeathKey) return minDeathKey - 1;
   return key;
 }
 
