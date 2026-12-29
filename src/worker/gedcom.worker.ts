@@ -17,6 +17,7 @@ import type { MainProfile } from "../normalize/types";
 import { matchDatasetsInSteps, pairExplainer, type MatchStep, type PairExplainer } from "../match/engine";
 import { matchGiPairs } from "../match/giMatch";
 import { consolidateDuplicates } from "../tools/mergeDuplicate";
+import { linkPlacementFor } from "../merge/linkPlacement";
 import { kinshipRanking } from "../match/distance";
 import type { MatchResult, ScoredMatchResult } from "../match/types";
 import { parseCompareTable } from "../csv/compareCsv";
@@ -419,13 +420,16 @@ function finishMatch(
     result = { individuals: result.individuals };
   } else if (result.incomingDuplicates?.length) {
     const clusters = result.incomingDuplicates;
-    consolidateDuplicates(compare, clusters);
+    // Written the way the main writes links and ids, as the rest of the
+    // compare was reshaped — not in the compare's own habits.
+    const placement = linkPlacementFor(main, mainOverrides);
+    consolidateDuplicates(compare, clusters, placement);
     const consolidated = clusters.reduce((n, c) => n + c.mergeIds.length, 0);
     result = { individuals: result.individuals };
     if (lastCompareMeta?.report) lastCompareMeta.report.consolidatedDuplicates = consolidated;
     // The clusters travel, not the dataset: the main thread replays the same
     // merges on its own copy (see ParseSuccess.consolidated).
-    if (lastCompareMeta) post({ type: "parsed", role: "compare", consolidated: clusters, ...lastCompareMeta });
+    if (lastCompareMeta) post({ type: "parsed", role: "compare", consolidated: clusters, consolidatedPlacement: placement, ...lastCompareMeta });
   }
   lastResult = annotateCounts(result, main, compare, mainOverrides);
   postMatched(lastResult, main, lastResult);

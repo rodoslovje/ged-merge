@@ -3,6 +3,7 @@ import { EVENT_GLYPHS } from "../gedcom/eventTags";
 import { unionMark } from "../gedcom/union";
 import { buildDataset } from "../gedcom/builder";
 import { parseGedcom } from "../gedcom/parser";
+import { serializeGedcom } from "../gedcom/serialize";
 import {
   detectPlaceLayout,
   inferDateProfile,
@@ -564,7 +565,7 @@ describe("normalizeDataset (married-name reshaping)", () => {
     expect(report.nameVariantsReshaped).toBe(1);
   });
 
-  it("leaves married names untouched when the main records none", () => {
+  it("writes married names in the standard record form when the main records none", () => {
     const noneMain = dataset(`0 HEAD
 1 CHAR UTF-8
 0 @I1@ INDI
@@ -579,8 +580,9 @@ describe("normalizeDataset (married-name reshaping)", () => {
 0 TRLR
 `);
     const { dataset: out, report } = normalizeDataset(compare, inferMainProfile(noneMain));
-    expect(out.individuals.get("@I1@")!.names[0].married).toBe("Kovač");
-    expect(report.nameVariantsReshaped).toBe(0);
+    // The main shows no habit, so the standard form, not the incoming `_MARNM`.
+    expect(serializeGedcom(out.records)).toContain("1 NAME Ana /Novak/\n1 NAME /Kovač/\n2 TYPE married\n");
+    expect(report.nameVariantsReshaped).toBe(1);
   });
 });
 

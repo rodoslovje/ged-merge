@@ -4,6 +4,7 @@ import {
   insertOrdered,
   insertRecord,
   insertRecords,
+  retagFsIds,
 } from "../gedcom/edit";
 import { childrenByTag, firstChild } from "../gedcom/node";
 import { EDITABLE_FAM_EVENT_TAGS, familyEventLabel } from "../gedcom/eventTags";
@@ -358,6 +359,8 @@ export function makeContext(
     if (!incIndi) return undefined;
     const newId = allocXref();
     const node = cloneNodeRemapped(incIndi.raw, sourXrefMap);
+    // FamilySearch ids in the tag the main writes them with, not the incoming's.
+    if (linkPlacement.fsIdTag) retagFsIds(node, linkPlacement.fsIdTag);
     collectCustomTags(node, report.customTags);
     node.xref = newId;
     // Drop pointers into the compare file's namespace: family links (re-linked

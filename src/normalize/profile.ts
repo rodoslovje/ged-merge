@@ -10,7 +10,7 @@ import {
 } from "../gedcom/place";
 import { canonicalPlaceToken } from "../match/place";
 import { LINK_TAGS, looksLikeUrl } from "../gedcom/builder";
-import { detectPrivacyStyleIfAny } from "../gedcom/private";
+import { detectPrivacyStyle } from "../gedcom/private";
 import { keepsSourceTag } from "../gedcom/edit/sources";
 import { firstChild } from "../gedcom/node";
 import type { Dataset, DateOrder, GedNode } from "../gedcom/types";
@@ -95,7 +95,8 @@ export function inferMainProfile(main: Dataset): MainProfile {
     placeFmt: inferPlaceExportFormat(main),
     nameVariants: inferNameVariants(main),
     unknownName: analyzeUnknownNames(main).target,
-    privacyStyle: detectPrivacyStyleIfAny(main.records),
+    // The standard RESN where the main keeps no marker of its own.
+    privacyStyle: detectPrivacyStyle(main.records),
     sourceTags: { FILN: keepsSourceTag(main.records, "FILN"), PERI: keepsSourceTag(main.records, "PERI") },
     recordLinks: recordLinksOf(main.records),
   };
