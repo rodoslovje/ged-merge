@@ -389,7 +389,7 @@ export function useMergeOverlay({
     if (!isRecordField(field)) return [];
     const incoming = fam ? compareDataset.families.get(fam[1]) : compareDataset.individuals.get(found.compareId);
     if (!incoming) return [];
-    const imported = materializeRecordField(dataset, compareDataset, raw, incoming.raw, field, choice, fam ? FAM_CHILD_ORDER : INDI_CHILD_ORDER);
+    const imported = materializeRecordField(dataset, compareDataset, raw, incoming.raw, field, choice, fam ? FAM_CHILD_ORDER : INDI_CHILD_ORDER, formatOverrides);
     onUpdateDecision?.(found.key, { ...found.decision, fields: { ...found.decision.fields, [key]: "main" } });
     return imported.map((r) => ({ type: "record" as const, id: r.xref!, before: null, after: cloneNode(r) }));
   });

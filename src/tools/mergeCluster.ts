@@ -2,6 +2,7 @@ import type { Dataset } from "../gedcom/types";
 import { individualFieldRows } from "../review/fields";
 import { DEFAULT_CONFIG } from "../match/types";
 import type { Translate } from "../locales/i18n";
+import type { FormatOverrides } from "../normalize/formatOverrides";
 import type { RecordPatch } from "../ui/historyTypes";
 import { closeKin, makeDuplicatePair, relationshipCount } from "./duplicates";
 import {
@@ -259,11 +260,13 @@ export function mergeCluster(
   memberIds: string[],
   groups: ClusterRelativeGroup[],
   t: Translate,
+  /** The file's target format, which the merged lines are written in. */
+  overrides?: FormatOverrides,
 ): ClusterMergeResult {
   const steps = clusterMergeSteps(dataset, survivorId, memberIds, groups);
   if (steps.length === 0) return { patches: [], removedIds: [], survivorOf: new Map() };
   return {
-    patches: mergeDuplicateChain(dataset, steps, t),
+    patches: mergeDuplicateChain(dataset, steps, t, overrides),
     removedIds: [...new Set(steps.map((s) => s.removedId))],
     // Where each absorbed record went: a group's records fold into their own
     // survivor, not the cluster's, so this is not one id for all of them.

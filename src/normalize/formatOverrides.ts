@@ -181,8 +181,13 @@ export function applyFormatOverrides(profile: MainProfile, o: FormatOverrides | 
     const variants = { ...profile.nameVariants };
     for (const kind of Object.keys(VARIANT_TAGS) as (keyof NameProfile)[]) {
       const detectedTarget = profile.nameVariants[kind];
+      // `NICK` is a standard NAME part in both versions; a `TYPE nick` record
+      // is not (7.0's NAME-TYPE has no such value), so a strict target keeps
+      // the nickname inline.
       variants[kind] =
-        o.names === "tags"
+        o.standard && kind === "nick"
+          ? { form: "tag", tag: "NICK" }
+          : o.names === "tags"
           ? { form: "tag", tag: detectedTarget.form === "tag" && detectedTarget.tag ? detectedTarget.tag : VARIANT_TAGS[kind].tag }
           : {
               form: "record",
