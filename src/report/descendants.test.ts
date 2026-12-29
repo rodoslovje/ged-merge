@@ -5,7 +5,7 @@ import { displayName, primaryName } from "../match/relatives";
 import type { Individual } from "../gedcom/types";
 import { buildDescendants } from "./descendants";
 import { factText, reportToText } from "./text";
-import type { FactLine } from "./model";
+import { marriageFact, type FactLine } from "./model";
 
 function dataset(text: string) {
   return buildDataset(parseGedcom(new TextEncoder().encode(text).buffer));
@@ -231,5 +231,20 @@ describe("factText (⚭ partner tail)", () => {
 
   it("leads with the partner alone on a dateless line", () => {
     expect(factText(tr, { tag: "MARR", glyph: "⚭", spouse: "Neza Kovac" })).toBe("⚭ — Neza Kovac");
+  });
+});
+
+describe("the mark of an ended union's line", () => {
+  // Neither standard defines a separation: both spellings are drawn with the
+  // hollow mark of a non-standard tag, as Edit and the Timeline draw them.
+  it.each(["SEPA", "_SEPR"])("is the non-standard ◦ for %s, and ⚮ for a divorce", (tag) => {
+    const ds = dataset(wrap(
+      "0 @I1@ INDI\n1 NAME Janez /Novak/\n1 FAMS @F1@\n1 FAMS @F2@\n0 @I2@ INDI\n1 NAME Ana /Kos/\n1 FAMS @F1@\n" +
+        "0 @I3@ INDI\n1 NAME Eva /Zajc/\n1 FAMS @F2@\n" +
+        `0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 MARR\n2 DATE 1900\n1 ${tag}\n2 DATE 1910\n` +
+        "0 @F2@ FAM\n1 HUSB @I1@\n1 WIFE @I3@\n1 MARR\n2 DATE 1912\n1 DIV\n2 DATE 1920\n",
+    ));
+    expect(marriageFact(ds.families.get("@F1@")!, "Ana")?.ended).toMatchObject({ tag, glyph: "◦" });
+    expect(marriageFact(ds.families.get("@F2@")!, "Eva")?.ended).toMatchObject({ tag: "DIV", glyph: "⚮" });
   });
 });

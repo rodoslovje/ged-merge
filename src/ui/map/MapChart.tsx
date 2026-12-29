@@ -14,6 +14,7 @@ import {
   branchIds,
   filterPoints,
   MAP_EVENT_KINDS,
+  mapPointLabel,
   projectPoints,
   yearRange,
   type MapEventKind,
@@ -800,7 +801,7 @@ export default function MapChart({ mainDs, rootId, startId, backLabel, onBack, o
     (limit !== undefined && limit < availableGenerations
       ? ` · ${t("tree.gen.shown", { n: limit, of: availableGenerations })}`
       : "");
-  const eventLabel = (p: MapPoint) => t(`event.${p.tag}`, { defaultValue: p.tag });
+  const eventLabel = (p: MapPoint) => mapPointLabel(p, t);
   // The direction row, with each choice's head-count.
   const directions: SegmentedItem<ChartDirection>[] = [
     { key: "ancestors", label: <>{t("tree.ancestors")}<span className="tree-mode-count">{ancestorIds.size}</span></> },

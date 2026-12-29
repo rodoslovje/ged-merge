@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseGedcom } from "../gedcom/parser";
 import { buildDataset } from "../gedcom/builder";
 import { parseCoordPair } from "../gedcom/place";
-import { branchDepth, branchIds, eventKindOf, filterPoints, personPoints, projectPoints, sameCoord, yearRange, type MapEventKind } from "./points";
+import { branchDepth, branchIds, eventKindOf, filterPoints, mapPointLabel, personPoints, projectPoints, sameCoord, yearRange, type MapEventKind } from "./points";
 import { clusterPoints, latToWorldY, lonToWorldX } from "./cluster";
 
 function buildFromText(text: string) {
@@ -204,5 +204,16 @@ describe("clusterPoints", () => {
     expect(lonToWorldX(180, 0)).toBe(256);
     expect(latToWorldY(85.06, 0)).toBeLessThan(latToWorldY(0, 0));
     expect(latToWorldY(0, 0)).toBeCloseTo(128, 5);
+  });
+});
+
+describe("mapPointLabel", () => {
+  const t = (key: string, opts?: { defaultValue?: string }) =>
+    ({ "event.BIRT": "Birth", "event._MILT": "Military service" } as Record<string, string>)[key] ?? opts?.defaultValue ?? key;
+  const at = (tag: string) => ({ personIds: ["@I1@"], tag, kind: "other" as const, place: "Kranj", coord: { lat: 46, lon: 14 } });
+
+  it("marks a non-standard event with its tag, as every other list does", () => {
+    expect(mapPointLabel(at("BIRT"), t)).toBe("Birth");
+    expect(mapPointLabel(at("_MILT"), t)).toBe("Military service (_MILT)");
   });
 });

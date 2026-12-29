@@ -332,6 +332,29 @@ test("a 5.5.x file offers no association on an event or on a family", async ({ p
   await expect(page.locator(".edit-person .edit-assoc").getByRole("button", { name: "+ Add associate" })).toBeVisible();
 });
 
+test("a 7.0 file held to GEDCOM 5.5.1 offers what 5.5.1 can carry", async ({ page }) => {
+  await openEdit(page, "7.0");
+  // As read, the family takes a witness of its own.
+  await expect(page.locator(".edit-family .edit-assoc")).not.toHaveCount(0);
+
+  await page.locator('button[title*="etting"]').first().click();
+  await page.getByRole("tab", { name: "GEDCOM" }).click();
+  await page.getByRole("radio", { name: /^GEDCOM 5\.5\.1(?! with)/ }).click();
+  await page.locator(".confirm-dialog").getByRole("button", { name: "Switch only" }).click();
+  await page.locator(".settings-modal .modal-close").click();
+
+  // The save writes 5.5.1, which has no ASSO under a family or an event: one
+  // offered here would be moved onto a spouse and lose the wedding it named.
+  await expect(page.locator(".edit-family .edit-assoc")).toHaveCount(0);
+  const bapm = page.locator(".edit-event").filter({ hasText: "Baptism" }).first();
+  await bapm.locator(".edit-event-addfield").click();
+  const items = page.locator(".dd-menu [role=option]");
+  await expect(items.first()).toBeVisible();
+  await expect(items.filter({ hasText: "Association" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".edit-person .edit-assoc").getByRole("button", { name: "+ Add associate" })).toBeVisible();
+});
+
 test("a 7.0 family record takes its own witnesses", async ({ page }) => {
   await openEdit(page, "7.0");
 

@@ -1,5 +1,7 @@
 import type { Dataset, GedEvent, GeoCoord } from "../gedcom/types";
 import { dateToSortKey } from "../gedcom/date";
+import { eventDisplayLabel } from "../gedcom/eventTags";
+import type { Translate } from "../locales/i18n";
 
 // The map's data layer: one pass over the dataset projecting every event that
 // carries coordinates (PLAC.MAP lifted into GedPlace.coord by the builder)
@@ -81,6 +83,12 @@ export interface MapPoint {
    *  what tells two events in the same settlement apart. */
   address?: string;
   coord: GeoCoord;
+}
+
+/** A point's event name as the map's lists show it — a non-standard tag
+ *  marked with its "(TAG)", as everywhere else. */
+export function mapPointLabel(p: MapPoint, t: Translate): string {
+  return eventDisplayLabel(p.tag, t);
 }
 
 function pointFrom(event: GedEvent, personIds: string[], familyId?: string): MapPoint | undefined {

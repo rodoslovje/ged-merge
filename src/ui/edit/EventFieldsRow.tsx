@@ -30,7 +30,6 @@ import { useSettingsSlice } from "../SettingsContext";
 import { usePeriodCountry } from "../usePeriodCountry";
 import { DateInput } from "./DateInput";
 import { joinDateTime, splitDateTime } from "../../gedcom/dateTime";
-import { dateEntryVersion } from "./DateEntryContext";
 import { sortDateTag } from "../../gedcom/sortDate";
 import { translationLine } from "../../gedcom/translation";
 import { EventCoordPicker } from "./EventCoordPicker";
@@ -1327,7 +1326,7 @@ export function EventFieldsRow({
             placeholder={t("event.colSortDate")}
             label={t("event.sortDate", { event: label })}
             onChange={sortDateField.set}
-            onBlur={(sortDate) => commitAll({ sortDate, sortDateTag: sortDateTag(dateEntryVersion()) })}
+            onBlur={(sortDate) => commitAll({ sortDate, sortDateTag: sortDateTag(target.version) })}
             onClear={() => { sortDateField.clear(); commitAll({ sortDate: "" }); }}
           />
         </span>

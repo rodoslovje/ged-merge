@@ -786,7 +786,7 @@ export const FamilySection = memo(function FamilySection({
               // What the couple never had — no marriage, no divorce — ends the
               // same menu, so it is found where the events are.
               denyTags={deniableTags(fam.noEvents ?? [], NO_FAM_EVENT_TAGS, new Set(fam.events.map((e) => e.tag)))}
-              onDeny={(tag) => commitFamily(fam, (f) => addNegativeAssertion(f.raw, tag, dataset.version))}
+              onDeny={(tag) => commitFamily(fam, (f) => addNegativeAssertion(f.raw, tag, writeVersionOf(formatOverrides)))}
             />
           )}
           {/* One "+ Add" for what the family itself takes — a note, a source,

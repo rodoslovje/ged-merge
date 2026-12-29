@@ -211,6 +211,13 @@ describe("buildTimeline", () => {
     expect(glyphs).toEqual(["*", "⚒", "†"]);
   });
 
+  it("marks a non-standard event with the hollow glyph, a standard one with no symbol with none", () => {
+    const one = dataset(wrap("0 @I1@ INDI\n1 NAME Ana /Novak/\n1 BIRT\n2 DATE 1900\n1 _MILT\n2 DATE 1920\n1 NOBI\n2 DATE 1925\n1 CONF\n2 DATE 1912\n"));
+    const root = buildTimeline(tr, one, "@I1@", nameOf, NOW)!.rows.find((r) => r.id === "@I1@")!;
+    const glyphs = Object.fromEntries(root.marks.filter((m) => m.kind === "event").map((m) => [m.label.split(":")[0], m.glyph]));
+    expect(glyphs).toEqual({ "event.BIRT": "*", "event._MILT (_MILT)": "◦", "event.NOBI (NOBI)": "◦", "event.CONF": undefined });
+  });
+
   it("returns undefined for an unknown root", () => {
     expect(buildTimeline(tr, ds, "@NOPE@", nameOf, NOW)).toBeUndefined();
   });

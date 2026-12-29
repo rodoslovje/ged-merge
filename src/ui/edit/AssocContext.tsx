@@ -12,8 +12,11 @@ import type { AssociationSpec } from "../../gedcom/edit";
 export interface AssocApi {
   /** The main file — the people to search, and what a person chip reads. */
   dataset: Dataset;
-  /** The main file's dialect — it decides whether an associate can be named
-   *  without a record of their own (see `canWriteNameOnly`). */
+  /** The version the main file's target writes (`writeVersionOf`), not the
+   *  version it was read in — it decides where an association may go and
+   *  whether an associate can be named without a record of their own (see
+   *  `canWriteFamilyAssociation`, `canWriteNameOnly`), so the save never has
+   *  to move or drop one the editor offered. */
   version: GedcomVersion;
   /** Open a person's record. */
   navigate: (id: string) => void;
