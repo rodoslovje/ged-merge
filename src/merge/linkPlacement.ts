@@ -4,7 +4,6 @@ import {
   attachSourceCitation,
   createMediaRecord,
   createSourceRecord,
-  keepsFlatCoverage,
   keepsSourceTag,
   settleSourceFields,
   sourceWriteVersion,
@@ -714,10 +713,8 @@ function mintSource(
   // main file's habit.
   const keepFiln = keepsSourceTag(records, "FILN", placement.overrides);
   // A source's agency, place and years go flat on the record only in a file
-  // that already writes them so; any other file gets the standard's forms, so
-  // a minted source adds no kind of line the file did not have.
-  const flat = keepsFlatCoverage(records, placement.overrides);
-  const writeStandard = placement.overrides?.standard ?? (flat ? undefined : sourceWriteVersion(placement.overrides));
+  // that already writes them so (see `sourceCoverageShape`, which both
+  // writers below follow); the file's own PERI and FILN habits hold either way.
   const source = createSourceRecord(
     records,
     {
@@ -730,14 +727,14 @@ function mintSource(
       url: placement.citationPage === "url" ? undefined : url,
     },
     reserved,
-    flat ? placement.overrides : { ...placement.overrides, standard: writeStandard },
+    placement.overrides,
   );
   applySiteSourceExtras(records, source, recognized.site, bookUrl, {
     place: fetched?.place ?? p.place,
     dateRange: fetched?.dateRange ?? p.dateRange,
     collection: recognized.collection,
     collectionId: filingNumber,
-  }, { standard: writeStandard, sourceCoverage: placement.overrides?.sourceCoverage ?? (flat ? undefined : "standard") });
+  }, { standard: placement.overrides?.standard, sourceCoverage: placement.overrides?.sourceCoverage });
   // The id settles on the repository link the extras may just have added.
   if (!keepFiln) settleSourceFields(source, sourceWriteVersion(placement.overrides), { PERI: true });
   const objeXref = firstChild(source, "OBJE")?.value;

@@ -1,7 +1,7 @@
 import type { GedNode } from "../../gedcom/types";
 import { memoOnContent } from "../../gedcom/edit/cache";
 import { childrenByTag, childText, cloneNode, firstChild, mergeSubLines, nodeFingerprint } from "../../gedcom/node";
-import { hangAgencyUnderData } from "../../gedcom/edit/sources";
+import { hangAgencyUnderData, sourceCoverageShape } from "../../gedcom/edit/sources";
 import {
   EVENT_CHILD_ORDER,
   FAM_CHILD_ORDER,
@@ -1191,22 +1191,27 @@ export function applySiteSourceExtras(
 ): GedNode | undefined {
   const place = buildPlaceResolver(records).resolve(meta.place);
   const dateRange = houseDateFormatter(records)(meta.dateRange);
-  const coverage =
-    opts.sourceCoverage && opts.sourceCoverage !== "auto" ? opts.sourceCoverage : detectSourceCoverage(records);
+  const chosen = opts.sourceCoverage && opts.sourceCoverage !== "auto" ? opts.sourceCoverage : undefined;
+  // The file's coverage habit, which also decides where it states an id.
+  const coverage = chosen ?? detectSourceCoverage(records);
+  // Where this source states its coverage: flat only in a file that writes
+  // flat fields, else the standard's DATA › EVEN (see `sourceCoverageShape`).
+  const shape = sourceCoverageShape(records, { standard: opts.standard, sourceCoverage: chosen });
   // The register type the coverage would claim: the site's inherent kind, or
   // whatever the title says ("… - Deaths (Umrli) 1896-1911 - …").
   const bookType = sourceRegisterOf(site, childText(sourceNode, "TITL"));
   const baptismTag = opts.baptism && opts.baptism !== "auto" ? opts.baptism : baptismTargetTag(records);
   const standard =
-    coverage === "standard" &&
+    shape.coverage === "standard" &&
     applyStandardCoverage(
       sourceNode,
       coverageEvents(bookType, baptismTag, place, dateRange, undefined),
       undefined,
     );
   // Without a register to state them under, the place and years stand flat
-  // on the record — which no version allows, so a strict target drops them.
-  if (!standard && !opts.standard) {
+  // on the record — which no version allows, so only a file already writing
+  // them so keeps them.
+  if (!standard && shape.flat) {
     fillField(sourceNode, "PLAC", place);
     fillField(sourceNode, "DATE", dateRange);
   }
@@ -1412,7 +1417,8 @@ export function reshapeSources(
       if (repoLink) fillField(repoLink, "CALN", fields.filingNumber);
       else fillField(sourceNode, "FILN", fields.filingNumber);
     } else {
-      sourceNode = createSourceRecord(clone, fields, undefined, opts);
+      // The agency's place follows this tool's own coverage choice below.
+      sourceNode = createSourceRecord(clone, fields, undefined, opts, !opts.standard);
       byXref.set(sourceNode.xref!, sourceNode);
       counts.sourcesCreated++;
       // What the source covers: the spec's `DATA > EVEN` blocks in a

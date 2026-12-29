@@ -1,7 +1,7 @@
 import { useFormatOverrides } from "./TargetFormatContext";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Dataset, GedNode } from "../gedcom/types";
-import { getSourceLookup, memoOnContent, type EditSourceFields, type NewSourceFields } from "../gedcom/edit";
+import { getSourceLookup, memoOnContent, sourceCoverageShape, type EditSourceFields, type NewSourceFields } from "../gedcom/edit";
 import { findExistingSource, sourceTitle, type FsSourceHint } from "../gedcom/source";
 import { buildSourceSearch, searchSources, sourceWithTitle } from "../gedcom/sourceSearch";
 import { parseSourceInput } from "../gedcom/citationParse";
@@ -335,13 +335,19 @@ export function AddSourceDialog({ isOpen, onClose, onAdd, dataset, t, editing, s
     () => repoLinkWanted(dataset.records, formatOverrides.sourceLayout),
     [formatOverrides.sourceLayout, dataset],
   );
-  // Which shape this file states a source's coverage in — it decides whether
-  // the Place and Agency fields are the standard's own or the flat vendor
-  // ones, and so whether they are marked.
+  // Which shape this file states a source's coverage in — it decides where
+  // the file states an archive's id.
   const coverage = useMemo(() => {
     const override = formatOverrides.sourceCoverage ?? "auto";
     return override !== "auto" ? override : detectSourceCoverage(dataset.records);
   }, [formatOverrides.sourceCoverage, dataset]);
+  // Which shape the save writes the agency, place and years in — whether the
+  // Place and Agency fields are the standard's own or the flat vendor ones,
+  // and so whether they are marked.
+  const writeCoverage = useMemo(
+    () => sourceCoverageShape(dataset.records, { standard: formatOverrides.standard, sourceCoverage: formatOverrides.sourceCoverage }).coverage,
+    [formatOverrides.standard, formatOverrides.sourceCoverage, dataset],
+  );
   /** Whether this file states the archive's id beside the repository — then
    *  the source's own filing-number field is not the one that gets written. */
   const idOnRepo = useMemo(
@@ -360,7 +366,7 @@ export function AddSourceDialog({ isOpen, onClose, onAdd, dataset, t, editing, s
     formatOverrides.standard,
     editing
       ? !!editing.fields.statesCoverage
-      : coverage === "standard" && sourceRegisterOf(recognized?.site, fields.title) !== "unknown",
+      : writeCoverage === "standard" && sourceRegisterOf(recognized?.site, fields.title) !== "unknown",
   );
   const matchTitle = useMemo(() => (match ? titleOf(dataset, match.sourceXref) : undefined), [dataset, match]);
   // The file's sources by name, for finding one that has no link to match by
@@ -948,7 +954,7 @@ export function AddSourceDialog({ isOpen, onClose, onAdd, dataset, t, editing, s
                 place: offerCoverage,
                 periodical: offerPeriodical,
               }}
-              coverage={coverage}
+              coverage={writeCoverage}
               idOnRepo={idOnRepo}
               // Tools → Sources writes a record cited by nothing: there the
               // page names the image the link opens, not an entry in a book.
