@@ -14,6 +14,7 @@ import { migrateVersion, versionFamily } from "./migrate";
 import { reshapeNameVariants } from "./nameVariants";
 import { reshapeUnknownNames } from "./unknownName";
 import { walkNodes } from "./walk";
+import { inlineMediaToRecords, mediaRecordsToInline } from "./mediaShape";
 import { VENDOR_TAG_ALIASES } from "../gedcom/vendorTags";
 import { normalizeFamilyStatus, normalizePedigree } from "./familyStatus";
 import { normalizePrivacyStyle } from "./privacy";
@@ -85,6 +86,19 @@ export function normalizeDataset(
   const seenUnknown = new Set<string>();
   const seenVendor = new Set<string>();
 
+  // Photos in the main's shape — inline blocks or media records. A target
+  // in 7.0, which has no inline block, wants records whatever the main's
+  // habit; going inline is a habit of the file's own, never a strict 5.5.1
+  // target's, where both shapes are standard and the incoming one stays.
+  // The extraction runs on the 5.5.1 shape, before a 5.5.1 → 7.0 migration
+  // upgrades the records it makes (and has no inline blocks left to give
+  // records of their own, one per link, instead of one per photo).
+  const mediaTarget = profile.standard ?? versionFamily(profile.version);
+  const mediaShape = options.mediaShape !== false;
+  if (mediaShape && (mediaTarget === "7.0" || profile.mediaMode === "shared")) {
+    inlineMediaToRecords(records);
+  }
+
   // Version migration runs first: it rewrites version-specific *syntax*
   // (5.5.1 `INT`/phrase dates, `NOTE` records vs 7.0 `SNOTE`, …) into the
   // main's spec so the house-style passes below see parseable values. An
@@ -102,6 +116,11 @@ export function normalizeDataset(
     // Reported even when nothing needed rewriting — the versions still differ,
     // and "migrated: 0" tells the user that was checked rather than skipped.
     report.versionMigration = { from: compare.version, to: profile.version, changed, examples };
+  }
+
+  // The way back runs on the 5.5.1 shape too: after a 7.0 → 5.5.1 migration.
+  if (mediaShape && mediaTarget === "5.5.1" && !profile.standard && profile.mediaMode === "inline") {
+    mediaRecordsToInline(records);
   }
 
   // Only individuals and families carry the genealogical dates/places/links we

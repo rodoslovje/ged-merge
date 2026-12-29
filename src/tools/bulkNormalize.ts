@@ -67,6 +67,8 @@ export function bulkNormalize(
     addressOntoKnownPlace: false,
     // One's own notes — see `NormalizeOptions.keepResearchNotes`.
     keepResearchNotes: true,
+    // One's own media — see `NormalizeOptions.mediaShape`.
+    mediaShape: false,
   });
   // The health check's own repairs, so a normalized file leaves none of them
   // for the health check to offer. Before the note and coverage shapes, which

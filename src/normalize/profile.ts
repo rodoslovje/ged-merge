@@ -29,6 +29,7 @@ import { inferNameVariants } from "./nameVariants";
 import { analyzeUnknownNames } from "./unknownName";
 import { walkNodes } from "./walk";
 import { readAddressParts } from "../gedcom/address";
+import { detectMediaHabit } from "../gedcom/media";
 
 /** Whether a node is an ADDR the layout counts: one with a line, or one that
  *  writes the address only in its labelled lines (ADR1, CITY, …). */
@@ -98,6 +99,7 @@ export function inferMainProfile(main: Dataset): MainProfile {
     privacyStyle: detectPrivacyStyleIfAny(main.records),
     sourceTags: { FILN: keepsSourceTag(main.records, "FILN"), PERI: keepsSourceTag(main.records, "PERI") },
     recordLinks: recordLinksOf(main.records),
+    mediaMode: detectMediaHabit(main.records),
   };
 }
 
