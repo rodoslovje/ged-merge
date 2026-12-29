@@ -509,7 +509,7 @@ function addFor(
     sourXrefMap,
   );
   importSourRecords(records, compare, sourXrefMap, report.customTags);
-  remapSealingFamilies(people, records, compare, (incomingId) => ctx.resolved(incomingId), main.version);
+  remapSealingFamilies(people, records, compare, (incomingId) => ctx.resolved(incomingId), mergeTargetVersion(main, overrides));
   remapMergedAssociations(people, (incomingId) => ctx.resolved(incomingId));
   fillAddedPlaceCoords(people, records);
 

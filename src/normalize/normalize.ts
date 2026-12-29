@@ -141,8 +141,8 @@ export function normalizeDataset(
       record(report.vendorTagExamples, seenVendor, change.before, change.after);
     }
     // Rewrite privacy markers into the main's dialect (PRIV / _PRIV / RESN) —
-    // over all records, since shared NOTE/OBJE records carry them too. Skipped
-    // when the main has no dialect of its own.
+    // over all records, since shared NOTE/OBJE records carry them too. A main
+    // with no markers of its own gets the standard RESN (see the profile).
     if (profile.privacyStyle) {
       for (const change of normalizePrivacyStyle(records, profile.privacyStyle, versionFamily(profile.version))) {
         report.vendorTagsRenamed++;
@@ -320,7 +320,7 @@ export function normalizeDataset(
   // convention — an inline sub-tag on the primary NAME vs. a separate `TYPE`
   // record — and recase `TYPE` tokens to the main's spelling, so the styles
   // match for comparison/merge and stay consistent in the export. Variants the
-  // main doesn't use are left untouched (never dropped).
+  // main doesn't use take the standard form (never dropped).
   if (options.names) {
     for (const rec of editable) {
       if (rec.tag !== "INDI") continue;

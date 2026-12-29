@@ -1,4 +1,4 @@
-import { RECORD_LINK_EXTENSION } from "../gedcom/edit/records";
+import { preferredFsIdTag, RECORD_LINK_EXTENSION, type FsIdTag } from "../gedcom/edit/records";
 import {
   addObjeToSource,
   attachSourceCitation,
@@ -99,6 +99,9 @@ export interface LinkPlacement {
    *  before it writes, when the reader has allowed link lookups; each is listed
    *  once, in the order the merge reached them. */
   pendingLookups?: string[];
+  /** The tag the main writes a FamilySearch id with (see `preferredFsIdTag`):
+   *  a merged id and a new person's ids follow it, not the incoming file. */
+  fsIdTag?: FsIdTag;
 }
 
 /** The link-writing questions answered once for a whole merge: how this file
@@ -120,6 +123,7 @@ export function linkPlacementFor(main: Dataset, overrides?: FormatOverrides, com
       sourceCtx: memoOnContent(compare.records, "sourceCtx", () => buildSourceContext(compare.records)),
     },
     pendingLookups: [],
+    fsIdTag: memoOnContent(records, "fsIdTag", () => preferredFsIdTag(main, overrides), overrides?.standard ?? ""),
   };
 }
 

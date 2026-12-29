@@ -303,9 +303,15 @@ export function mergeDuplicateChain(
  * pointer index for all pairs: bare, each pair walked the whole file — ~1 s
  * per pair on a 100k-person index file, minutes for its ~150 duplicates.
  */
-export function consolidateDuplicates(dataset: Dataset, clusters: Array<{ keepId: string; mergeIds: string[] }>): void {
+export function consolidateDuplicates(
+  dataset: Dataset,
+  clusters: Array<{ keepId: string; mergeIds: string[] }>,
+  /** The main file's link habits and target (`linkPlacementFor(main, overrides)`):
+   *  the compare is reshaped to the main, so what is merged into it is too. */
+  mainPlacement?: LinkPlacement,
+): void {
   withPointerIndex(dataset, () => {
-    const placement = linkPlacementFor(dataset);
+    const placement = mainPlacement ?? linkPlacementFor(dataset);
     for (const { keepId, mergeIds } of clusters) {
       for (const id of mergeIds) mergeDuplicate(dataset, keepId, id, { status: "confirmed", fields: {} }, rawLabel, undefined, placement);
       const from = (dataset.consolidatedFrom ??= new Map());

@@ -8,6 +8,7 @@ import type { IncomingDuplicateCluster, MatchResult, ScoreComponent } from "../m
 import type { KinshipRanking } from "../match/distance";
 import type { NormPatch } from "../normalize/normPatch";
 import type { RecordsPatch } from "../state/mainSync";
+import type { LinkPlacement } from "../merge/linkPlacement";
 
 /** Which slot a loaded file occupies. */
 export type DatasetRole = "main" | "compare";
@@ -138,6 +139,10 @@ export interface ParseSuccess {
    * deterministic), so the two stay identical without the dataset travelling.
    */
   consolidated?: IncomingDuplicateCluster[];
+  /** With `consolidated`: the main's link habits and target the worker merged
+   *  them with, so the lines those merges write follow the main file, and the
+   *  replay writes exactly the same ones. */
+  consolidatedPlacement?: LinkPlacement;
   /**
    * Compare only, when the worker normalized a GEDCOM compare: what that
    * changed, for the main thread to replay on its own parse of the bytes
