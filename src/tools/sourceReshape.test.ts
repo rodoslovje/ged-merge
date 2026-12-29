@@ -3609,6 +3609,28 @@ describe("FamilySearch image links", () => {
     });
   });
 
+  it("never files a Matricula register under another archive's repository", () => {
+    const ds = dataset([
+      "0 HEAD",
+      "1 GEDC",
+      "2 VERS 5.5.1",
+      "0 @R1@ REPO",
+      "1 NAME Škofijski arhiv Koper",
+      "1 WWW https://data.matricula-online.eu/sl/slovenia/koper/",
+      "0 @R2@ REPO",
+      "1 NAME Nadškofijski arhiv Maribor",
+      "0 TRLR",
+    ].join("\n"));
+    const url = "https://data.matricula-online.eu/sl/slovenia/maribor/maribor-sv-magdalena/01553/?pg=265";
+    expect(proposedSiteRepo(ds.records, "matricula", url, "Nadškofijski arhiv Maribor")).toEqual({ xref: "@R2@" });
+    expect(proposedSiteRepo(ds.records, "matricula", url, "Nadškofija Maribor")).toEqual({
+      createName: "Nadškofija Maribor",
+    });
+    // The Koper archive's own register still finds its repository.
+    const koper = "https://data.matricula-online.eu/sl/slovenia/koper/bertoki/00001/?pg=1";
+    expect(proposedSiteRepo(ds.records, "matricula", koper, "Koper")).toEqual({ xref: "@R1@" });
+  });
+
   it("attaches to the file's own repository for that country", () => {
     const ds = dataset([
       "0 HEAD",
@@ -3684,7 +3706,8 @@ describe("FamilySearch image links", () => {
       }),
     ).toEqual({ createName: "FamilySearch.org - Croatia" });
     // Matricula's archive still wins over a bare familysearch.org repository.
-    expect(proposedSiteRepo(ds.records, "matricula", BOOK, "Nadškofijski arhiv Ljubljana")?.xref).toBe("@R3@");
+    const ljubljanaBook = "https://data.matricula-online.eu/sl/slovenia/ljubljana/breznica/00164/";
+    expect(proposedSiteRepo(ds.records, "matricula", ljubljanaBook, "Nadškofijski arhiv Ljubljana")?.xref).toBe("@R3@");
   });
 
   it("files a bare browse link where the collection's other pages already hang", () => {
