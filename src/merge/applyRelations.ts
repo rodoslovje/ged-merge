@@ -518,10 +518,20 @@ export function applyFamilyStructure(
   const slotValue = (tag: string) => firstChild(famNode, tag)?.value;
 
   if (opts.spouses) {
-    const spouses: Array<["HUSB" | "WIFE", string | undefined]> = [
-      ["HUSB", incFam.husband],
-      ["WIFE", incFam.wife],
-    ];
+    const mainHusb = slotValue("HUSB");
+    const mainWife = slotValue("WIFE");
+    const incHusbMain = incFam.husband ? ctx.resolved(incFam.husband) : undefined;
+    const incWifeMain = incFam.wife ? ctx.resolved(incFam.wife) : undefined;
+    // When one spouse already sits in the opposite slot on `famNode` (e.g. a
+    // sex-unknown main record placed in HUSB that the incoming file lists as
+    // WIFE), map each incoming spouse to the swapped slot so the partner lands
+    // in the open slot instead of colliding with the matched person.
+    const swapped =
+      (!!incHusbMain && incHusbMain === mainWife && incWifeMain !== mainWife) ||
+      (!!incWifeMain && incWifeMain === mainHusb && incHusbMain !== mainHusb);
+    const spouses: Array<["HUSB" | "WIFE", string | undefined]> = swapped
+      ? [["WIFE", incFam.husband], ["HUSB", incFam.wife]]
+      : [["HUSB", incFam.husband], ["WIFE", incFam.wife]];
     for (const [role, incSlot] of spouses) {
       if (!incSlot) continue;
       // Peek at the slot before the incoming partner becomes a record: with
@@ -770,11 +780,19 @@ function deferNamingPeople(
   ctx.report.deferred.push({ recordId, field, reason: ctx.t(reasonKey, names), reasonKey, people });
 }
 
+/** Effective non-"main" choice for a row, falling back to `defaultChoice(row)`
+ *  (never blindly `"incoming"`, so rows that default to `"both"` — e.g.
+ *  `incomingRecordLinks` / `incomingAddsOnly` — never wipe main citations). */
+function rowChoice(rows: Row[], fields: Record<string, FieldChoice>, key: string): FieldChoice | undefined {
+  const row = rows.find((r) => r.key === key);
+  if (!row || row.state === "agree" || row.state === "main-only") return undefined;
+  const choice = fields[key] ?? defaultChoice(row as never);
+  return choice === "main" ? undefined : choice;
+}
+
 /** True when the user's choice for a row means "take from incoming". */
 function wantsIncoming(rows: Row[], fields: Record<string, FieldChoice>, key: string): boolean {
-  const row = rows.find((r) => r.key === key);
-  if (!row || row.state === "agree" || row.state === "main-only") return false;
-  return (fields[key] ?? defaultChoice(row as never)) !== "main";
+  return rowChoice(rows, fields, key) !== undefined;
 }
 
 /**
@@ -879,10 +897,8 @@ export function applyIndividualFamilies(
     const famTakenChildren = new Set(incFam.children.filter((id) => takenChildIds.has(id)));
     const takeChildren = famTakenChildren.size > 0;
     const marriageChoice = (sub: EventSubField): FieldChoice | undefined => {
-      const key = `${famKey}.MARR.${sub}`;
-      return wantsIncoming(rows, fields, key)
-        ? effectiveEventSubChoice(sub, fields[key] ?? "incoming")
-        : undefined;
+      const raw = rowChoice(rows, fields, `${famKey}.MARR.${sub}`);
+      return raw ? effectiveEventSubChoice(sub, raw) : undefined;
     };
     const EVENT_SUBS = [...FAM_EVENT_TEXT_SUBS, "sources"] as const;
     const wantFamEvent = EDITABLE_FAM_EVENT_TAGS.some((etag) =>
@@ -937,10 +953,10 @@ export function applyIndividualFamilies(
       const subTag = SUB_TAG[sub];
       if (!subTag) continue;
       const rowKey = `${famKey}.MARR.${sub}`;
-      const rowIncoming = rows.find((r) => r.key === rowKey)?.incoming ?? "";
+      const row = rows.find((r) => r.key === rowKey);
       const applied = applyEventSub(famNode, incFam.raw, "MARR", subTag, choice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.report.customTags);
       if (applied) {
-        marrEntries.push({ sub, field: ctx.t(SUB_LABEL_KEY[sub]), from: "", to: rowIncoming, action: choice });
+        marrEntries.push({ sub, field: ctx.t(SUB_LABEL_KEY[sub]), from: row?.main ?? "", to: row?.incoming ?? "", action: choice });
         ctx.touched.add(famNode.xref!);
       }
     }
@@ -971,10 +987,11 @@ export function applyIndividualFamilies(
       const evEntries: EventSubEdit[] = [];
       for (const sub of FAM_EVENT_TEXT_SUBS) {
         const key = `${famKey}.${evTag}.${sub}`;
-        if (!wantsIncoming(rows, fields, key)) continue;
-        const choice = effectiveEventSubChoice(sub, fields[key] ?? "incoming");
+        const rawChoice = rowChoice(rows, fields, key);
+        if (!rawChoice) continue;
+        const choice = effectiveEventSubChoice(sub, rawChoice);
         if (standsDown(key, choice)) continue;
-        const rowIncoming = rows.find((r) => r.key === key)?.incoming ?? "";
+        const row = rows.find((r) => r.key === key);
         let applied: boolean;
         if (sub === "value") {
           applied = applyEventValue(famNode, incFam.raw, evTag, choice, 0, 0, writeVersionOf(ctx.linkPlacement.overrides), FAM_CHILD_ORDER);
@@ -984,14 +1001,15 @@ export function applyIndividualFamilies(
           applied = applyEventSub(famNode, incFam.raw, evTag, subTag, choice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.report.customTags);
         }
         if (applied) {
-          evEntries.push({ sub, field: ctx.t(SUB_LABEL_KEY[sub]), from: "", to: rowIncoming, action: choice });
+          evEntries.push({ sub, field: ctx.t(SUB_LABEL_KEY[sub]), from: row?.main ?? "", to: row?.incoming ?? "", action: choice });
           ctx.touched.add(famNode.xref!);
         }
       }
       ctx.report.changes.push(...combineEventEdits(famNode.xref!, evName, evEntries));
       const evSourcesKey = `${famKey}.${evTag}.sources`;
-      if (wantsIncoming(rows, fields, evSourcesKey) && !standsDown(evSourcesKey, fields[evSourcesKey] ?? "incoming")) {
-        const choice = fields[evSourcesKey] ?? "incoming";
+      const evSourcesChoice = rowChoice(rows, fields, evSourcesKey);
+      if (evSourcesChoice && !standsDown(evSourcesKey, evSourcesChoice)) {
+        const choice = evSourcesChoice;
         const evRow = rows.find((r) => r.key === evSourcesKey);
         const evPlaced: PlacedLink[] = [];
         if (applyEventSources(famNode, incFam.raw, evTag, choice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.records, ctx.linkPlacement, ctx.report.customTags, undefined, evRow?.incomingRecordLinks, evPlaced)) {
@@ -1024,13 +1042,15 @@ export function applyIndividualFamilies(
 
     // Family notes.
     const famNotesKey = `${famKey}.notes`;
-    if (wantsIncoming(rows, fields, famNotesKey) && !standsDown(famNotesKey, fields[famNotesKey] ?? "incoming")) {
-      const choice = fields[famNotesKey] ?? "incoming";
+    const famNotesChoice = rowChoice(rows, fields, famNotesKey);
+    if (famNotesChoice && !standsDown(famNotesKey, famNotesChoice)) {
+      const choice = famNotesChoice;
+      const famNotesRow = rows.find((r) => r.key === famNotesKey);
       if (applyNotes(famNode, incFam.raw, choice, ctx.sourXrefMap, FAM_CHILD_ORDER, ctx.report.customTags)) {
         ctx.report.changes.push({
           recordId: famNode.xref!,
           field: ctx.t("field.notes"),
-          from: "",
+          from: famNotesRow?.main ?? "",
           to: incFam.notes?.join("\n") ?? "",
           action: choice,
           unedited: choice === "incoming",

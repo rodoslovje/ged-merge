@@ -999,27 +999,45 @@ export function applyEventSub(
   newEventNodes?: Map<string, GedNode>,
 ): boolean {
   const incEvent = compareIdx >= 0 ? eventsByTag(incomingRecord, tag)[compareIdx] : undefined;
-  const incSub = incEvent ? firstChild(incEvent, subTag) : undefined;
+  if (!incEvent) return false;
+  // An event may carry any number of notes — inline `NOTE` or 7.0 `SNOTE` —
+  // so check all note tags rather than only `NOTE`.
+  if (subTag === "NOTE") {
+    if (!firstChild(incEvent, NOTE_TAGS)) return false;
+    const event = resolveEventNode(target, tag, mainIdx, compareIdx, order, newEventNodes);
+    return applyNotes(event, incEvent, choice, sourMap, EVENT_CHILD_ORDER, customTags);
+  }
+  const incSub = firstChild(incEvent, subTag);
+  if (subTag === "ADDR") {
+    const hasContact = incEvent.children.some((c) => contactTagOf(c.tag) !== undefined);
+    if (!incSub && !hasContact) return false;
+    const event = resolveEventNode(target, tag, mainIdx, compareIdx, order, newEventNodes);
+    const applied = incSub
+      ? setChild(event, subTag, incEvent, choice, EVENT_CHILD_ORDER, sourMap, incSub, customTags)
+      : false;
+    // The address row compares the whole address structure, the contact lines
+    // beside the ADDR included, so taking it takes those too — even when the
+    // incoming event carries contact lines without an ADDR (the main's ADDR
+    // then stays). Only a real change counts as one.
+    const contactChanged = hasContact && takeContactLines(event, incEvent);
+    return applied || contactChanged;
+  }
   if (!incSub) return false;
   const event = resolveEventNode(target, tag, mainIdx, compareIdx, order, newEventNodes);
-  // An event may carry any number of notes, so its note row is a list like
-  // the record's own notes row — every one of them, not the first.
-  if (subTag === "NOTE") return applyNotes(event, incEvent!, choice, sourMap, EVENT_CHILD_ORDER, customTags);
-  const applied = setChild(event, subTag, incEvent!, choice, EVENT_CHILD_ORDER, sourMap, incSub, customTags);
-  // The address row compares the whole address structure, the contact lines
-  // beside the ADDR included, so taking it takes those too.
-  if (applied && subTag === "ADDR") takeContactLines(event, incEvent!);
-  return applied;
+  return setChild(event, subTag, incEvent, choice, EVENT_CHILD_ORDER, sourMap, incSub, customTags);
 }
 
 /** Replace the event's phone/e-mail/fax lines with the incoming event's, when
  *  it has any (an incoming address without them leaves the main's alone). */
-function takeContactLines(event: GedNode, incEvent: GedNode): void {
+function takeContactLines(event: GedNode, incEvent: GedNode): boolean {
   const isContact = (c: GedNode) => contactTagOf(c.tag) !== undefined;
   const incoming = incEvent.children.filter(isContact);
-  if (!incoming.length) return;
+  if (!incoming.length) return false;
+  const current = event.children.filter(isContact);
+  if (current.length === incoming.length && current.every((c, i) => nodeFingerprint(c) === nodeFingerprint(incoming[i]))) return false;
   event.children = event.children.filter((c) => !isContact(c));
   for (const c of incoming) insertOrdered(event, cloneNode(c), EVENT_CHILD_ORDER);
+  return true;
 }
 
 /**
@@ -1523,13 +1541,21 @@ export function buildSourXrefMap(
 /** Deep-clone `n`, substituting any SOUR/REPO/NOTE/SNOTE/OBJE pointer values —
  *  and vendor-tag pointers to a record `sourMap` knows — via `sourMap`. */
 export function cloneNodeRemapped(n: GedNode, sourMap: SourXrefMap): GedNode {
-  const c: GedNode = { level: n.level, tag: n.tag, children: n.children.map((ch) => cloneNodeRemapped(ch, sourMap)) };
+  // Unparsed (`verbatim`) lines are never carried from one file into another.
+  const children = n.children
+    .filter((ch) => ch.verbatim === undefined)
+    .map((ch) => cloneNodeRemapped(ch, sourMap));
+  const c: GedNode = { level: n.level, tag: n.tag, children };
   if (n.xref !== undefined) c.xref = n.xref;
-  if (n.verbatim !== undefined) c.verbatim = n.verbatim;
+  // The escaped-literal meaning travels; the incoming file's own at-sign and
+  // spacing habits (`atBare`, `spaced`) do not — the main's target decides.
+  if (n.atText !== undefined) c.atText = n.atText;
   if (n.value !== undefined) {
+    // An escaped `@...@` literal (`atText === value`) is text, never a pointer.
+    const isEscapedLiteral = n.atText === n.value;
     // A vendor tag (`_PHOTO @O1@`) naming one of the incoming file's shared
     // records points at it as surely as the standard tag does.
-    const isSharedPointer = /^@[^@]+@$/.test(n.value) &&
+    const isSharedPointer = !isEscapedLiteral && /^@[^@]+@$/.test(n.value) &&
       (SHARED_RECORD_TAGS.has(n.tag) || (n.tag.startsWith("_") && sourMap.has(n.value)));
     c.value = isSharedPointer ? (sourMap.get(n.value) ?? n.value) : n.value;
   }

@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
 import type { GedNode, Dataset } from "../gedcom/types";
 import type { RecordPatch } from "../ui/historyTypes";
-import { cloneNode, nodesEqual, recordLookup } from "../gedcom/node";
+import { cloneNode, firstChild, nodesEqual, recordLookup } from "../gedcom/node";
 import { VersionedMap } from "./versionedMap";
-import { baselineSteps, type SaveBaseline } from "../gedcom/fingerprint";
+import { baselineSteps, recordFingerprint, type SaveBaseline } from "../gedcom/fingerprint";
+import { displayNameFromRaw } from "../gedcom/editReport";
 import { displayName } from "../match/relatives";
 import {
   bumpSubstantiveCounts,
@@ -54,6 +55,10 @@ export function useDirtyTracking() {
   // see `gedcom/fingerprint.ts`. Held alongside the dirty state because it is
   // reset by exactly the same events.
   const baseline = useRef<SaveBaseline>(new Map());
+  /** Shared records created before a workspace reload (hydrated with no
+   *  pre-edit snapshot): excluded from `baseline` so they are never mistaken
+   *  for loaded records on undo/delete or reported as removed at save. */
+  const baselineExcluded = useRef<Set<string>>(new Set());
   /** The dataset whose fingerprint pass is still owed (see takeBaseline). */
   const pendingBaseline = useRef<Dataset | null>(null);
   /** That pass, once begun: it runs in idle slices, and holds its place here. */
@@ -185,7 +190,9 @@ export function useDirtyTracking() {
     do {
       const next = pass.next();
       if (next.done) {
-        baseline.current = next.value;
+        const result = next.value;
+        for (const id of baselineExcluded.current) result.delete(id);
+        baseline.current = result;
         pendingBaseline.current = null;
         baselinePass.current = null;
         return true;
@@ -247,7 +254,47 @@ export function useDirtyTracking() {
    *  say) as their own dirty subject — the flag, not the audit, is what keeps
    *  them in the save report across a cached-session restore. */
   function captureSnapshotsForPush(patches: RecordPatch[]) {
-    ensureBaseline(); // before any record changes, and `wasLoaded` below reads it
+    const pendingDs = pendingBaseline.current;
+    ensureBaseline(); // finishes hashing untouched records
+    if (pendingDs && patches.length > 0) {
+      // Every edit path mutates `dataset` in place *before* pushing its
+      // patches, so if the idle baseline pass was still pending it just hashed
+      // the post-edit records. Repair each touched record's baseline entry
+      // from its true pre-edit state (`patch.before`): newly created records
+      // did not exist at load, and modified/deleted records carry their
+      // pre-edit tree in `patch.before`.
+      const beforeById = new Map<string, RecordPatch>();
+      for (const patch of patches) {
+        if (!beforeById.has(patch.id)) beforeById.set(patch.id, patch);
+      }
+      const preNameOf = (id: string | undefined): string | undefined => {
+        if (!id) return undefined;
+        const p = beforeById.get(id);
+        if (p) return p.before ? displayNameFromRaw(p.before) || undefined : undefined;
+        const indi = pendingDs.individuals.get(id);
+        return indi ? displayName(indi.names[0]) : undefined;
+      };
+      for (const [id, patch] of beforeById) {
+        if (patch.before === null || baselineExcluded.current.has(id)) {
+          // Created now, or by an earlier session: never part of the load.
+          baseline.current.delete(id);
+        } else {
+          const label =
+            patch.type === "individual"
+              ? displayNameFromRaw(patch.before) || undefined
+              : patch.type === "family"
+                ? [preNameOf(firstChild(patch.before, "HUSB")?.value), preNameOf(firstChild(patch.before, "WIFE")?.value)]
+                    .filter(Boolean)
+                    .join(" + ") || undefined
+                : undefined;
+          baseline.current.set(id, {
+            hash: recordFingerprint(patch.before),
+            kind: patch.type,
+            ...(label ? { label } : {}),
+          });
+        }
+      }
+    }
     bumpSubstantiveCounts(substantiveCounts.current, patches, 1);
     const ops = computePushCaptureOps(patches, hasSnapshot, wasLoaded);
     for (const op of ops) {
@@ -350,6 +397,7 @@ export function useDirtyTracking() {
     loadedPersonIds.current = new Set();
     loadedFamilyIds.current = new Set();
     baseline.current = new Map();
+    baselineExcluded.current = new Set();
     pendingBaseline.current = null;
     baselinePass.current = null;
     personSnapshots.current = new VersionedMap();
@@ -365,6 +413,7 @@ export function useDirtyTracking() {
   function resetOnLoad(dataset: Dataset) {
     loadedPersonIds.current = new Set(dataset.individuals.keys());
     loadedFamilyIds.current = new Set(dataset.families.keys());
+    baselineExcluded.current = new Set();
     takeBaseline(dataset);
     personSnapshots.current = new VersionedMap();
     familySnapshots.current = new VersionedMap();
@@ -398,12 +447,18 @@ export function useDirtyTracking() {
      *  audit only has to catch what happens from here on. */
     dataset: Dataset,
   ) {
+    recordSnapshots.current = new VersionedMap(state.recordSnapshots ?? []);
+    // Shared records created before the reload are in `changedRecordIds` with
+    // no pre-edit snapshot; keep them out of `baseline` so `wasLoaded` and the
+    // save audit still know they were created during the session.
+    baselineExcluded.current = new Set(
+      (state.changedRecordIds ?? []).filter((id) => !recordSnapshots.current.has(id)),
+    );
     takeBaseline(dataset);
     loadedPersonIds.current = new Set(state.loadedPersonIds);
     loadedFamilyIds.current = new Set(state.loadedFamilyIds);
     personSnapshots.current = new VersionedMap(state.personSnapshots);
     familySnapshots.current = new VersionedMap(state.familySnapshots);
-    recordSnapshots.current = new VersionedMap(state.recordSnapshots ?? []);
     // A cache from before the mechanical/substantive split carries no counts;
     // treating every changed record as substantive keeps that session's saves
     // stamping exactly as they would have when the cache was written.
@@ -468,6 +523,7 @@ export function useDirtyTracking() {
   function resetOnSave(dataset: Dataset) {
     loadedPersonIds.current = new Set(dataset.individuals.keys());
     loadedFamilyIds.current = new Set(dataset.families.keys());
+    baselineExcluded.current = new Set();
     takeBaseline(dataset);
     personSnapshots.current = new VersionedMap();
     familySnapshots.current = new VersionedMap();
