@@ -50,6 +50,12 @@ export interface MainProfile {
    *  program that wrote it: otherwise the incoming ones are lifted onto
    *  their record (`liftNestedStamps`), as neither version has them there. */
   nestedStamps?: boolean;
+  /** How the main writes notes, per level — a record's own and those deeper
+   *  in it (events, names, citations): as shared records the referrer points
+   *  at, or inline. Detected from the file, or the reader's Settings choice.
+   *  A level absent takes the other level's shape; both absent (the main
+   *  writes no notes), incoming notes keep their own shape. */
+  notes?: { record?: "shared" | "inline"; event?: "shared" | "inline" };
 }
 
 /**
@@ -308,7 +314,8 @@ export interface NormalizeOptions {
    *  `PLAC`/`DATE` vs the spec's `DATA > EVEN` (bulk-normalize only). */
   sourceCoverage?: boolean;
   /** Restate every note in the house shape — a shared `NOTE` record the
-   *  referrer points at, or inline text (bulk-normalize only). */
+   *  referrer points at, or inline text — as `MainProfile.notes` says. On
+   *  unless false; bulk-normalize runs its own pass after its repairs. */
   noteShape?: boolean;
   /** Run the health check's repairs the target allows (bulk-normalize only;
    *  see `tools/normalizeRepairs`). */
@@ -404,7 +411,7 @@ export interface NormalizationReport {
   coverageReshaped?: number;
   /** A handful of illustrative coverage changes for display. */
   coverageExamples?: NormChange[];
-  /** Notes moved between shared records and inline text (bulk-normalize only). */
+  /** Notes moved between shared records and inline text. */
   notesReshaped?: number;
   /** A handful of illustrative note-shape changes for display. */
   noteShapeExamples?: NormChange[];

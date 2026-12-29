@@ -22,6 +22,7 @@ import { settleSourceFields } from "../gedcom/edit/sources";
 import { dropResearchNotes } from "../gedcom/research";
 import { liftNestedStamps } from "../gedcom/chanCrea";
 import { settleBareVendorTags } from "./bareVendorTags";
+import { reshapeNotes } from "../tools/noteReshape";
 
 const MAX_EXAMPLES = 12;
 
@@ -359,6 +360,18 @@ export function normalizeDataset(
     }
   }
 
+  // Note shape: restate the incoming notes the way the main writes them, so a
+  // Legacy/FTM file's `1 NOTE @N12@` pointers become inline text in a main
+  // that writes notes inline (and the reverse) — before review, so nothing
+  // the merge copies brings a foreign shape or a stray NOTE record along.
+  if (options.noteShape !== false && profile.notes) {
+    const changed = reshapeIncomingNotes(records, profile.notes, versionFamily(profile.version));
+    if (changed.changed) {
+      report.notesReshaped = changed.changed;
+      report.noteShapeExamples = changed.examples;
+    }
+  }
+
   const parsed: ParseResult = {
     version: compare.version,
     charset: compare.charset,
@@ -373,6 +386,40 @@ export function normalizeDataset(
   // matching still knows a CSV-imported compare is a sparse-birth source.
   if (compare.sparseBirthDates) dataset.sparseBirthDates = true;
   return { dataset, report };
+}
+
+/**
+ * {@link reshapeNotes} at both levels, to the main's shape at each. A level
+ * the main writes no notes at takes the other level's shape; with neither,
+ * nothing moves. The pass that lifts notes into records runs before the one
+ * that flattens them: a fresh xref is then allocated while every old note
+ * record is still in place, so none is handed out again — which would also
+ * leave the worker's patch (`normPatch`) unable to line the forests up.
+ * The same target at both levels is one pass over the records.
+ */
+function reshapeIncomingNotes(
+  records: GedNode[],
+  shapes: NonNullable<MainProfile["notes"]>,
+  version: "5.5.1" | "7.0",
+): { changed: number; examples: NormChange[] } {
+  const recordTarget = shapes.record ?? shapes.event;
+  const eventTarget = shapes.event ?? shapes.record;
+  if (!recordTarget || !eventTarget) return { changed: 0, examples: [] };
+  const passes =
+    recordTarget === eventTarget
+      ? [{ target: recordTarget, scope: { record: true, event: true } }]
+      : [
+          { target: recordTarget, scope: { record: true, event: false } },
+          { target: eventTarget, scope: { record: false, event: true } },
+        ].sort((a, b) => (a.target === "shared" ? -1 : 0) - (b.target === "shared" ? -1 : 0));
+  let changed = 0;
+  const examples: NormChange[] = [];
+  for (const { target, scope } of passes) {
+    const r = reshapeNotes(records, target, version, scope);
+    changed += r.changed;
+    for (const ex of r.examples) if (examples.length < MAX_EXAMPLES) examples.push(ex);
+  }
+  return { changed, examples };
 }
 
 /**
