@@ -209,6 +209,16 @@ describe("extractBranch", () => {
       }
     });
 
+    it("keeps no note or source under a living person's family link, nor the records they point to", () => {
+      const text = LIVING.replace("1 FAMC @F1@", "1 FAMC @F1@\n2 PEDI adopted\n2 NOTE @N2@\n2 SOUR @S1@\n3 PAGE 4")
+        .replace("0 TRLR", "0 @N2@ NOTE Adopted from the orphanage\n0 TRLR");
+      const out = extractBranch(buildFromText(text), ["@I1@", "@I2@", "@I3@"], { redactLiving: true });
+      const famc = out.records.find((r) => r.xref === "@I1@")!.children.find((c) => c.tag === "FAMC")!;
+      expect(tags(famc)).toEqual(["PEDI"]);
+      expect(xrefs(out.records)).not.toContain("@N2@");
+      expect(xrefs(out.records)).not.toContain("@S1@");
+    });
+
     it("keeps no name of a person flagged private", () => {
       const ds = buildFromText(LIVING.replace("1 NOTE Lives in Kranj", "1 NOTE Lives in Kranj\n1 RESN privacy"));
       const out = extractBranch(ds, ["@I1@", "@I2@", "@I3@"], { redactLiving: true, livingName: "name" });

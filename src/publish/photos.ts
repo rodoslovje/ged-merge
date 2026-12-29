@@ -1,6 +1,7 @@
 import type { Dataset, GedNode } from "../gedcom/types";
 import type { CropRegion } from "../gedcom/source";
-import { collectMediaRefs, type MediaRef } from "../gedcom/media";
+import { collectMediaRefs, mediaContainerOf, type MediaRef } from "../gedcom/media";
+import { isPrivateNode } from "../gedcom/private";
 import { mediaKindOf, sameMediaFile } from "../ui/mediaPath";
 import type { PublishedTree } from "./model";
 
@@ -100,6 +101,17 @@ interface Candidate {
   out?: boolean;
 }
 
+/** Whether a link hangs on an event the file flags private — by its own
+ *  address or one of the further links folded into it. Such an event is
+ *  never published, so neither is what is linked under it. */
+function onPrivateEvent(raw: GedNode, ref: MediaRef): boolean {
+  return [ref, ...(ref.alsoAt ?? [])].some((at) => {
+    if (!at.eventTag) return false;
+    const event = mediaContainerOf(raw, at);
+    return !!event && isPrivateNode(event);
+  });
+}
+
 /** The identity of a photo: its shared record, or its file for an inline one. */
 const keyOf = (ref: MediaRef) => ref.xref ?? `file:${ref.file}`;
 
@@ -141,7 +153,8 @@ const extensionOf = (file: string) => file.match(/\.([a-z0-9]{1,5})$/i)?.[1].toL
 
 /**
  * Plan the photos. `published(id)` says a person is on the site with their
- * details (only they get a gallery); `hidden(id)` says a person must not be
+ * details (only they get a gallery, and a photo none of them is on stays out —
+ * the site's scope); `hidden(id)` says a person must not be
  * seen on any photo; `folders` where each folder's photos go. `yieldEvery`
  * paces a stepped caller.
  *
@@ -175,7 +188,8 @@ export function* planSitePhotos(
       if (isCover) coverKey = key;
       let c = candidates.get(key);
       if (!c) candidates.set(key, (c = { ref, owners: [], private: false, out }));
-      if (ref.private) c.private = true;
+      // A photo of an event the file flags private is as private as the event.
+      if (ref.private || onPrivateEvent(raw, ref)) c.private = true;
       const o = owner(ref);
       c.owners.push(o);
       for (const person of o.people) {
@@ -204,7 +218,10 @@ export function* planSitePhotos(
   const idOf = new Map<string, string>();
   for (const [key, c] of candidates) {
     const blocked = c.private || c.owners.some((o) => o.family === "private" || o.people.some(hidden));
-    const coverOnly = blocked || !!c.out;
+    // Everyone is weighed above, so a hidden person outside the site's scope
+    // still keeps a photo out; but only a photo of someone published goes in.
+    const outOfScope = !c.owners.some((o) => o.people.some(published));
+    const coverOnly = blocked || outOfScope || !!c.out;
     if (coverOnly && key !== coverKey) {
       if (blocked) plan.withheld++;
       continue;

@@ -11,6 +11,7 @@ import { buildAhnentafel } from "../report/ahnentafel";
 import { buildDescendants } from "../report/descendants";
 import {
   generationHeading,
+  publicReport,
   romanIndex,
   sourceLabel,
   tocRows,
@@ -162,10 +163,14 @@ export function ReportView({ mainDs, rootId: currentRootId, startId, backLabel, 
   // The generation limit trims a report's tail. The kept generations — their
   // entries and their numbering — are exactly the full report's, so slicing the
   // built data is the whole job; `truncated` records what was left off so the
-  // page and every export can say so.
+  // page and every export can say so. Under the privacy option a living
+  // partner's union loses its date and place here, once, for the page and
+  // every download alike.
   const sliced = useMemo(() => {
     const max = settings.maxGenerations;
-    const cut = (full: ReportData | undefined): ReportData | undefined => {
+    const priv = settings.privacyLiving;
+    const cut = (built: ReportData | undefined): ReportData | undefined => {
+      const full = built && priv ? publicReport(built) : built;
       if (!full || max === null || max >= full.generations.length - 1) return full;
       const generations = full.generations.slice(0, max + 1);
       return {
@@ -176,7 +181,7 @@ export function ReportView({ mainDs, rootId: currentRootId, startId, backLabel, 
       };
     };
     return { ancestors: cut(ancestors), descendants: cut(descendants) };
-  }, [ancestors, descendants, settings.maxGenerations]);
+  }, [ancestors, descendants, settings.maxGenerations, settings.privacyLiving]);
 
   // Redact people inferred to be living: keep their number (the family
   // structure), replace the name with their kinship to the root — or the

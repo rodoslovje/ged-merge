@@ -11,7 +11,7 @@ import type { Translate } from "../locales/i18n";
 import { buildDescendants } from "./descendants";
 import { buildAhnentafel } from "./ahnentafel";
 import type { ReportData, ReportEntry } from "./model";
-import { sourceLabel } from "./model";
+import { publicReport, sourceLabel } from "./model";
 import { childGroups, isBefore, planEntry } from "./narrative";
 import { narrativeEntry, narrativeLangFor, narrativeParagraph } from "./narrativeText";
 import { narrativeEn } from "./lang/en";
@@ -407,6 +407,15 @@ describe("living people, addresses and repeated residences", () => {
     expect(priv).toContain("Njegova žena je Živa oseba; poročila sta se");
     expect(priv).not.toContain("Silvija");
     expect(priv).not.toContain("starša");
+  });
+
+  it("tells a living wife's wedding without its date or place under privacy", () => {
+    const widower = LIVING.replace("2 DATE 16 MAR 1974\n2 PLAC Kranj,Kranj,Slovenia\n", "2 DATE 16 MAR 1974\n2 PLAC Kranj,Kranj,Slovenia\n1 DEAT\n2 DATE 2020\n");
+    const d = publicReport(buildDescendants(dataset(widower), "@I1@", nameOf, 2026)!);
+    const r = rootEntry(d);
+    const priv = narrativeParagraph(tSl, narrativeLangFor("sl"), r, planEntry(r, childGroups(d).get(r.num), { privacyLiving: true, livingNameOf: () => "Živa oseba" }));
+    expect(priv).toContain("Njegova žena je bila Živa oseba.");
+    expect(priv).not.toMatch(/1998|aprila|Stražišče/);
   });
 
   it("returns to the past tense once the spouse is deceased", () => {

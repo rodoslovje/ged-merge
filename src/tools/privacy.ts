@@ -132,6 +132,22 @@ function detailCategory(tag: string): StripCategory {
   return "events"; // BIRT/DEAT/OCCU/EVEN/REFN/_UID/ASSO/… — everything else
 }
 
+/**
+ * A copy of a line kept for the tree's shape (`FAMC`, `FAMS`, `CHAN`, `CHIL`…)
+ * without the notes, sources and media beneath it, at any depth, that `strip`
+ * removes — `FAMC @F1@ / NOTE adopted…` is the person's note as surely as a
+ * record-level one is. The line's own structure (`PEDI`, `STAT`, `DATE`) stays.
+ */
+export function withoutStrippedDetail(node: GedNode, strip: Partial<Record<StripCategory, boolean>>): GedNode {
+  const children: GedNode[] = [];
+  for (const child of node.children) {
+    const category = detailCategory(child.tag);
+    if (category !== "events" && category !== "contact" && strip[category]) continue;
+    children.push(withoutStrippedDetail(child, strip));
+  }
+  return { ...node, children };
+}
+
 // ── Living detection ─────────────────────────────────────────────────────────
 
 /** Why this individual counts as living (plus the estimate behind a "relative"
@@ -255,7 +271,7 @@ function sanitizeIndi(rec: GedNode, indi: Individual, opts: PrivacyOptions): Ged
   for (const child of rec.children) {
     if (child.tag === "NAME" || child.tag === "RESN") continue; // replaced / re-added
     if (INDI_STRUCTURE.has(child.tag)) {
-      body.push(cloneNode(child));
+      body.push(withoutStrippedDetail(child, opts.strip));
       continue;
     }
     if (opts.strip[detailCategory(child.tag)]) continue;
@@ -270,7 +286,7 @@ function sanitizeFamily(rec: GedNode, opts: PrivacyOptions): GedNode {
   for (const child of rec.children) {
     if (child.tag === "RESN") continue;
     if (FAM_STRUCTURE.has(child.tag)) {
-      kept.push(cloneNode(child));
+      kept.push(withoutStrippedDetail(child, opts.strip));
       continue;
     }
     if (opts.strip[detailCategory(child.tag)]) continue;
