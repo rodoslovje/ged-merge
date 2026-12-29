@@ -3215,6 +3215,14 @@ button:focus-visible {
   cursor: pointer;
 }
 .copy-event-list { list-style: none; margin: 0; padding: 0; }
+/* One windowed list of headings and rows (only the lines near the viewport
+ * are mounted): spacing is padding, not margin, since the window measures
+ * each line's box and a margin falls outside it. */
+.copy-event-body .copy-event-list { margin: 0 0 16px; color: var(--muted); font-size: 1.05rem; line-height: 1.7; }
+.copy-event-body .copy-event-list > li:not(.v-spacer) { margin: 0; padding: 3px 0; }
+.copy-event-body .copy-event-list > .copy-event-head { padding: 16px 0 3px; }
+.copy-event-body .copy-event-list > .copy-event-head--first { padding-top: 0; }
+.copy-event-head .copy-event-section { margin: 0; }
 .copy-event-row {
   display: flex;
   align-items: baseline;

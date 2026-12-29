@@ -1,14 +1,16 @@
 import { useMemo, useState } from "react";
-import type { Dataset, GedNode, Individual } from "../../gedcom/types";
+import type { Dataset, Family, GedNode, Individual } from "../../gedcom/types";
 import type { Translate } from "../../locales/i18n";
 import { useModalKeyboard } from "../../keyboard/useModalKeyboard";
 import { childValue } from "../../gedcom/node";
 import { addressText, eventAddressNode } from "../../gedcom/address";
-import { datesTooltipOf, lifespanApproxOf, lifespanOf, type YearsApprox } from "../../gedcom/lifespan";
+import { datesTooltipOf, lifespanApproxOf, lifespanOf } from "../../gedcom/lifespan";
 import { YearsText } from "../YearsText";
 import { individualCopyBlock, familyCopyBlock, type CopyEventBlock } from "../../gedcom/edit";
+import { useVirtualList } from "../useVirtualList";
 import { useNameOf } from "../SettingsContext";
-import { foldSearch, matchesTerms, personSearchText, queryTerms } from "../globalSearch";
+import { foldSearch, matchesTerms, nameCollator, queryTerms } from "../globalSearch";
+import { useSearchIndex } from "../useSearchIndex";
 import { homePlaceOf } from "../../chart/nodeDisplay";
 import { personOptionTitle } from "./RelativePickerCard";
 
@@ -26,23 +28,61 @@ export interface CopyEventRequest {
   label: string;
 }
 
-/** One candidate target record. */
+/** One candidate target record. Built for every record of the kind, so it
+ * holds only what the list order needs; the rest is read when a row is shown
+ * or searched (see {@link RowFacts}). */
 interface Row {
   id: string;
   name: string;
-  /** Lifespan / family detail shown after the name. */
-  detail: string;
-  /** Full birth/death dates behind a person's bare years, for their hover. */
-  detailTitle?: string;
-  /** A person's approximate years in `detail` — set in italics. */
-  detailApprox?: YearsApprox;
-  /** Set when this record can't take the copy — the reason is shown inline. */
-  blocked?: CopyEventBlock;
-  search: string;
+  indi?: Individual;
+  fam?: Family;
+  /** A person's search text, from the search index the rows come from. */
+  search?: string;
 }
 
 /** The two sections of the individual list; families are one flat list. */
 type GroupKey = "relatives" | "others";
+
+interface Group {
+  key: GroupKey;
+  title: string;
+  rows: Row[];
+}
+
+/** One line of the windowed list: a section heading or a record. */
+type Item = { head: Group } | { row: Row };
+
+/** Facts about a row worked out on first need and kept for the dialog's life —
+ * a file of half a million people would otherwise pay for every person's
+ * search text and copy check before the dialog could open. */
+class RowFacts {
+  private searchOf = new Map<Row, string>();
+  private blockOf = new Map<Row, CopyEventBlock | null>();
+  constructor(private node: GedNode) {}
+
+  search(row: Row): string {
+    if (row.search !== undefined) return row.search;
+    let s = this.searchOf.get(row);
+    if (s === undefined) {
+      s = foldSearch(`${row.name} ${row.id}`);
+      this.searchOf.set(row, s);
+    }
+    return s;
+  }
+
+  /** Set when this record can't take the copy — the reason is shown inline. */
+  blocked(row: Row): CopyEventBlock | undefined {
+    let b = this.blockOf.get(row);
+    if (b === undefined) {
+      b = (row.indi ? individualCopyBlock(row.indi, this.node) : row.fam ? familyCopyBlock(row.fam, this.node) : undefined) ?? null;
+      this.blockOf.set(row, b);
+    }
+    return b ?? undefined;
+  }
+}
+
+/** Name order for families, ties kept in file order (the sort is stable). */
+const byName = (a: Row, b: Row) => (a.name === b.name ? 0 : nameCollator.compare(a.name, b.name));
 
 /** The source person's household: partners, children, parents and siblings —
  * the targets a "copy this residence to the rest of the family" pass is really
@@ -106,27 +146,20 @@ export function CopyEventDialog({
 
   const { kind, node, sourceId } = request;
 
-  const groups = useMemo(() => {
-    const label = (indi: Individual) => nameOf(indi);
+  // People come from the whole-file search index, built in slices while the
+  // dialog paints its progress: sorting half a million names in one go held
+  // the page for seconds. It is in name and then birth order already.
+  const index = useSearchIndex(kind === "individual" ? dataset : undefined, nameOf, 0, true);
+  // The first render comes before the build has started (an idle, empty index).
+  const indexing = kind === "individual" && (!index.ready || (index.rows.length === 0 && dataset.individuals.size > 0));
+  const groups = useMemo((): Group[] => {
     if (kind === "individual") {
       const relatives = relativeIdsOf(dataset, sourceId);
       const rows: Record<GroupKey, Row[]> = { relatives: [], others: [] };
-      for (const indi of dataset.individuals.values()) {
-        if (indi.id === sourceId) continue;
-        const name = label(indi);
-        const detail = lifespanOf(indi);
-        rows[relatives.has(indi.id) ? "relatives" : "others"].push({
-          id: indi.id,
-          name,
-          detail,
-          detailTitle: datesTooltipOf(indi) || undefined,
-          detailApprox: lifespanApproxOf(indi),
-          blocked: individualCopyBlock(indi, node),
-          search: personSearchText(indi, name, detail),
-        });
-      }
-      for (const key of ["relatives", "others"] as GroupKey[]) {
-        rows[key].sort((a, b) => a.name.localeCompare(b.name));
+      for (const r of index.rows) {
+        const indi = dataset.individuals.get(r.id);
+        if (!indi || r.id === sourceId) continue;
+        rows[relatives.has(r.id) ? "relatives" : "others"].push({ id: r.id, name: r.name, indi, search: r.searchText });
       }
       return [
         { key: "relatives" as GroupKey, title: t("copyEvent.relatives"), rows: rows.relatives },
@@ -139,25 +172,33 @@ export function CopyEventDialog({
       const spouses = [fam.husband, fam.wife]
         .map((id) => (id ? dataset.individuals.get(id) : undefined))
         .filter((i): i is Individual => !!i)
-        .map(label);
-      const name = spouses.join(" + ") || fam.id;
-      const detail = t("copyEvent.childCount", { count: fam.children.length });
-      rows.push({
-        id: fam.id,
-        name,
-        detail,
-        blocked: familyCopyBlock(fam, node),
-        search: foldSearch(`${name} ${fam.id}`),
-      });
+        .map((indi) => nameOf(indi));
+      rows.push({ id: fam.id, name: spouses.join(" + ") || fam.id, fam });
     }
-    rows.sort((a, b) => a.name.localeCompare(b.name));
+    rows.sort(byName);
     return [{ key: "others" as GroupKey, title: t("copyEvent.families"), rows }];
-  }, [kind, dataset, sourceId, node, nameOf, t]);
+  }, [kind, dataset, sourceId, nameOf, t, index.rows]);
+  const facts = useMemo(() => new RowFacts(node), [node]);
 
-  const terms = queryTerms(query);
-  const shown = groups
-    .map((g) => ({ ...g, rows: g.rows.filter((r) => matchesTerms(r.search, terms)) }))
-    .filter((g) => g.rows.length > 0);
+  // Filtered once per query — a checkbox toggle re-renders without rescanning.
+  const termsKey = queryTerms(query).join(" ");
+  const shown = useMemo(() => {
+    const terms = termsKey ? termsKey.split(" ") : [];
+    if (terms.length === 0) return groups;
+    return groups
+      .map((g) => ({ ...g, rows: g.rows.filter((r) => matchesTerms(facts.search(r), terms)) }))
+      .filter((g) => g.rows.length > 0);
+  }, [groups, facts, termsKey]);
+  const items = useMemo(() => {
+    const out: Item[] = [];
+    for (const g of shown) {
+      out.push({ head: g });
+      for (const row of g.rows) out.push({ row });
+    }
+    return out;
+  }, [shown]);
+  // Only the lines near the viewport are mounted: the list holds everyone.
+  const virtual = useVirtualList({ count: items.length, estimate: 26, itemsKey: items });
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -174,7 +215,7 @@ export function CopyEventDialog({
     setSelected((prev) => {
       const next = new Set(prev);
       for (const r of rows) {
-        if (r.blocked) continue;
+        if (facts.blocked(r)) continue;
         if (on) next.add(r.id);
         else next.delete(r.id);
       }
@@ -182,7 +223,69 @@ export function CopyEventDialog({
     });
   }
 
+  /** Whether a group offers "select all" (two or more selectable rows), and
+   * whether all of them are ticked. Both stop at the first row that decides
+   * them, so a long group isn't checked row by row on every toggle. */
+  function groupState(rows: Row[]): { offer: boolean; allOn: boolean } {
+    let selectable = 0;
+    let allOn = true;
+    for (const r of rows) {
+      if (facts.blocked(r)) continue;
+      selectable++;
+      if (!selected.has(r.id)) allOn = false;
+      if (selectable >= 2 && !allOn) break;
+    }
+    return { offer: selectable > 1, allOn: selectable > 0 && allOn };
+  }
+
   const summary = eventSummary(node);
+
+  function renderItem(item: Item) {
+    if ("head" in item) {
+      const g = item.head;
+      const { offer, allOn } = groupState(g.rows);
+      return (
+        <li key={`head-${g.key}`} className={"copy-event-head" + (g === shown[0] ? " copy-event-head--first" : "")}>
+          <div className="copy-event-section">
+            <span>{g.title}</span>
+            {offer && (
+              <label className="copy-event-all">
+                <input
+                  type="checkbox"
+                  checked={allOn}
+                  onChange={(e) => toggleGroup(g.rows, e.target.checked)}
+                />
+                {t("copyEvent.selectAll")}
+              </label>
+            )}
+          </div>
+        </li>
+      );
+    }
+    const r = item.row;
+    const blocked = facts.blocked(r);
+    const detail = r.indi ? lifespanOf(r.indi) : t("copyEvent.childCount", { count: r.fam?.children.length ?? 0 });
+    return (
+      <li key={r.id}>
+        <label className={"copy-event-row" + (blocked ? " copy-event-row--blocked" : "")}>
+          <input
+            type="checkbox"
+            checked={selected.has(r.id)}
+            disabled={!!blocked}
+            onChange={() => toggle(r.id)}
+          />
+          <span className="copy-event-name">{r.name}</span>
+          {detail && (
+            <span className="copy-event-detail gm-data" title={r.indi ? datesTooltipOf(r.indi) || undefined : undefined}>
+              <YearsText text={detail} approx={r.indi ? lifespanApproxOf(r.indi) : undefined} />
+            </span>
+          )}
+          {r.indi && <HomePlaceLabel indi={r.indi} t={t} />}
+          {blocked && <span className="copy-event-blocked">{t(`copyEvent.blocked.${blocked}`)}</span>}
+        </label>
+      </li>
+    );
+  }
 
   return (
     <div className="modal-overlay" onClick={onCancel}>
@@ -221,52 +324,17 @@ export function CopyEventDialog({
         </div>
         <div className="modal-body copy-event-body">
           {summary && <div className="copy-event-summary gm-data">{summary}</div>}
-          {shown.length === 0 && <div className="copy-event-empty">{t("start.noMatches")}</div>}
-          {shown.map((g) => {
-            const selectable = g.rows.filter((r) => !r.blocked);
-            const allOn = selectable.length > 0 && selectable.every((r) => selected.has(r.id));
-            return (
-              <div key={g.key}>
-                <div className="copy-event-section">
-                  <span>{g.title}</span>
-                  {selectable.length > 1 && (
-                    <label className="copy-event-all">
-                      <input
-                        type="checkbox"
-                        checked={allOn}
-                        onChange={(e) => toggleGroup(g.rows, e.target.checked)}
-                      />
-                      {t("copyEvent.selectAll")}
-                    </label>
-                  )}
-                </div>
-                <ul className="copy-event-list">
-                  {g.rows.map((r) => (
-                    <li key={r.id}>
-                      <label className={"copy-event-row" + (r.blocked ? " copy-event-row--blocked" : "")}>
-                        <input
-                          type="checkbox"
-                          checked={selected.has(r.id)}
-                          disabled={!!r.blocked}
-                          onChange={() => toggle(r.id)}
-                        />
-                        <span className="copy-event-name">{r.name}</span>
-                        {r.detail && (
-                          <span className="copy-event-detail gm-data" title={r.detailTitle}>
-                            <YearsText text={r.detail} approx={r.detailApprox} />
-                          </span>
-                        )}
-                        {kind === "individual" && <HomePlaceLabel indi={dataset.individuals.get(r.id)} t={t} />}
-                        {r.blocked && (
-                          <span className="copy-event-blocked">{t(`copyEvent.blocked.${r.blocked}`)}</span>
-                        )}
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
+          {indexing && (
+            <div className="copy-event-empty">{t("globalSearch.indexing", { percent: Math.floor(index.progress * 100) })}</div>
+          )}
+          {!indexing && shown.length === 0 && <div className="copy-event-empty">{t("start.noMatches")}</div>}
+          {items.length > 0 && (
+            <ul className="copy-event-list">
+              <li className="v-spacer" style={{ height: virtual.padTop }} ref={virtual.topRef} aria-hidden />
+              {items.slice(virtual.start, virtual.end).map(renderItem)}
+              <li className="v-spacer" style={{ height: virtual.padBottom }} ref={virtual.bottomRef} aria-hidden />
+            </ul>
+          )}
         </div>
         <div className="copy-event-footer">
           <button className="tree-open-btn" onClick={onCancel}>{t("copyEvent.cancel")}</button>

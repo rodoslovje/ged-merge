@@ -2610,6 +2610,7 @@ export const sl = {
   "preview.version.change": "Spremeni…",
   "preview.version.convert": "Shranjena datoteka se pretvori iz različice GEDCOM {{from}} v različico GEDCOM {{to}}; z odprto datoteko nato delate v različici GEDCOM {{to}}.",
   "preview.version.changes": "Vrstice, ki jih pretvorba prepiše: {{count}}",
+  "preview.version.changesUncounted": "Vrstice, ki jih pretvorba prepiše (preštejejo se, ko seznam odprete)",
   "preview.version.more": "Neprikazane vrstice: {{count}} — vse so navedene v poročilu o spremembah.",
   "preview.cancel": "Prekliči",
   // Preneseno poročilo o spremembah (`.gedmerge.report.txt`) — zapis o tem, kaj

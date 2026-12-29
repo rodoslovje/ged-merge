@@ -8,11 +8,12 @@ import type { GedNode } from "../gedcom/types";
  *
  * Diffed, not recorded: normalization is a dozen passes over a cloned record
  * forest, and comparing that forest with the one it was cloned from catches
- * every change any pass makes, including passes written later. No pass drops
- * a top-level record, and the one that adds them (a 7.0 conversion moving
- * inline media into records of their own) adds one block at one place, which
- * travels whole as `added`; so each edit names a record by its index in the
- * forest as parsed, and a node below it by a child-index path.
+ * every change any pass makes, including passes written later. The forest
+ * keeps its order: a pass may drop whole records (an incoming file's research
+ * notes), whose indices travel as `removed`, and the one that adds them (a 7.0
+ * conversion moving inline media into records of their own) adds one block at
+ * one place, which travels whole as `added`; so each edit names a record by
+ * its index in the forest as parsed, and a node below it by a child-index path.
  *
  * Compact on purpose: against a main with another place style, nearly every
  * event of a large file changes, and a patch of a million small objects costs
@@ -42,7 +43,11 @@ export interface NormPatch {
   text: string;
   /** Whole nodes (and CONC tables) that travel as objects. */
   objs: unknown[];
-  /** Records the normalization added, inserted at `at` once the edits ran. */
+  /** Indices (ascending, in the forest as parsed) of the records the
+   *  normalization dropped, removed once the edits ran. */
+  removed?: Int32Array;
+  /** Records the normalization added, inserted at `at` once the edits ran and
+   *  the removed records are gone. */
   added?: { at: number; records: GedNode[] };
 }
 
@@ -75,9 +80,9 @@ class Writer {
 }
 
 /** The edits that turn `before` into `after` (see {@link NormPatch}).
- *  Undefined when `after` is not `before` plus at most one block of new
- *  records — not expected of normalization; the caller then has no patch to
- *  offer. */
+ *  Undefined when `after` is not `before`, in order, less some records and
+ *  plus at most one block of new ones — not expected of normalization; the
+ *  caller then has no patch to offer. */
 export function diffNormalized(before: GedNode[], after: GedNode[]): NormPatch | undefined {
   const differ = normDiffer(before, after);
   if (!differ) return undefined;
@@ -99,19 +104,23 @@ export function normDiffer(
   heads: readonly RecordHead[],
   after: GedNode[],
 ): { next(record: GedNode, r: number): void; finish(): NormPatch } | undefined {
-  const added = addedBlock(heads, after);
-  if (!added) return undefined;
-  const kept = added.records.length ? [...after.slice(0, added.at), ...after.slice(added.at + added.records.length)] : after;
+  const lined = alignForests(heads, after);
+  if (!lined) return undefined;
+  const { target, removed, added } = lined;
   const w = new Writer();
   const path: number[] = [];
   return {
-    next: (record, r) => diffNode(record, kept[r], r, path, w),
+    next: (record, r) => {
+      const to = target[r];
+      if (to) diffNode(record, to, r, path, w);
+    },
     finish: () => ({
       count: heads.length,
       ops: Int32Array.from(w.ops),
       lens: Int32Array.from(w.lens),
       text: w.parts.join(""),
       objs: w.objs,
+      ...(removed.length ? { removed: Int32Array.from(removed) } : {}),
       ...(added.records.length ? { added } : {}),
     }),
   };
@@ -146,20 +155,54 @@ export function diffNormalizedFromBytes(bytes: ArrayBuffer, heads: readonly Reco
   return lined && records.length === heads.length ? differ.finish() : undefined;
 }
 
-/** Where `after` holds records `before` has none of — one block of new xrefs
- *  — or undefined when the two do not line up that way. */
-function addedBlock(before: readonly RecordHead[], after: GedNode[]): { at: number; records: GedNode[] } | undefined {
-  const k = after.length - before.length;
-  if (k < 0) return undefined;
-  if (k === 0) return { at: after.length, records: [] };
-  const same = (a: RecordHead, b: RecordHead) => a.tag === b.tag && a.xref === b.xref;
-  let at = 0;
-  while (at < before.length && same(before[at], after[at])) at++;
-  const old = new Set(before.map((r) => r.xref).filter(Boolean));
-  const records = after.slice(at, at + k);
-  if (records.some((r) => !r.xref || old.has(r.xref))) return undefined;
-  for (let i = at; i < before.length; i++) if (!same(before[i], after[i + k])) return undefined;
-  return { at, records };
+/**
+ * Line `after` up with `before`: each `before` record's counterpart (`target`,
+ * undefined for one dropped), the indices of the dropped ones, and the one
+ * block of records `before` has none of. A dropped record is one whose xref
+ * `after` lacks; an added one has an xref `before` lacks. Undefined when the
+ * forests do not line up that way (reordered, or more than one added block).
+ */
+function alignForests(
+  before: readonly RecordHead[],
+  after: GedNode[],
+): { target: (GedNode | undefined)[]; removed: number[]; added: { at: number; records: GedNode[] } } | undefined {
+  // A record is known by its xref — a 7.0 conversion retags `NOTE @N1@` as
+  // `SNOTE @N1@` — and one without (the header, the trailer) by its tag.
+  const same = (a: RecordHead, b: RecordHead) => a.xref === b.xref && (a.xref !== undefined || a.tag === b.tag);
+  const target: (GedNode | undefined)[] = new Array(before.length);
+  // The common case — nothing dropped or added — needs no xref sets.
+  if (before.length === after.length && before.every((r, i) => same(r, after[i]))) {
+    for (let i = 0; i < after.length; i++) target[i] = after[i];
+    return { target, removed: [], added: { at: after.length, records: [] } };
+  }
+  const old = new Set<string>();
+  for (const r of before) if (r.xref) old.add(r.xref);
+  const kept = new Set<string>();
+  for (const r of after) if (r.xref) kept.add(r.xref);
+  const removed: number[] = [];
+  let at = -1;
+  let addedEnd = -1;
+  let i = 0;
+  let j = 0;
+  while (i < before.length || j < after.length) {
+    if (i < before.length && j < after.length && same(before[i], after[j])) {
+      target[i++] = after[j++];
+    } else if (j < after.length && after[j].xref && !old.has(after[j].xref!)) {
+      // New: allowed as one contiguous run of `after`.
+      if (at < 0) at = j;
+      else if (addedEnd !== j) return undefined;
+      addedEnd = ++j;
+    } else if (i < before.length && before[i].xref && !kept.has(before[i].xref!)) {
+      removed.push(i++);
+    } else {
+      return undefined;
+    }
+  }
+  return {
+    target,
+    removed,
+    added: at < 0 ? { at: after.length, records: [] } : { at, records: after.slice(at, addedEnd) },
+  };
 }
 
 /** Whether `b` can be reached from `a` by field and child edits. */
@@ -306,6 +349,20 @@ export function applyNormPatch(records: GedNode[], patch: NormPatch): boolean {
       if (parent) parent.children[last] = next;
       else records[r] = next;
     } else return false;
+  }
+  if (patch.removed?.length) {
+    const drop = patch.removed;
+    let d = 0;
+    let out = 0;
+    for (let r = 0; r < records.length; r++) {
+      if (d < drop.length && drop[d] === r) {
+        d++;
+        continue;
+      }
+      records[out++] = records[r];
+    }
+    if (d !== drop.length) return false;
+    records.length = out;
   }
   if (patch.added) {
     // Not a spread into `splice`: a file whose notes all became records adds
