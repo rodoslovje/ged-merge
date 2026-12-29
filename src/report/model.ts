@@ -11,7 +11,7 @@ import { familiesByMarriage } from "../gedcom/familySort";
 import { ageAtDate } from "../gedcom/age";
 import { ageWholeYears, parseAge } from "../gedcom/ageValue";
 import type { Translate } from "../locales/i18n";
-import { EVENT_GLYPHS, SEPARATION_TAGS, UNMARRIED_UNION_GLYPH } from "../gedcom/eventTags";
+import { EVENT_GLYPHS, SEPARATION_TAGS, UNMARRIED_UNION_GLYPH, eventGlyph } from "../gedcom/eventTags";
 import { unionMark, unionMarriage } from "../gedcom/union";
 import { richNoteFor, withoutPrivateNotes } from "../gedcom/builder";
 
@@ -408,7 +408,7 @@ export function factFor(person: Individual, tags: string[], opts: ReportFactOpti
   for (const tag of tags) {
     const e = indi.events.find((ev) => ev.tag === tag);
     if (e && dated(e)) {
-      const fact = withNote({ tag, glyph: EVENT_GLYPHS[tag], date: e.date && dateText(e.date), parsed: e.date, place: factPlace(e), ...factWhere(e, opts), type: e.type?.trim() || undefined }, e, opts);
+      const fact = withNote({ tag, glyph: eventGlyph(tag), date: e.date && dateText(e.date), parsed: e.date, place: factPlace(e), ...factWhere(e, opts), type: e.type?.trim() || undefined }, e, opts);
       return withAge(fact, indi, e.date, ds, opts, e.age);
     }
   }
@@ -457,7 +457,7 @@ export function marriageFact(
   if (end) {
     fact.ended = {
       tag: end.tag,
-      glyph: EVENT_GLYPHS[end.tag],
+      glyph: eventGlyph(end.tag),
       date: end.date && dateText(end.date),
       parsed: end.date,
       place: factPlace(end),

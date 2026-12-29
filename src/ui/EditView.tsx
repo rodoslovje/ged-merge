@@ -771,7 +771,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
     // X cycles ♂ → ♀ → ?, so the sex of a child just added is set without the
     // picker: three values put the one wanted at most two presses away, and no
     // letter has to stand for a sex name (M and F are Mother and Father here).
-    KeyX: () => commit((indi) => setSex(indi, nextSex(indi.sex), dataset.version)),
+    KeyX: () => commit((indi) => setSex(indi, nextSex(indi.sex), writeVersion)),
     // Back through the person history where bare ⌫ cannot go: inside a field,
     // where Backspace deletes what you typed. An event added from a shortcut
     // and left empty (a death with no date) is left this way, without the trip
@@ -863,14 +863,14 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
   // were kept stable.
   const assocApi = useMemo<AssocApi>(() => ({
     dataset,
-    version: dataset.version,
+    version: writeVersion,
     navigate,
-    add: (ownerId, container, spec) => commitAssoc(ownerId, () => addAssociation(container, spec, dataset.version)),
-    update: (ownerId, node, spec) => commitAssoc(ownerId, () => writeAssociation(node, spec, dataset.version)),
+    add: (ownerId, container, spec) => commitAssoc(ownerId, () => addAssociation(container, spec, writeVersion)),
+    update: (ownerId, node, spec) => commitAssoc(ownerId, () => writeAssociation(node, spec, writeVersion)),
     notes: (ownerId, node, refs) => commitAssoc(ownerId, (ctx) => setAssociationNotes(ctx, node, refs)),
     remove: (ownerId, container, node) => commitAssoc(ownerId, () => removeAssociation(container, node)),
     move: (ownerId, from, to, node) => commitAssoc(ownerId, () => moveAssociation(from, to, node)),
-  }), [dataset, navigate, commitAssoc]);
+  }), [dataset, writeVersion, navigate, commitAssoc]);
 
   // The research notes filed under this person, and their dialog.
   const research = useResearchNotes({
@@ -1617,8 +1617,8 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
         if (marriedNameTag) {
           setMarriedName(added, husbandSurname);
         } else {
-          addAdditionalName(added, "married", dataset.version);
-          setAdditionalName(added, nameCount - 1, { surname: husbandSurname }, dataset.version);
+          addAdditionalName(added, "married", writeVersion);
+          setAdditionalName(added, nameCount - 1, { surname: husbandSurname }, writeVersion);
         }
         rebuildIndividual(dataset, added);
       }
@@ -2198,7 +2198,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
                 showAddFsId={!fsIdAdded && !(person.fsids ?? []).length && !mergePreview.fsids}
                 onAddFsId={() => setFsIdAdded(true)}
                 marriedNameTag={marriedNameTag}
-                version={dataset.version}
+                version={writeVersion}
                 mergeNames={mergeAdditionalNames}
                 onTakeMergeNames={(then) => takePersonField("additionalNames", then)}
                 mergeNickname={mergePreview.nickname ? { value: mergePreview.nickname, ...mergeActions("nickname") } : undefined}
@@ -2209,7 +2209,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
                       person={person}
                       t={t}
                       commit={commit}
-                      version={dataset.version}
+                      version={writeVersion}
                       merge={mergePreview.sex}
                       onDecide={() => skipMergeField("sex")}
                     />
@@ -2428,7 +2428,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
                 recordedTags={new Set(person.events.map((e) => e.tag))}
                 t={t}
                 tooltip={t("edit.noEvent.addTooltip")}
-                onAdd={(tag) => commit((indi) => addNegativeAssertion(indi.raw, tag, dataset.version))}
+                onAdd={(tag) => commit((indi) => addNegativeAssertion(indi.raw, tag, writeVersion))}
               />
             }
           />

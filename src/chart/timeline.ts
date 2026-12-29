@@ -16,7 +16,7 @@ import {
   isPresumedLiving,
 } from "../gedcom/lifespan";
 import { familiesByMarriage } from "../gedcom/familySort";
-import { EVENT_GLYPHS, LDS_ORDINANCE_TAGS, eventDisplayLabel } from "../gedcom/eventTags";
+import { GENERIC_EVENT_GLYPH, LDS_ORDINANCE_TAGS, eventDisplayLabel, eventGlyph } from "../gedcom/eventTags";
 import { localityParts } from "../gedcom/place";
 import type { Translate } from "../locales/i18n";
 import { MARRIAGE_SYMBOL, addressLabel, placeLabel } from "./nodeDisplay";
@@ -57,7 +57,8 @@ export interface TimelineMark {
    *  shown when the timeline's event-labels toggle is on. */
   short?: string;
   /** Type glyph drawn on the bar instead of the generic dot, when the event's
-   *  tag has a conventional genealogy symbol (see {@link EVENT_GLYPHS}). */
+   *  tag has a conventional genealogy symbol, or the hollow ◦ of a
+   *  non-standard tag (see {@link eventGlyph}). */
   glyph?: string;
 }
 
@@ -359,6 +360,7 @@ function eventMarks(t: Translate, indi: Individual): TimelineMark[] {
     if (e.date?.year === undefined || LDS_ORDINANCE_TAGS.has(e.tag)) continue;
     const label = eventDisplayLabel(e.tag, t, e.type || e.tag);
     const place = eventPlace(e);
+    const glyph = eventGlyph(e.tag);
     out.push({
       year: e.date.year,
       kind: "event",
@@ -366,7 +368,8 @@ function eventMarks(t: Translate, indi: Individual): TimelineMark[] {
       // The compact lane label leads with the most specific detail recorded:
       // the event's own value ("Farmer"), else its locality, else its name.
       short: `${e.value || place || label} ${e.date.year}`,
-      glyph: EVENT_GLYPHS[e.tag],
+      // The generic mark is the bar's own dot: nothing to draw over it.
+      glyph: glyph === GENERIC_EVENT_GLYPH ? undefined : glyph,
     });
   }
   return out;
