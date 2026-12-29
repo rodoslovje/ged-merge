@@ -41,6 +41,15 @@ export interface MainProfile {
    *  tag itself (`keep`, its dialect). A strict target writes `_URL` and keeps
    *  nothing bare. Absent: incoming record links pass through unchanged. */
   recordLinks?: { tag: string; keep: readonly string[] };
+  /** The vendor tags the main writes bare, its own dialect (MacFamilyTree's
+   *  `NOBI`, `LATR`…; see `detectDialect`): an incoming one it does not write
+   *  takes its extension form (`extensionFormOf`). A strict target keeps
+   *  none. Absent: the main writes none. */
+  bareTags?: readonly string[];
+  /** The main stamps `CHAN`/`CREA` below its records, the habit of the
+   *  program that wrote it: otherwise the incoming ones are lifted onto
+   *  their record (`liftNestedStamps`), as neither version has them there. */
+  nestedStamps?: boolean;
 }
 
 /**

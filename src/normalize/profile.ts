@@ -28,6 +28,7 @@ import { detectLinkLangs, recordLinksOf } from "./links";
 import { inferNameVariants } from "./nameVariants";
 import { analyzeUnknownNames } from "./unknownName";
 import { walkNodes } from "./walk";
+import { DialectTally, type FileDialect } from "./target";
 import { readAddressParts } from "../gedcom/address";
 
 /** Whether a node is an ADDR the layout counts: one with a line, or one that
@@ -79,7 +80,9 @@ export function inferMainProfile(main: Dataset): MainProfile {
   const placeValues: string[] = [];
   const links: string[] = [];
   let addrCount = 0;
+  const dialectTally = new DialectTally();
   walkNodes(main.records, (node) => {
+    dialectTally.visit(node);
     if (writesAddress(node)) addrCount++;
     if (node.value === undefined) return;
     if (node.tag === "DATE") dateValues.push(node.value);
@@ -99,6 +102,15 @@ export function inferMainProfile(main: Dataset): MainProfile {
     privacyStyle: detectPrivacyStyle(main.records),
     sourceTags: { FILN: keepsSourceTag(main.records, "FILN"), PERI: keepsSourceTag(main.records, "PERI") },
     recordLinks: recordLinksOf(main.records),
+    ...dialectFields(dialectTally.dialect(main.records)),
+  };
+}
+
+/** The main's dialect as {@link MainProfile} carries it. */
+function dialectFields(dialect: FileDialect | undefined): Pick<MainProfile, "bareTags" | "nestedStamps"> {
+  return {
+    ...(dialect?.bareTags.length ? { bareTags: dialect.bareTags } : {}),
+    ...(dialect?.nestedStamps ? { nestedStamps: true } : {}),
   };
 }
 

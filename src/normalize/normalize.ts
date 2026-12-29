@@ -20,6 +20,8 @@ import { normalizePrivacyStyle } from "./privacy";
 import { convertUpdToChan, stripInternalTags } from "./vendorInternal";
 import { settleSourceFields } from "../gedcom/edit/sources";
 import { dropResearchNotes } from "../gedcom/research";
+import { liftNestedStamps } from "../gedcom/chanCrea";
+import { settleBareVendorTags } from "./bareVendorTags";
 
 const MAX_EXAMPLES = 12;
 
@@ -117,12 +119,27 @@ export function normalizeDataset(
   // and children travel unchanged. `preserveVendorTags` exempts the file's own
   // native dialect when the bulk-normalize tool re-renders a file to itself.
   if (options.vendorTags) {
+    // The bare vendor tags the main writes itself (none in a strict target).
+    const keptBare = new Set(profile.standard ? [] : profile.bareTags ?? []);
+    const version = versionFamily(profile.version);
+    // The stamps a program writes on events (MacFamilyTree's `2 CHAN`), where
+    // the main does not, onto their record — before any line below becomes
+    // an extension, whose own lines `liftNestedStamps` leaves alone.
+    if (profile.standard || !profile.nestedStamps) {
+      for (const rec of records) {
+        if (rec.tag === "HEAD") continue;
+        for (const stamp of liftNestedStamps(rec, version === "7.0")) {
+          report.vendorTagsRenamed++;
+          record(report.vendorTagExamples, seenVendor, `${rec.tag}.….${stamp.tag}`, `${rec.tag}.${stamp.tag}`);
+        }
+      }
+    }
     walkNodes(editable, (node) => {
       const canonical = VENDOR_TAG_ALIASES[node.tag];
-      // A strict target writes no bare vendor tag: `_SEPR` stays as it is
+      // No bare vendor tag the main does not write: `_SEPR` stays as it is
       // there rather than becoming `SEPA` (the app reads both alike).
-      const bareInStrict = !!profile.standard && !canonical?.startsWith("_");
-      if (canonical && !bareInStrict && !options.preserveVendorTags?.has(node.tag)) {
+      const foreignBare = !canonical?.startsWith("_") && !keptBare.has(canonical ?? "");
+      if (canonical && !foreignBare && !options.preserveVendorTags?.has(node.tag)) {
         record(report.vendorTagExamples, seenVendor, node.tag, canonical);
         report.vendorTagsRenamed++;
         node.tag = canonical;
@@ -152,7 +169,6 @@ export function normalizeDataset(
     // A source's filing number and periodical (MacFamilyTree's FILN/PERI) in
     // the main's form: kept bare where the main writes them so, else the
     // repository link's call number and the title.
-    const version = versionFamily(profile.version);
     for (const rec of records) {
       if (rec.tag !== "SOUR") continue;
       for (const line of settleSourceFields(rec, version, profile.sourceTags)) {
@@ -161,6 +177,12 @@ export function normalizeDataset(
         const after = profile.sourceTags?.[bare as "FILN" | "PERI"] ? bare : bare === "FILN" ? "REPO.CALN" : "TITL";
         record(report.vendorTagExamples, seenVendor, `SOUR.${line.tag}`, `SOUR.${after}`);
       }
+    }
+    // Every other bare vendor tag the main does not write (MacFamilyTree's
+    // NOBI, LATR, DEED…) in its standard home or as an extension.
+    for (const change of settleBareVendorTags(records, version, keptBare)) {
+      report.vendorTagsRenamed++;
+      record(report.vendorTagExamples, seenVendor, change.before, change.after);
     }
   }
 

@@ -10,15 +10,22 @@
 import type { Translate } from "../locales/i18n";
 import { firstChild } from "./node";
 import type { GedNode } from "./types";
-import { UPD_STAMP_TYPE, VENDOR_TAGS, VENDOR_TAG_ALIASES, inLanguage, isInternalEventType, vendorEventTypeInfo } from "./vendorTags";
+import { UPD_STAMP_TYPE, VENDOR_TAGS, VENDOR_TAG_ALIASES, bareTwinOf, inLanguage, isInternalEventType, vendorEventTypeInfo } from "./vendorTags";
 import { eventTakesText } from "../tools/conformance/allows";
+
+/** `tags` with each bare vendor tag followed by its underscore spelling
+ *  (`NOBI`, `_NOBI` — see `bareTwinOf`), which a merge or a strict target
+ *  writes in its place and which reads as the same event. */
+function withUnderscoreTwins(tags: readonly string[]): string[] {
+  return tags.flatMap((tag) => (bareTwinOf(`_${tag}`) === tag ? [tag, `_${tag}`] : [tag]));
+}
 
 /** Individual event tags in canonical life-cycle order (birth → … → death).
  *  Includes the GEDCOM attribute tags (TITL, DSCR, RELI, …) — the app models
  *  attributes as value-bearing events, like OCCU — and the Brother's Keeper
  *  vendor events (_MILT military, _MEDC medical, _FNRL funeral, _INTE
  *  interment), which carry the same DATE/PLAC substructure. */
-export const INDI_EVENT_TAG_ORDER = [
+export const INDI_EVENT_TAG_ORDER = withUnderscoreTwins([
   "BIRT", "BAPM", "CHR", "CHRA", "BLES", "FCOM", "CONF", "BARM", "BASM", "ADOP",
   "OCCU", "EDUC", "GRAD", "ORDN", "RETI", "_MILT", "_MILI",
   "TITL", "DSCR", "CAST", "RELI", "NATI", "RACE", "NCHI", "NMR", "NOBI", "LATR", "DEED", "_MEDC", "ILL",
@@ -27,7 +34,7 @@ export const INDI_EVENT_TAG_ORDER = [
   "BAPL", "CONL", "ENDL", "SLGC",
   "EVEN", "FACT", "REFN", "IDNO", "SSN",
   "DEAT", "CREM", "BURI", "_INTE", "_FNRL",
-];
+]);
 
 /** Family event tags in canonical order. `EVEN` is the generic custom event
  *  (named by its `TYPE`, e.g. "Civil Partnership"). `_MSTAT` is the canonical
@@ -164,7 +171,7 @@ const STANDARD_EQUIVALENTS: Record<string, string> = {
 
 /** Non-standard tags that record a state of the person rather than something
  *  that happened, so the standard home for them is a `FACT`, not an `EVEN`. */
-const FACT_LIKE_TAGS = new Set(["_MEDC", "ILL", "RACE"]);
+const FACT_LIKE_TAGS = new Set(withUnderscoreTwins(["_MEDC", "ILL", "RACE"]));
 
 /** The standard tag a non-standard one converts to by default: its exact
  *  standard equivalent where it has one, else a `FACT` for a state of the
@@ -224,7 +231,10 @@ export function orderedEventTags(tags: Iterable<string>): string[] {
  * (the tag itself).
  */
 export function eventDisplayLabel(tag: string, t: Translate, fallback?: string): string {
-  const name = t(`event.${tag}`, { defaultValue: fallback ?? tag });
+  // `_NOBI` is named as the `NOBI` it spells with an underscore.
+  const twin = bareTwinOf(tag);
+  const otherwise = fallback ?? tag;
+  const name = t(`event.${tag}`, { defaultValue: twin ? t(`event.${twin}`, { defaultValue: otherwise }) : otherwise });
   return isNonStandardTag(tag) && name !== tag ? `${name} (${tag})` : name;
 }
 
@@ -315,7 +325,7 @@ export function customEventTooltip(type: string | undefined, t: Translate, lang:
  */
 export function vendorEventTooltip(tag: string, t: Translate, lang: string): string | undefined {
   if (!isNonStandardTag(tag)) return undefined;
-  const info = VENDOR_TAGS[tag] ?? VENDOR_TAGS[VENDOR_TAG_ALIASES[tag]];
+  const info = VENDOR_TAGS[tag] ?? VENDOR_TAGS[bareTwinOf(tag) ?? VENDOR_TAG_ALIASES[tag]];
   if (!info) return t("event.vendorTooltip", { tag });
   const meaning = inLanguage(info.meaning, lang);
   return t("event.vendorTooltip.known", { tag, software: info.software, meaning });
@@ -363,14 +373,14 @@ const FAMILY_NAMED_TAGS: ReadonlySet<string> = new Set(["RESI", "CENS"]);
 /** Event tags that carry a direct text value on the tag line
  *  (e.g. `1 OCCU Farmer`, `1 _MSTAT Partners`) — shown/edited as an inline
  *  value field and compared as a `.value` row. */
-export const VALUE_EVENT_TAGS: Set<string> = new Set([
+export const VALUE_EVENT_TAGS: Set<string> = new Set(withUnderscoreTwins([
   "OCCU", "EDUC", "RETI",
   "TITL", "DSCR", "CAST", "RELI", "NATI", "RACE", "NCHI", "NMR", "NOBI", "LATR", "DEED", "ILL",
   "REFN", "IDNO", "SSN", "PROP",
   "RESI", "DEAT",
   "_MILT", "_MILI", "_MEDC",
   "_MSTAT",
-]);
+]));
 
 /**
  * Whether a new value is offered (Edit's empty Value field) or written (a

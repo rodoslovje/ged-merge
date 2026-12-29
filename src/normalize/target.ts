@@ -1,4 +1,4 @@
-import type { Dataset } from "../gedcom/types";
+import type { Dataset, GedNode } from "../gedcom/types";
 import { nestedStampSoftware, producerSoftware, vendorTagInfo } from "../gedcom/vendorTags";
 import { firstChild } from "../gedcom/node";
 import type { DetectedFormats, FormatOverrides } from "./formatOverrides";
@@ -101,13 +101,29 @@ export interface FileDialect {
 /** The bare vendor tags `ds` uses, its event stamps when the program that
  *  wrote it keeps them, and that program — undefined when it shows none. */
 export function detectDialect(ds: Pick<Dataset, "records">): FileDialect | undefined {
-  const bare = new Set<string>();
-  let stamps = false;
-  walkNodes(ds.records, (node) => {
-    if (!node.tag.startsWith("_") && !bare.has(node.tag) && vendorTagInfo(node.tag)) bare.add(node.tag);
-    if (!stamps && node.level >= 2 && (node.tag === "CHAN" || node.tag === "CREA")) stamps = true;
-  });
-  const head = ds.records.find((r) => r.tag === "HEAD");
+  const tally = new DialectTally();
+  walkNodes(ds.records, (node) => tally.visit(node));
+  return tally.dialect(ds.records);
+}
+
+/** {@link detectDialect} line by line, for a caller already walking the file. */
+export class DialectTally {
+  private bare = new Set<string>();
+  private stamps = false;
+
+  visit(node: GedNode): void {
+    if (!node.tag.startsWith("_") && !this.bare.has(node.tag) && vendorTagInfo(node.tag)) this.bare.add(node.tag);
+    if (!this.stamps && node.level >= 2 && (node.tag === "CHAN" || node.tag === "CREA")) this.stamps = true;
+  }
+
+  /** The dialect of the lines visited; `records` names the program. */
+  dialect(records: readonly GedNode[]): FileDialect | undefined {
+    return dialectOf(this.bare, this.stamps, records);
+  }
+}
+
+function dialectOf(bare: Set<string>, stamps: boolean, records: readonly GedNode[]): FileDialect | undefined {
+  const head = records.find((r) => r.tag === "HEAD");
   const software = producerSoftware(head && firstChild(head, "SOUR")?.value);
   const stamper = stamps ? nestedStampSoftware(software, bare) : undefined;
   const nestedStamps = !!stamper;

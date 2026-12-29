@@ -1,4 +1,4 @@
-import { bareVendorTags, namedVendorTags, vendorTagInfo, type VendorTagCategory } from "./vendorTags.ts";
+import { bareTwinOf, bareVendorTags, namedVendorTags, vendorTagInfo, type VendorTagCategory } from "./vendorTags.ts";
 
 /**
  * The documentation behind every URI a GEDCOM 7 header's `HEAD.SCHMA` gets
@@ -575,7 +575,8 @@ function pageVendors(tag: string): string[] {
       vendorsByTag.set(e.tag, list);
     }
   }
-  return vendorsByTag.get(tag) ?? [];
+  // A bare tag's underscore spelling (`_NOBI`) is explained on its page.
+  return vendorsByTag.get(tag) ?? vendorsByTag.get(bareTwinOf(tag) ?? "") ?? [];
 }
 
 /** Whether the terms site has a page for `tag` (as a file writes it). */
@@ -604,12 +605,13 @@ export function termsUri(tag: string, headSour: string | undefined): string {
   if (vendors.length === 0) return `${TERMS_ORIGIN}/terms/unknown/#${encodeURIComponent(tag)}`;
   const producer = producerSlug(headSour);
   const info = vendorTagInfo(upper);
+  const page = vendorsByTag?.has(upper) ? upper : bareTwinOf(upper) ?? upper;
   let vendor: string;
   if (producer && vendors.includes(producer)) vendor = producer;
   else if (!info) vendor = "gedmerge";
   else if (info.software === "multiple programs") vendor = "common";
   else vendor = SOFTWARE_SLUG[info.software.split("/")[0]];
-  return TERMS_ORIGIN + termsPath(vendor, upper);
+  return TERMS_ORIGIN + termsPath(vendor, page);
 }
 
 /** The app's own description of a tag it writes, if it is one. */
