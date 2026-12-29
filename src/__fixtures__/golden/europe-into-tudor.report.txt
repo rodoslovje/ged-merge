@@ -3,7 +3,7 @@ changeReport.title
 
 changeReport.stat.records:        123
 changeReport.stat.fields:         109
-changeReport.stat.newFields:      108
+changeReport.stat.newFields:      107
 changeReport.stat.added:           79
 changeReport.stat.removed:          0
 changeReport.stat.undescribed:      0
@@ -195,7 +195,7 @@ John Neville + Catherine Parr  @F77@
 
 Thomas Seymour + Catherine Parr  @F78@
 --------------------------------------
-  event.colDate: changeReport.verb.added "4 Apr 1547"
+  event.colDate: changeReport.verb.changed "Aft 28 Jan 1547" → "4 Apr 1547"
 
 John Stewart  @I80@
 -------------------

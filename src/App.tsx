@@ -1066,7 +1066,10 @@ function AppContent() {
     dispatch({ type: "importBranchesCleared" });
     cancelMergeUndoRaf();
     releasePendingPatchWait();
+    // A save preview still reading sources is dropped with the match state:
+    // its own finally skips the reset once the generation moves on.
     savePreviewGenRef.current++;
+    setReadingSources(false);
     setPendingEditApply(null);
     setPreview(null);
     setOpenMatches(false);

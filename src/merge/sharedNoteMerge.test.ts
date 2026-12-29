@@ -70,6 +70,22 @@ describe("a person's shared notes (SNOTE) merge like inline notes", () => {
     expect(validateConformance(reparsed).filter((i) => i.recordId === "@I1@")).toEqual([]);
   });
 
+  it("taking an incoming contact-only address keeps the main's ADDR and reports nothing when the contact lines agree", () => {
+    const main = dataset(wrap7("0 @I1@ INDI\n1 NAME Janez /Novak/\n1 SEX M\n1 RESI\n2 DATE 1990\n2 ADDR Dunajska 5\n2 PHON 01 234\n"));
+    const compare = dataset(wrap7("0 @P1@ INDI\n1 NAME Janez /Novak/\n1 SEX M\n1 RESI\n2 DATE 1990\n2 PHON 01 234\n"));
+    const { records, report } = mergeDecisions(main, compare, confirmed({ "RESI.addr": "incoming" }), NO_MATCHES, tr);
+    expect(serializeGedcom(records)).toContain("1 RESI\n2 DATE 1990\n2 ADDR Dunajska 5\n2 PHON 01 234\n");
+    expect(report.changes.filter((c) => c.recordId === "@I1@")).toEqual([]);
+  });
+
+  it("cloneNodeRemapped leaves the incoming file's bare-@ and spacing habits behind", () => {
+    const n = { level: 1, tag: "EMAIL", value: "ana@example.si", atBare: "ana@example.si", spaced: true as const, children: [] };
+    const cloned = cloneNodeRemapped(n, new Map());
+    expect(cloned.atBare).toBeUndefined();
+    expect(cloned.spaced).toBeUndefined();
+    expect(serializeGedcom([cloned], { atEscape: "all" })).toContain("EMAIL ana@@example.si");
+  });
+
   it("cloneNodeRemapped drops unparsed verbatim children and never remaps escaped @@N1@@ literals", () => {
     const parsed = parseGedcom(
       new TextEncoder().encode(

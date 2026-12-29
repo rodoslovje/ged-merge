@@ -376,6 +376,30 @@ describe("useDirtyTracking", () => {
       expect(changed(h).records).toEqual(["@S1@"]);
     });
 
+    it("the lazy-baseline repair keeps a hydrated session-created shared record out of the baseline", () => {
+      const ds = load();
+      const h = mount(ds);
+      const createdNode: GedNode = { level: 0, xref: "@S9@", tag: "SOUR", value: "", children: [{ level: 1, tag: "TITL", value: "Added", children: [] }] };
+      const createPatch: RecordPatch = { type: "record", id: "@S9@", before: null, after: createdNode };
+      applyRecordPatches(ds, [createPatch], "redo");
+      push(h, [createPatch], ds);
+      const saved = structuredClone(h.result.current.serialize());
+
+      const queue = idleQueue();
+      const restored = load(FILE);
+      applyRecordPatches(restored, [createPatch], "redo");
+      const h2 = renderHook(() => useDirtyTracking());
+      h2.result.current.hydrate(saved, restored);
+      // First edit after the reload, before the idle pass: it modifies @S9@ in place.
+      const edited = cloneNode(createdNode);
+      edited.children[0].value = "Edited";
+      const editPatch: RecordPatch = { type: "record", id: "@S9@", before: cloneNode(createdNode), after: edited };
+      applyRecordPatches(restored, [editPatch], "redo");
+      h2.result.current.captureSnapshotsForPush([editPatch]);
+      while (queue.length) queue.shift()!();
+      expect(h2.result.current.ensureBaseline().has("@S9@")).toBe(false);
+    });
+
     it("a new load drops the pass of the file before it", () => {
       const queue = idleQueue();
       const h = mount(load(BIG));

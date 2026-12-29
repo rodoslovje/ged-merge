@@ -275,7 +275,8 @@ export function useDirtyTracking() {
         return indi ? displayName(indi.names[0]) : undefined;
       };
       for (const [id, patch] of beforeById) {
-        if (patch.before === null) {
+        if (patch.before === null || baselineExcluded.current.has(id)) {
+          // Created now, or by an earlier session: never part of the load.
           baseline.current.delete(id);
         } else {
           const label =
