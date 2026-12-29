@@ -1019,8 +1019,10 @@ export function proposedSiteRepo(
     // country (or for one single collection) must not swallow this link, and
     // nor must any of them when the place is still unknown: the site's own
     // general record is the only honest home until the lookup, the citation or
-    // a sibling page says where the records are from.
-    site === "familysearch" || Boolean(country?.facet),
+    // a sibling page says where the records are from. Matricula repositories
+    // are kept per archive the same way: another archive's ("Škofijski arhiv
+    // Koper") is never the home of a Maribor register.
+    site === "familysearch" || Boolean(country?.facet) || Boolean(mat?.archiveSlug),
     country?.facet,
   );
   if (existing) return { xref: existing };
