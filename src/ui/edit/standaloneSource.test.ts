@@ -3,6 +3,7 @@ import { parseGedcom } from "../../gedcom/parser";
 import { buildDataset } from "../../gedcom/builder";
 import { childText, firstChild } from "../../gedcom/node";
 import { rebuildIndividual, repoRecordEditFields, setRepoRecordFields, setSourceRecordFields, sourceRecordEditFields } from "../../gedcom/edit";
+import { validateConformance } from "../../tools/conformance/conformance";
 import { createStandaloneSource, pageObjeTitle } from "./standaloneSource";
 
 function buildFromText(text: string) {
@@ -61,16 +62,41 @@ describe("createStandaloneSource", () => {
     expect(extraPatches[0].id).toBe(sourceXref);
   });
 
-  it("writes PLAC on the record for a hand-entered place", () => {
-    const ds = buildFromText(BASE);
+  it("writes PLAC and AGNC on the record in a main that writes flat source fields", () => {
+    const ds = buildFromText(BASE.replace("0 TRLR", "0 @S9@ SOUR\n1 TITL Old\n1 PLAC Lj\n0 TRLR"));
     const { sourceXref } = createStandaloneSource(
       ds.records,
-      { title: "Poročna knjiga", place: "Kranj" },
+      { title: "Poročna knjiga", place: "Kranj", agency: "Župnija" },
       { sourceLayout: "auto" },
     );
     const source = ds.records.find((r) => r.tag === "SOUR" && r.xref === sourceXref)!;
     expect(childText(source, "PLAC")).toBe("Kranj");
+    expect(childText(source, "AGNC")).toBe("Župnija");
   });
+
+  for (const version of ["5.5.1", "7.0"] as const) {
+    it(`states a place and agency in DATA where the ${version} main writes no flat fields`, () => {
+      const ds = buildFromText(BASE.replace("2 VERS 5.5.1", `2 VERS ${version}`));
+      const { sourceXref } = createStandaloneSource(
+        ds.records,
+        { title: "Matične knjige - Deaths 1850-1860", place: "Kranj", agency: "Župnija" },
+        { sourceLayout: "auto", sourceCoverage: "auto" },
+      );
+      const source = ds.records.find((r) => r.tag === "SOUR" && r.xref === sourceXref)!;
+      expect(firstChild(source, "PLAC")).toBeUndefined();
+      expect(firstChild(source, "AGNC")).toBeUndefined();
+      const data = firstChild(source, "DATA")!;
+      expect(childText(data, "AGNC")).toBe("Župnija");
+      expect(childText(firstChild(data, "EVEN")!, "PLAC")).toBe("Kranj");
+      expect(validateConformance(ds).filter((i) => i.recordTag === "SOUR")).toEqual([]);
+      // Strict target: the same standard form.
+      const strict = buildFromText(BASE);
+      const s = createStandaloneSource(strict.records, { title: "Plain", place: "Kranj", agency: "Župnija" }, { sourceLayout: "auto", standard: version });
+      const rec = strict.records.find((r) => r.xref === s.sourceXref)!;
+      // No register to state the place under: a strict target drops it.
+      expect(rec.children.map((c) => c.tag)).toEqual(["TITL", "DATA"]);
+    });
+  }
 });
 
 describe("createStandaloneSource repository choice", () => {

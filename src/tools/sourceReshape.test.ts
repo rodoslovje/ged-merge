@@ -3115,6 +3115,8 @@ describe("Add Source parity (recognizeSourceUrl / applySiteSourceExtras)", () =>
     expect(recognizeSourceUrl("https://example.org/whatever")).toBeUndefined();
   });
 
+  // These files write a source's fields flat (`1 DATE` on S9), so a new
+  // source's place and years go there too (see `sourceCoverageShape`).
   it("fills PLAC/DATE and creates the site REPO in a repository-layout file", () => {
     const ds = dataset(`0 HEAD
 1 CHAR UTF-8
@@ -3124,6 +3126,7 @@ describe("Add Source parity (recognizeSourceUrl / applySiteSourceExtras)", () =>
 2 SOUR @S9@
 0 @S9@ SOUR
 1 TITL Some archive book
+1 DATE 1900
 1 REPO @R9@
 0 @R9@ REPO
 1 NAME Local archive
@@ -3159,6 +3162,9 @@ describe("Add Source parity (recognizeSourceUrl / applySiteSourceExtras)", () =>
 2 DATE 26 JUN 1912
 1 DEAT
 2 DATE 3 FEB 1985
+0 @S9@ SOUR
+1 TITL Old
+1 DATE 1900
 0 TRLR`);
     const url = "https://www.google.com/books/edition/_/abcdef?gbpv=1";
     const source = createSourceRecord(ds.records, { title: "The Windsor Star, Apr 12, 1979 - Google Books", url });
@@ -3174,6 +3180,9 @@ describe("Add Source parity (recognizeSourceUrl / applySiteSourceExtras)", () =>
 2 DATE 26.6.1912
 1 DEAT
 2 DATE 3.2.1985
+0 @S9@ SOUR
+1 TITL Old
+1 DATE 1.1.1900
 0 TRLR`);
     const url = "https://www.google.com/books/edition/_/abcdef?gbpv=1";
     const source = createSourceRecord(ds.records, { title: "The Windsor Star, Apr 12, 1979 - Google Books", url });

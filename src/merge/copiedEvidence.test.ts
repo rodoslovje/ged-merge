@@ -90,3 +90,21 @@ describe("evidence on records the merge copies whole", () => {
     expect(serializeGedcom(records)).toMatch(/2 DATE 1880\n2 SOUR @\w+@\n3 PAGE fol\. 12/);
   });
 });
+
+describe("a source the merge mints in a main that keeps PERI but writes no flat coverage", () => {
+  it("keeps the periodical on its own line and states the agency in DATA", () => {
+    const main = wrap("5.5.1", "0 @I1@ INDI\n1 NAME Jože /Novak/\n1 SEX M\n1 BIRT\n2 DATE 1850\n0 @S5@ SOUR\n1 TITL Obituary\n1 PERI Slovenec\n");
+    const compare = COMPARE("5.5.1").replace("1 TITL Šenčur, krstna knjiga\n", "1 TITL Šenčur, krstna knjiga\n1 PERI Matricula\n1 AGNC NŠAL\n");
+    const decisions = new Map<string, CandidateDecision>([[decisionKey("individual", "@I1@", "@P1@"), { status: "confirmed", fields: {} }]]);
+    const matches = { individuals: [{ mainId: "@I1@", compareId: "@P1@" }] } as never;
+    const { records } = mergeDecisions(dataset(main), dataset(compare), decisions, matches, tr, [
+      { incomingId: "@P1@", direction: "descendants" },
+    ]);
+    const minted = records.filter((r) => r.tag === "SOUR" && r.xref !== "@S5@");
+    expect(minted).toHaveLength(1);
+    const out = serializeGedcom([minted[0]]);
+    expect(out).toContain("1 PERI Matricula");
+    expect(out).not.toMatch(/^1 AGNC/m);
+    expect(out).toContain("1 DATA\n2 AGNC NŠAL");
+  });
+});

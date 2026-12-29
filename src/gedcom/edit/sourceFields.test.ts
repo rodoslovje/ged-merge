@@ -4,7 +4,7 @@ import { parseGedcom } from "../parser";
 import { filingNumberOf, periodicalOf } from "../source";
 import { validateConformance } from "../../tools/conformance/conformance";
 import {
-  createSourceRecord, keepsSourceTag, setSourceRecordFields, settleSourceFields, sourceRecordEditFields, titleWithPeriodical,
+  createSourceRecord, keepsSourceTag, setSourceRecordFields, settleSourceFields, sourceCoverageShape, sourceRecordEditFields, titleWithPeriodical,
 } from "./sources";
 
 function dataset(text: string) {
@@ -37,7 +37,7 @@ describe("a source's filing number and periodical (FILN/PERI, in neither standar
   });
 
   it("writes a new source's fields in the file's own lines where it keeps them", () => {
-    const ds = dataset(wrap("0 @S1@ SOUR\n1 TITL Book\n1 FILN 1\n1 PERI Daily\n"));
+    const ds = dataset(wrap("0 @S1@ SOUR\n1 TITL Book\n1 FILN 1\n1 PERI Daily\n1 PLAC Kranj\n"));
     const fields = { title: "Register", periodical: "Weekly", agency: "Archive", filingNumber: "007" };
     const own = createSourceRecord(ds.records, fields);
     expect(lines(own)).toEqual(["TITL Register", "PERI Weekly", "AGNC Archive", "FILN 007"]);
@@ -108,6 +108,69 @@ describe("a source's filing number and periodical (FILN/PERI, in neither standar
     settleSourceFields(rec, "5.5.1");
     expect(lines(rec.children.find((c) => c.tag === "REPO")!)).toEqual(["CALN 5"]);
     expect(settleSourceFields(rec, "5.5.1")).toEqual([]);
+  });
+});
+
+describe("a source's agency and coverage shape (sourceCoverageShape)", () => {
+  const FLAT = "0 @S1@ SOUR\n1 TITL Book\n1 AGNC Old archive\n1 PLAC Kranj\n1 DATE 1850\n";
+  const DATA = "0 @S1@ SOUR\n1 TITL Book\n1 DATA\n2 EVEN BIRT\n3 PLAC Kranj\n2 AGNC Old archive\n";
+  const fields = { title: "Register", agency: "Archive" };
+
+  it("is flat only where the main writes flat fields, never in a strict target", () => {
+    expect(sourceCoverageShape(dataset(wrap(FLAT)).records)).toEqual({ flat: true, coverage: "vendor" });
+    expect(sourceCoverageShape(dataset(wrap(FLAT)).records, { standard: "5.5.1" })).toEqual({ flat: false, coverage: "standard" });
+    expect(sourceCoverageShape(dataset(wrap(DATA)).records)).toEqual({ flat: false, coverage: "standard" });
+    // A file with no coverage at all gets the standard's form.
+    expect(sourceCoverageShape(dataset(wrap("0 @S1@ SOUR\n1 TITL Book\n")).records)).toEqual({ flat: false, coverage: "standard" });
+    // The reader's Settings choice decides the coverage shape.
+    expect(sourceCoverageShape(dataset(wrap(DATA)).records, { sourceCoverage: "vendor" }).coverage).toBe("vendor");
+  });
+
+  it("writes a new source's agency flat in a flat-field main", () => {
+    const ds = dataset(wrap(FLAT));
+    expect(lines(createSourceRecord(ds.records, fields))).toEqual(["TITL Register", "AGNC Archive"]);
+  });
+
+  for (const version of ["5.5.1", "7.0"] as const) {
+    it(`writes a new source's agency in DATA in a ${version} DATA-habit main kept as is, conforming`, () => {
+      const ds = dataset(wrap(DATA, version));
+      const rec = createSourceRecord(ds.records, fields);
+      expect(lines(rec)).toEqual(["TITL Register", "DATA"]);
+      expect(lines(rec.children[1])).toEqual(["AGNC Archive"]);
+      expect(sourceFindings(ds)).toEqual([]);
+    });
+
+    it(`adds an agency inside DATA when editing a source in a ${version} DATA-habit main`, () => {
+      const ds = dataset(wrap(DATA + "0 @S2@ SOUR\n1 TITL Plain\n", version));
+      const rec = ds.records.find((r) => r.xref === "@S2@")!;
+      // No register to state a place under: the place is not written flat.
+      setSourceRecordFields(ds.records, rec, { title: "Plain", agency: "Archive", place: "Kranj" });
+      expect(lines(rec)).toEqual(["TITL Plain", "DATA"]);
+      expect(lines(rec.children[1])).toEqual(["AGNC Archive"]);
+      expect(sourceFindings(ds)).toEqual([]);
+    });
+  }
+
+  it("keeps the main's PERI where it writes no flat coverage", () => {
+    const ds = dataset(wrap("0 @S1@ SOUR\n1 TITL Book\n1 PERI Daily\n"));
+    const rec = createSourceRecord(ds.records, { ...fields, periodical: "Weekly" });
+    expect(lines(rec)).toEqual(["TITL Register", "PERI Weekly", "DATA"]);
+  });
+
+  it("edits an existing flat agency in place in a DATA-habit main", () => {
+    const ds = dataset(wrap(DATA + "0 @S2@ SOUR\n1 TITL Plain\n1 AGNC Old\n"));
+    const rec = ds.records.find((r) => r.xref === "@S2@")!;
+    setSourceRecordFields(ds.records, rec, { title: "Plain", agency: "Old" });
+    expect(lines(rec)).toEqual(["TITL Plain", "AGNC Old"]);
+    setSourceRecordFields(ds.records, rec, { title: "Plain", agency: "New" });
+    expect(lines(rec)).toEqual(["TITL Plain", "AGNC New"]);
+  });
+
+  it("adds a flat place and agency when editing in a flat-field main", () => {
+    const ds = dataset(wrap(FLAT + "0 @S2@ SOUR\n1 TITL Plain\n"));
+    const rec = ds.records.find((r) => r.xref === "@S2@")!;
+    setSourceRecordFields(ds.records, rec, { title: "Plain", agency: "Archive", place: "Kranj" });
+    expect(lines(rec)).toEqual(["TITL Plain", "AGNC Archive", "PLAC Kranj"]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { clearObjeNodeCache, filingNumberOf, isPointer, looksLikeUrl, periodicalOf, resolveSourceCitation, writesCallNumbers } from "../source";
+import { clearObjeNodeCache, detectSourceCoverage, filingNumberOf, isPointer, looksLikeUrl, periodicalOf, resolveSourceCitation, writesCallNumbers } from "../source";
 import { VOID_XREF } from "../assoc";
 import { writeVersionOf, type FormatOverrides } from "../../normalize/formatOverrides";
 import { linkKey } from "../../normalize/links";
@@ -45,6 +45,10 @@ export function createSourceRecord(
    *  writes the standard forms (see {@link keepsSourceTag}); the media record
    *  is written in its version (see {@link sourceWriteVersion}). */
   overrides?: Pick<FormatOverrides, "standard" | "writeVersion">,
+  /** Whether the agency stands flat on the record; by default the shared
+   *  rule ({@link sourceCoverageShape}). The Organize sources tool, which
+   *  decides a source's coverage shape itself, passes its own. */
+  flatAgency = sourceCoverageShape(records, overrides).flat,
 ): GedNode {
   const raw: GedNode = { level: 0, xref: nextXref(records, "S", reserved), tag: "SOUR", children: [] };
   const push = (tag: string, value: string | undefined) => {
@@ -55,9 +59,10 @@ export function createSourceRecord(
   push("AUTH", fields.author);
   if (keepPeri) push("PERI", fields.periodical);
   push("PUBL", fields.publisher);
-  if (overrides?.standard && fields.agency) {
-    // Neither version has AGNC on the record itself: the standard states the
-    // agency inside DATA.
+  // Neither version has AGNC on the record itself — the standard states the
+  // agency inside DATA — so it stands flat only where the file writes its
+  // sources' fields so (read before the record is in).
+  if (fields.agency && !flatAgency) {
     raw.children.push({ level: 1, tag: "DATA", children: [{ level: 2, tag: "AGNC", value: fields.agency, children: [] }] });
   } else {
     push("AGNC", fields.agency);
@@ -279,6 +284,26 @@ export function keepsFlatCoverage(records: GedNode[], overrides?: Pick<FormatOve
   );
 }
 
+/**
+ * How a source this program writes states its agency, place and years — the
+ * one rule the merge's minted sources, the Add Source dialog and the source
+ * editor share. `flat`: on the record itself (`1 AGNC`, `1 PLAC`, `1 DATE`),
+ * only where {@link keepsFlatCoverage} says the file already writes them so;
+ * otherwise in the standard's `DATA` (`2 AGNC`, `2 EVEN` › `3 DATE`/`3 PLAC`).
+ * `coverage`: the shape a known register's coverage is stated in — the
+ * reader's Settings choice where made, else the file's own habit where it
+ * writes flat fields, else the standard's. So a new source adds no kind of
+ * line the file did not have.
+ */
+export function sourceCoverageShape(
+  records: GedNode[],
+  overrides?: Pick<FormatOverrides, "standard" | "sourceCoverage">,
+): { flat: boolean; coverage: "vendor" | "standard" } {
+  const flat = keepsFlatCoverage(records, overrides);
+  const coverage = overrides?.sourceCoverage ?? (flat ? detectSourceCoverage(records) : "standard");
+  return { flat, coverage };
+}
+
 /** Whether a write states the archive's id as the repository link's call
  *  number rather than as the source's own `FILN`: always where the standard's
  *  form is written, else as the file does (see `writesCallNumbers`). */
@@ -383,9 +408,10 @@ export function setSourceRecordFields(
   // number and periodical lines, or the standard's forms are written.
   const keepFiln = keepsSourceTag(records, "FILN", overrides);
   const keepPeri = keepsSourceTag(records, "PERI", overrides);
-  // A place or years with no `DATA › EVEN` to hold them would stand flat on
-  // the record, which a strict target never adds.
-  const keepFlat = !overrides?.standard;
+  // A place, years or agency with no `DATA` to hold them would stand flat on
+  // the record, which only a file already writing them so gets — never a
+  // strict target (see `sourceCoverageShape`).
+  const keepFlat = sourceCoverageShape(records, overrides).flat;
   // The dialog displays one line per field — the first node of the tag — so a
   // save may only touch that node: a second NOTE the dialog never showed
   // survives, an unchanged value stays byte-identical (keeping its CONC wrap
@@ -425,8 +451,9 @@ export function setSourceRecordFields(
   // touches only that holder — a sibling EVEN with its own PLAC keeps it.
   const data = firstChild(sourceNode, "DATA");
   const setCoverageAware = (tag: "AGNC" | "PLAC", value: string | undefined) => {
-    // A strict target never adds a flat AGNC: the agency belongs in DATA.
-    if (!data && tag === "AGNC" && overrides?.standard && value?.trim() && !firstChild(sourceNode, tag)) {
+    // An agency the record gains goes in DATA unless the file writes flat
+    // fields; one the record already has flat is edited where it stands.
+    if (!data && tag === "AGNC" && !keepFlat && value?.trim() && !firstChild(sourceNode, tag)) {
       insertGrouped(sourceNode, { level: sourceNode.level + 1, tag: "DATA", children: [{ level: sourceNode.level + 2, tag, value: value.trim(), children: [] }] }, SOUR_FIELD_TRAILING);
       return;
     }
