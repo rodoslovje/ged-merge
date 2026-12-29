@@ -38,6 +38,7 @@ import {
   effectiveEventSubChoice,
   linkChanges,
   newNode,
+  placeCopiedEvidence,
   reservedXrefs,
   stripForeignPointers,
   SUB_LABEL_KEY,
@@ -360,6 +361,9 @@ export function makeContext(
     const node = cloneNodeRemapped(incIndi.raw, sourXrefMap);
     // FamilySearch ids in the tag the main writes them with, not the incoming's.
     if (linkPlacement.fsIdTag) retagFsIds(node, linkPlacement.fsIdTag);
+    // Its citations and event links in the main's shape, as a matched
+    // person's are written.
+    placeCopiedEvidence(node, incIndi.raw, sourXrefMap, records, linkPlacement);
     collectCustomTags(node, report.customTags);
     node.xref = newId;
     // Drop pointers into the compare file's namespace: family links (re-linked
@@ -1290,7 +1294,9 @@ const MEMBER_TAGS = new Set(["HUSB", "WIFE", "CHIL"]);
  * no marriage.
  */
 export function copyFamilyFacts(target: GedNode, incFam: import("../gedcom/types").Family, compare: Dataset, ctx: MergeContext): void {
-  const facts = cloneNodeRemapped({ ...incFam.raw, children: incFam.raw.children.filter((c) => !MEMBER_TAGS.has(c.tag)) }, ctx.sourXrefMap);
+  const original = { ...incFam.raw, children: incFam.raw.children.filter((c) => !MEMBER_TAGS.has(c.tag)) };
+  const facts = cloneNodeRemapped(original, ctx.sourXrefMap);
+  placeCopiedEvidence(facts, original, ctx.sourXrefMap, ctx.records, ctx.linkPlacement);
   stripForeignPointers(facts, (xref) => compare.individuals.has(xref) || compare.families.has(xref));
   collectCustomTags(facts, ctx.report.customTags);
   target.children.push(...facts.children);

@@ -1403,7 +1403,9 @@ describe("mergeDecisions — links", () => {
     const online = mergeDecisions(main, compare, confirmed(), NO_MATCHES, tr);
     const out = serializeGedcom(online.records);
     expect(out).toContain("1 TITL Krstna knjiga / Taufbuch - 04406 | Vodice");
-    expect(out).toContain("1 AGNC Nadškofijski arhiv Ljubljana");
+    // A file with no vendor source fields of its own gets the standard's
+    // place for the agency.
+    expect(out).toContain("1 DATA\n2 AGNC Nadškofijski arhiv Ljubljana");
     // The book has been read; nothing is left for the save to ask about.
     expect(online.pendingSourceLookups).toEqual([]);
     // A baptism book's citation lands on the birth it documents.
@@ -3657,7 +3659,7 @@ describe("an incoming citation that names its page by address", () => {
     // The incoming file's title for the book beats the address's offline
     // proposal; the shape is still the main's — a page image under the source.
     expect(out).toContain(`0 ${citation![1]} SOUR\n1 TITL Šenčur, krstna knjiga 1850–1860\n`);
-    expect(out).toMatch(new RegExp(`0 ${citation![1]} SOUR\\n(?:1 .*\\n)*?1 OBJE @O\\d+@`));
+    expect(out).toMatch(new RegExp(`0 ${citation![1]} SOUR\\n(?:[1-9] .*\\n)*?1 OBJE @O\\d+@`));
     expect(out).not.toContain("0 @CS1@ SOUR");
   });
 

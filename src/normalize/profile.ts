@@ -13,6 +13,7 @@ import { LINK_TAGS, looksLikeUrl } from "../gedcom/builder";
 import { detectPrivacyStyle } from "../gedcom/private";
 import { keepsSourceTag } from "../gedcom/edit/sources";
 import { firstChild } from "../gedcom/node";
+import { countBaptismTarget, detectSourceCoverage, hasSourceCoverage, sourceContentKey } from "../gedcom/source";
 import type { Dataset, DateOrder, GedNode } from "../gedcom/types";
 import type {
   DateFormatProfile,
@@ -103,6 +104,9 @@ export function inferMainProfile(main: Dataset): MainProfile {
     // The standard RESN where the main keeps no marker of its own.
     privacyStyle: detectPrivacyStyle(main.records),
     sourceTags: { FILN: keepsSourceTag(main.records, "FILN"), PERI: keepsSourceTag(main.records, "PERI") },
+    sourceCoverage: hasSourceCoverage(main.records) ? detectSourceCoverage(main.records) : undefined,
+    baptism: countBaptismTarget(main.records),
+    sourceKeys: sourceKeysOf(main.records),
     recordLinks: recordLinksOf(main.records),
     mediaMode: detectMediaHabit(main.records),
     notes: detectNoteShapesIfAny(main.records),
@@ -116,6 +120,17 @@ function dialectFields(dialect: FileDialect | undefined): Pick<MainProfile, "bar
     ...(dialect?.bareTags.length ? { bareTags: dialect.bareTags } : {}),
     ...(dialect?.nestedStamps ? { nestedStamps: true } : {}),
   };
+}
+
+/** See `MainProfile.sourceKeys`. */
+function sourceKeysOf(records: GedNode[]): Set<string> {
+  const keys = new Set<string>();
+  for (const rec of records) {
+    if (rec.tag !== "SOUR" || !rec.xref) continue;
+    const key = sourceContentKey(rec);
+    if (key) keys.add(key);
+  }
+  return keys;
 }
 
 export function inferDateProfile(values: Values): DateFormatProfile {

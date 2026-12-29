@@ -4,6 +4,7 @@ import {
   EVENT_CHILD_ORDER,
   EVENT_LINK_TAG,
   getMediaAndSourceCtx,
+  getSourceLookup,
   INDI_CHILD_ORDER,
   insertGrouped,
   insertOrdered,
@@ -15,9 +16,9 @@ import {
   writeNameValue,
   type FsIdTag,
 } from "../gedcom/edit";
-import { buildObjeIndex, buildSourceIndex, matchesPage, newSourceCitations, fullerSourceOf, sourceContentKey, type ObjeIndex } from "../gedcom/source";
+import { buildObjeIndex, buildSourceIndex, findExistingSource, matchesPage, newSourceCitations, fullerSourceOf, sourceContentKey, type ObjeIndex } from "../gedcom/source";
 import { detectPrivacyStyle, isPrivateNode, setPrivateFlag } from "../gedcom/private";
-import { eventDisplayLabel, isChangeStampEvent, isOccurrenceFlag, SINGLE_EVENT_TAGS } from "../gedcom/eventTags";
+import { ALL_EVENT_TAGS, eventDisplayLabel, isChangeStampEvent, isOccurrenceFlag, SINGLE_EVENT_TAGS } from "../gedcom/eventTags";
 import { allowsChild, eventTakesText } from "../tools/conformance/allows";
 import { relaAsRole } from "../gedcom/assoc";
 import { contactTagOf } from "../gedcom/address";
@@ -33,6 +34,7 @@ import { NOTE_TAGS } from "../gedcom/builder";
 import { parseName } from "../gedcom/name";
 import { isPointer, looksLikeUrl } from "../gedcom/uri";
 import { linkKey } from "../normalize/links";
+import { recognizeSourceUrl } from "../tools/sourceReshape";
 import { writeVersionOf, type FormatOverrides } from "../normalize/formatOverrides";
 import { conformingXref, xrefConforms } from "../gedcom/xrefShape";
 import { lifespanAnchors, zoneSortKey } from "../review/fields";
@@ -1192,6 +1194,53 @@ function copyCitation(
   const shape = nodeShape(clone);
   if (childrenByTag(container, clone.tag).some((c) => nodeShape(c) === shape)) return;
   insertOrdered(container, clone, order);
+}
+
+/**
+ * A record the merge copies whole — a new person, a grafted family's facts —
+ * with its citations and event links written the way this file cites a page,
+ * as {@link copyCitation} and {@link applyEventSources} write them on a
+ * matched person: a citation naming its page by address goes through
+ * `placeCitation`, an event's own link to a book the main keeps (or a
+ * recognized site) through `placeEventLink`. Anything else stays as copied.
+ *
+ * `clone` is `original` copied by `cloneNodeRemapped` and not yet changed
+ * otherwise, so its children still line up with the original's — the
+ * incoming file's own citation is what names its source and page image.
+ */
+export function placeCopiedEvidence(
+  clone: GedNode,
+  original: GedNode,
+  sourMap: SourXrefMap,
+  records: GedNode[],
+  placement: LinkPlacement,
+): void {
+  const pairs: [GedNode, GedNode][] = [[clone, original]];
+  original.children.forEach((c, i) => {
+    if (ALL_EVENT_TAGS.has(c.tag) && !isChangeStampEvent(c)) pairs.push([clone.children[i], c]);
+  });
+  const reserved = reservedXrefs(sourMap);
+  for (const [out, inc] of pairs) {
+    // Each container's own lines, read before any is moved.
+    const lines = inc.children.map((c, i) => [c, out.children[i]] as const);
+    for (const [incLine, outLine] of lines) {
+      if (incLine.tag === "SOUR") {
+        const page = incomingCitationPage(incLine, placement);
+        if (!page) continue;
+        const at = out.children.indexOf(outLine);
+        out.children.splice(at, 1);
+        if (!placeCitation(out, outLine, page.url, records, placement, reserved, page.source, incomingPageObje(page.url, placement, sourMap))) {
+          out.children.splice(at, 0, outLine);
+        }
+      } else if (out !== clone && EVENT_LINK_TAGS.has(incLine.tag) && incLine.value?.trim() && !incLine.children.length) {
+        const url = incLine.value.trim();
+        // Only a link a source can be named for: any other stays as written.
+        if (!recognizeSourceUrl(url) && !findExistingSource(records, url, undefined, getSourceLookup(records))) continue;
+        out.children.splice(out.children.indexOf(outLine), 1);
+        placeEventLink(out, url, records, placement, reserved);
+      }
+    }
+  }
 }
 
 /** A subtree's tags and values, levels aside — equal for identical citations. */

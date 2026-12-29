@@ -24,6 +24,8 @@ import { dropResearchNotes } from "../gedcom/research";
 import { liftNestedStamps } from "../gedcom/chanCrea";
 import { settleBareVendorTags } from "./bareVendorTags";
 import { reshapeNotes } from "../tools/noteReshape";
+import { normalizeSourceCoverage } from "../tools/sourceReshape/apply";
+import { sourceContentKey } from "../gedcom/source";
 
 const MAX_EXAMPLES = 12;
 
@@ -217,23 +219,52 @@ export function normalizeDataset(
     }
   }
 
+  // A source's coverage in the main's shape — flat vendor `PLAC`/`DATE` or
+  // `DATA > EVEN` — before the date walk below restyles its period. Where the
+  // main's sources state no coverage, an incoming source takes the standard
+  // shape: the file has no habit to copy.
+  // A source the main already keeps, line for line, is left as it is: the
+  // merge recognizes it by its content and cites the main's own record.
+  const newSources = records.filter((r) => {
+    if (r.tag !== "SOUR") return false;
+    const key = profile.sourceKeys && sourceContentKey(r);
+    return !key || !profile.sourceKeys!.has(key);
+  });
+  if (options.sourceCoverage !== false) {
+    const coverage = normalizeSourceCoverage(newSources, profile.sourceCoverage ?? "standard", profile.baptism ?? "BIRT");
+    report.coverageReshaped = coverage.changed;
+    report.coverageExamples = coverage.examples;
+  }
+
+  const restyleDate = (node: GedNode & { value: string }): void => {
+    // A two-digit year ("12.4.89") is a guess the file did not make: widening
+    // it to 1989 here would also hide it from the health check's
+    // "Two-digit years", so it stays as written.
+    const date = parseDate(node.value, sourceOrder);
+    if (date.shortYear) return;
+    const next = formatGedDate(date, profile.date);
+    if (next !== node.value) {
+      record(report.dateExamples, seenDate, node.value, next);
+      report.datesChanged++;
+      node.value = next;
+    }
+  };
+  // A source record's dates (the period its coverage states) follow the
+  // main's date style too; its places and addresses are left as they are.
+  if (options.dates) {
+    walkNodes(newSources, (node) => {
+      if (node.tag === "CHAN" || node.tag === "CREA") return false;
+      if (node.value !== undefined && isDateTag(node.tag)) restyleDate(node as GedNode & { value: string });
+    });
+  }
+
   walkNodes(editable, (node) => {
     // CHAN/CREA change stamps hold the program's own exact dates: never restyle them.
     if (node.tag === "CHAN" || node.tag === "CREA") return false;
     if (node.value === undefined) return;
     if (isDateTag(node.tag)) {
       if (!options.dates) return;
-      // A two-digit year ("12.4.89") is a guess the file did not make: widening
-      // it to 1989 here would also hide it from the health check's
-      // "Two-digit years", so it stays as written.
-      const date = parseDate(node.value, sourceOrder);
-      if (date.shortYear) return;
-      const next = formatGedDate(date, profile.date);
-      if (next !== node.value) {
-        record(report.dateExamples, seenDate, node.value, next);
-        report.datesChanged++;
-        node.value = next;
-      }
+      restyleDate(node as GedNode & { value: string });
     } else if (node.tag === "PLAC" || node.tag === "ADDR") {
       // Place text is left as-is; only tidy whitespace, and do so silently
       // (whitespace fixes are not interesting enough to count or list).
