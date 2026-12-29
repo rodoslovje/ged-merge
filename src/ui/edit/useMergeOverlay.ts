@@ -11,7 +11,7 @@ import { previewRelativeLinks, type PendingRelativeLink } from "../../merge/mate
 import type { MatchResult } from "../../match/types";
 import { linkPlacementFor, previewLinkPlacement } from "../../merge/linkPlacement";
 import { detectPageMediaStyle } from "../../tools/sourceReshape";
-import { familyMergeKeyBases, individualFieldRows, lifespanAnchors, orderedEventTags, zoneSortKey } from "../../review/fields";
+import { familyEventInstances, familyMergeKeyBases, individualFieldRows, lifespanAnchors, orderedEventTags, zoneSortKey, type FamilyEventInstance } from "../../review/fields";
 import { orderingDate } from "../../gedcom/sortDate";
 import { confirmedPeople, EVENT_TEXT_SUBS, findConfirmedDecision, pendingFieldChoices, type CandidateDecision, type FieldChoice } from "../../review/types";
 import { type RecordPatch } from "../historyTypes";
@@ -53,6 +53,10 @@ const EMPTY_MERGE_DATA = Object.freeze({
   mergePersonPreview: {} as PersonMergePreview,
   /** main family id -> what that family's own rows will write. */
   mergeFamilyPreviews: new Map<string, RecordMergePreview>(),
+  /** main family id -> its events paired with the incoming family's, as the
+   *  review pairs them: which `MARR#<n>` key each main instance answers to,
+   *  and the incoming-only instances (see `familyEventInstances`). */
+  mergeFamilyEventInstances: new Map<string, FamilyEventInstance[]>(),
   /** Whether the current person still has a confirmed merge decision. */
   hasMergeDecision: false,
 });
@@ -272,13 +276,17 @@ export function useMergeOverlay({
         : undefined;
       const mergePersonPreview = personMergePreview(person, incoming, (field) => mergePending.get(field));
       const mergeFamilyPreviews = new Map<string, RecordMergePreview>();
+      const mergeFamilyEventInstances = new Map<string, FamilyEventInstance[]>();
       for (const [mainFamId, famKey] of familyKeyBases) {
         const mainFam = dataset.families.get(mainFamId);
         const incFam = compareDataset.families.get(famKey.slice("fam.".length));
-        if (mainFam && incFam) mergeFamilyPreviews.set(mainFamId, familyMergePreview(mainFam, incFam, (field) => mergePending.get(`${famKey}.${field}`)));
+        if (mainFam && incFam) {
+          mergeFamilyPreviews.set(mainFamId, familyMergePreview(mainFam, incFam, (field) => mergePending.get(`${famKey}.${field}`)));
+          mergeFamilyEventInstances.set(mainFamId, familyEventInstances(mainFam, incFam));
+        }
       }
 
-      return { mergeHighlight, mergeIncomingLinks, mergeIncomingSources, mergeIncomingPageImages, mainMergeKeyBases, mainMergeCompareKeys, mainMergeSortKeys, extraMergeEvents, familyMergeKeyBases: familyKeyBases, mergeAdditionalNames, mergePending, mergePersonPreview, mergeFamilyPreviews, hasMergeDecision: true };
+      return { mergeHighlight, mergeIncomingLinks, mergeIncomingSources, mergeIncomingPageImages, mainMergeKeyBases, mainMergeCompareKeys, mainMergeSortKeys, extraMergeEvents, familyMergeKeyBases: familyKeyBases, mergeAdditionalNames, mergePending, mergePersonPreview, mergeFamilyPreviews, mergeFamilyEventInstances, hasMergeDecision: true };
     }
     return EMPTY_MERGE_DATA;
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -473,8 +481,8 @@ export function useMergeOverlay({
    * tell a synthetic vs. genuine match, so it's tracked here instead, reusing
    * `resolvedSessionFields`'s existing per-person reset.
    */
-  const markFamilyTagRetagged = useStableHandler((keyBase: string, newTag: string) => {
-    const key = `${keyBase}.${newTag}.tag`;
+  const markFamilyTagRetagged = useStableHandler((keyBase: string, keySeg: string) => {
+    const key = `${keyBase}.${keySeg}.tag`;
     setResolvedSessionFields((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
   });
   return {

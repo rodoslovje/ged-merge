@@ -1934,7 +1934,6 @@ export const en = {
   "copyEvent.childCount_one": "{{count}} child",
   "copyEvent.childCount_other": "{{count}} children",
   "copyEvent.blocked.duplicate": "already has this event",
-  "copyEvent.blocked.tagTaken": "already has this event type",
   "copyEvent.cancel": "Cancel",
   "copyEvent.confirm_one": "Copy to {{count}} record",
   "copyEvent.confirm_other": "Copy to {{count}} records",

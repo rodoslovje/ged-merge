@@ -1,6 +1,6 @@
 import { todayGedcom } from "../chanCrea";
-import { indiEventNodes } from "../eventTags";
-import { childrenByTag, cloneNode, firstChild, hasChild, nodeFingerprint, removeChildren } from "../node";
+import { famEventNodesByTag, indiEventNodes } from "../eventTags";
+import { childrenByTag, cloneNode, firstChild, nodeFingerprint, removeChildren } from "../node";
 import { isPointer } from "../uri";
 import { NOTE_TAGS } from "../builder";
 import { SORT_DATE_TAGS } from "../sortDate";
@@ -334,9 +334,13 @@ function eventUpdateHasContent(update: EventFieldUpdate): boolean {
  * creating) the event subtree, e.g. `1 BIRT`/`1 MARR` with `2 DATE`/`2 PLAC`/
  * `2 ADDR`/`2 WWW` children. Fields set to `""`/`[]` remove the corresponding
  * lines; an event left with no children and no value is removed entirely.
+ * `existing` is the event to update; when there is none, one is created.
  */
-function setRecordEventField(record: GedNode, tag: string, update: EventFieldUpdate, order: string[], notes?: SharedNoteCtx): GedNode | undefined {
-  let event = firstChild(record, tag);
+function setRecordEventField(
+  record: GedNode, tag: string, update: EventFieldUpdate, order: string[], notes: SharedNoteCtx | undefined,
+  existing: GedNode | undefined,
+): GedNode | undefined {
+  let event = existing;
   const isNewEvent = !event;
   if (!event) {
     if (!eventUpdateHasContent(update)) return undefined;
@@ -355,7 +359,7 @@ function setRecordEventField(record: GedNode, tag: string, update: EventFieldUpd
  * `setRecordEventField`. Returns the event node touched (or created), or
  * `undefined` if there was nothing to set and no event already existed. */
 export function setEventField(indi: Individual, tag: string, update: EventFieldUpdate, notes?: SharedNoteCtx): GedNode | undefined {
-  return setRecordEventField(indi.raw, tag, update, INDI_CHILD_ORDER, notes);
+  return setRecordEventField(indi.raw, tag, update, INDI_CHILD_ORDER, notes, firstChild(indi.raw, tag));
 }
 
 /** Update an individual event at position `index` in `indi.events` (0-based). */
@@ -443,16 +447,13 @@ export function addEventNode(indi: Individual, tag: string): void {
 
 /**
  * Why a record can't take a copy of `source` — `undefined` when it can.
- * `"duplicate"`: it already carries an identical event. `"tagTaken"`: it
- * already has an event with this tag, and this record kind only supports one
- * per tag (families — the editor addresses their events by tag).
+ * `"duplicate"`: it already carries an identical event.
  */
-export type CopyEventBlock = "duplicate" | "tagTaken";
+export type CopyEventBlock = "duplicate";
 
-function copyEventBlock(targetRaw: GedNode, source: GedNode, onePerTag: boolean): CopyEventBlock | undefined {
+function copyEventBlock(targetRaw: GedNode, source: GedNode): CopyEventBlock | undefined {
   const same = childrenByTag(targetRaw, source.tag);
   if (!same.length) return undefined;
-  if (onePerTag) return "tagTaken";
   // `nodeFingerprint` ignores the audit marker, so an event already copied here
   // (and thus stamped "new") still reads as identical to its origin.
   const fp = nodeFingerprint(source);
@@ -461,12 +462,12 @@ function copyEventBlock(targetRaw: GedNode, source: GedNode, onePerTag: boolean)
 
 /** Whether `indi` can take a copy of the individual event `source` — see `CopyEventBlock`. */
 export function individualCopyBlock(indi: Individual, source: GedNode): CopyEventBlock | undefined {
-  return copyEventBlock(indi.raw, source, false);
+  return copyEventBlock(indi.raw, source);
 }
 
 /** Whether `fam` can take a copy of the family event `source` — see `CopyEventBlock`. */
 export function familyCopyBlock(fam: Family, source: GedNode): CopyEventBlock | undefined {
-  return copyEventBlock(fam.raw, source, true);
+  return copyEventBlock(fam.raw, source);
 }
 
 /**
@@ -480,8 +481,8 @@ export function familyCopyBlock(fam: Family, source: GedNode): CopyEventBlock | 
  * Refuses (returns `undefined`) whenever `copyEventBlock` says so, so copying
  * the same event twice can't stack duplicates.
  */
-function copyRecordEvent(targetRaw: GedNode, source: GedNode, order: string[], onePerTag: boolean): GedNode | undefined {
-  if (copyEventBlock(targetRaw, source, onePerTag)) return undefined;
+function copyRecordEvent(targetRaw: GedNode, source: GedNode, order: string[]): GedNode | undefined {
+  if (copyEventBlock(targetRaw, source)) return undefined;
   const copy = cloneNode(source);
   copy.auditStamp = undefined;
   markEventTouched(copy, "new");
@@ -496,44 +497,48 @@ function copyRecordEvent(targetRaw: GedNode, source: GedNode, order: string[], o
 
 /** Copy an individual event onto another individual — see `copyRecordEvent`. */
 export function copyEventToIndividual(indi: Individual, source: GedNode): GedNode | undefined {
-  return copyRecordEvent(indi.raw, source, INDI_CHILD_ORDER, false);
+  return copyRecordEvent(indi.raw, source, INDI_CHILD_ORDER);
 }
 
-/** Copy a family event onto another family — see `copyRecordEvent`. Families
- * hold at most one event per tag (the editor addresses them by tag), so a
- * target that already has one is left alone. */
+/** Copy a family event onto another family — see `copyRecordEvent`. A
+ * family that already has an event of this tag takes the copy beside it (a
+ * civil and a church wedding), unless the two are identical. */
 export function copyEventToFamily(fam: Family, source: GedNode): GedNode | undefined {
-  return copyRecordEvent(fam.raw, source, FAM_CHILD_ORDER, true);
+  return copyRecordEvent(fam.raw, source, FAM_CHILD_ORDER);
 }
 
 /** Update a family event's (e.g. `1 MARR`) date, place, address and/or
- * links — see `setRecordEventField`. */
-export function setFamilyEventField(fam: Family, tag: string, update: EventFieldUpdate, notes?: SharedNoteCtx): void {
-  setRecordEventField(fam.raw, tag, update, FAM_CHILD_ORDER, notes);
+ * links — see `setRecordEventField`. `instance` picks which of the family's
+ * events of `tag` (0-based, file order — the order of `fam.events`); one the
+ * family doesn't have yet is created, after the last event of that tag. */
+export function setFamilyEventField(fam: Family, tag: string, update: EventFieldUpdate, notes?: SharedNoteCtx, instance = 0): void {
+  setRecordEventField(fam.raw, tag, update, FAM_CHILD_ORDER, notes, famEventNodesByTag(fam.raw, tag)[instance]);
 }
 
 /** Change a family event's tag (e.g. turn an Engagement into a Marriage) in
  * place, keeping its position among siblings (see `changeEventTagAtIndex`).
- * No-op if the event doesn't exist, the tag is unchanged, or another event
- * with `newTag` already exists on the family (renaming into it would
- * silently shadow that other event). */
-export function changeFamilyEventTag(fam: Family, oldTag: string, newTag: string): void {
+ * `instance` picks which event of `oldTag` (see `setFamilyEventField`). A
+ * family may hold several events of one tag, so `newTag` being in use already
+ * is no obstacle. No-op if the event doesn't exist or the tag is unchanged. */
+export function changeFamilyEventTag(fam: Family, oldTag: string, newTag: string, instance = 0): void {
   if (oldTag === newTag) return;
-  const eventNode = firstChild(fam.raw, oldTag);
-  if (!eventNode || hasChild(fam.raw, newTag)) return;
+  const eventNode = famEventNodesByTag(fam.raw, oldTag)[instance];
+  if (!eventNode) return;
   eventNode.tag = newTag;
   markEventTouched(eventNode, "changed");
 }
 
-/** Append a new empty family event node for `tag`. */
+/** Append a new empty family event node for `tag` — after the family's last
+ * event of that tag when it has one already (see `insertOrdered`). */
 export function addFamilyEventNode(fam: Family, tag: string): void {
   const event: GedNode = { level: fam.raw.level + 1, tag, children: [] };
   markEventTouched(event, "new");
   insertOrdered(fam.raw, event, FAM_CHILD_ORDER);
 }
 
-/** Remove a family event by tag (e.g. "ENGA", "SEPA", "DIV"). */
-export function removeFamilyEvent(fam: Family, tag: string): void {
-  const i = fam.raw.children.findIndex((c) => c.tag === tag);
-  if (i !== -1) fam.raw.children.splice(i, 1);
+/** Remove a family event (e.g. "ENGA", "SEPA", "DIV") — the `instance`-th of
+ * its tag (see `setFamilyEventField`), not merely the first. */
+export function removeFamilyEvent(fam: Family, tag: string, instance = 0): void {
+  const node = famEventNodesByTag(fam.raw, tag)[instance];
+  if (node) detach(fam.raw, node);
 }
