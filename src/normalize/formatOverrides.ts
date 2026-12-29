@@ -207,6 +207,9 @@ export function applyFormatOverrides(profile: MainProfile, o: FormatOverrides | 
     };
   }
   if (o.privacy) out.privacyStyle = o.privacy;
+  if (o.notes || o.eventNotes) {
+    out.notes = { ...profile.notes, ...(o.notes ? { record: o.notes } : {}), ...(o.eventNotes ? { event: o.eventNotes } : {}) };
+  }
   // A strict target keeps none of a source's 5.5-EL lines.
   if (o.standard) {
     out.sourceTags = { FILN: false, PERI: false };
