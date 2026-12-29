@@ -31,6 +31,19 @@ export interface MainProfile {
    *  a strict target). Incoming ones it does not keep are restated in the
    *  standard's form: the repository link's `CALN`, the `TITL`. */
   sourceTags?: { FILN: boolean; PERI: boolean };
+  /** How the main states what a source covers — flat vendor `PLAC`/`DATE` or
+   *  the spec's `DATA > EVEN` — so an incoming source is restated to match.
+   *  Absent when the main's sources state no coverage: an incoming source is
+   *  then written the standard way. A strict target is always "standard". */
+  sourceCoverage?: "vendor" | "standard";
+  /** Which event the main's baptism-book citations sit on, for the register
+   *  type a restated coverage names (see `normalizeSourceCoverage`). */
+  baptism?: "BIRT" | "BAPM";
+  /** The content keys (`sourceContentKey`) of the main's own source records.
+   *  An incoming source with one of them is the main's source and merges into
+   *  it, so it keeps its shape: restated, it would no longer be recognized as
+   *  the same record and would come across as a second copy. */
+  sourceKeys?: ReadonlySet<string>;
   /** The strict target version, when the main follows one (set from the
    *  target format by `applyFormatOverrides`): the standard form is then
    *  preferred over an extension. Absent in Master file mode. */
@@ -296,7 +309,8 @@ export interface NormalizeOptions {
   /** Rewrite vendor-tag synonyms to their canonical form (`_MILI` → `_MILT`). */
   vendorTags: boolean;
   /** Restate each source's coverage in the house shape — flat vendor
-   *  `PLAC`/`DATE` vs the spec's `DATA > EVEN` (bulk-normalize only). */
+   *  `PLAC`/`DATE` vs the spec's `DATA > EVEN`, the main's (see
+   *  `MainProfile.sourceCoverage`). Runs unless `false`. */
   sourceCoverage?: boolean;
   /** Restate every note in the house shape — a shared `NOTE` record the
    *  referrer points at, or inline text (bulk-normalize only). */

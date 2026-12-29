@@ -11,7 +11,7 @@ import { childrenByTag, childText, firstChild } from "../../gedcom/node";
 import { cleanUrl, parseMatriculaTitle, recognize, type Recognized } from "./urls";
 import { URL_RE } from "../../gedcom/builder";
 import { linkKey } from "../../normalize/links";
-import { buildObjeIndex, isPointer, looksLikeUrl, sourceTitle } from "../../gedcom/source";
+import { buildObjeIndex, countBaptismTarget, isPointer, looksLikeUrl, sourceTitle } from "../../gedcom/source";
 import { FAM_EVENT_TAGS, INDI_EVENT_TAGS } from "../../gedcom/eventTags";
 import { isPrivateNode } from "../../gedcom/private";
 
@@ -100,19 +100,6 @@ export function bookEventTarget(
 export function baptismTargetTag(records: GedNode[]): "BIRT" | "BAPM" {
   // A whole-file count, asked per citation placed: once per state of the file.
   return memoOnContent(records, "baptismTargetTag", () => countBaptismTarget(records));
-}
-
-function countBaptismTarget(records: GedNode[]): "BIRT" | "BAPM" {
-  let birt = 0;
-  let bapm = 0;
-  for (const rec of records) {
-    if (rec.tag !== "INDI") continue;
-    for (const ev of rec.children) {
-      if (ev.tag === "BIRT") birt += childrenByTag(ev, "SOUR").length;
-      else if (ev.tag === "BAPM") bapm += childrenByTag(ev, "SOUR").length;
-    }
-  }
-  return bapm > birt ? "BAPM" : "BIRT";
 }
 
 // ---------------------------------------------------------------------------

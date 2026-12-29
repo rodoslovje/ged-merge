@@ -67,6 +67,8 @@ export function bulkNormalize(
     addressOntoKnownPlace: false,
     // One's own notes — see `NormalizeOptions.keepResearchNotes`.
     keepResearchNotes: true,
+    // Its own pass below, after the health check's repairs.
+    sourceCoverage: false,
   });
   // The health check's own repairs, so a normalized file leaves none of them
   // for the health check to offer. Before the note and coverage shapes, which

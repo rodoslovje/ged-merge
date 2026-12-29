@@ -13,6 +13,7 @@ import { LINK_TAGS, looksLikeUrl } from "../gedcom/builder";
 import { detectPrivacyStyleIfAny } from "../gedcom/private";
 import { keepsSourceTag } from "../gedcom/edit/sources";
 import { firstChild } from "../gedcom/node";
+import { countBaptismTarget, detectSourceCoverage, hasSourceCoverage, sourceContentKey } from "../gedcom/source";
 import type { Dataset, DateOrder, GedNode } from "../gedcom/types";
 import type {
   DateFormatProfile,
@@ -97,8 +98,22 @@ export function inferMainProfile(main: Dataset): MainProfile {
     unknownName: analyzeUnknownNames(main).target,
     privacyStyle: detectPrivacyStyleIfAny(main.records),
     sourceTags: { FILN: keepsSourceTag(main.records, "FILN"), PERI: keepsSourceTag(main.records, "PERI") },
+    sourceCoverage: hasSourceCoverage(main.records) ? detectSourceCoverage(main.records) : undefined,
+    baptism: countBaptismTarget(main.records),
+    sourceKeys: sourceKeysOf(main.records),
     recordLinks: recordLinksOf(main.records),
   };
+}
+
+/** See `MainProfile.sourceKeys`. */
+function sourceKeysOf(records: GedNode[]): Set<string> {
+  const keys = new Set<string>();
+  for (const rec of records) {
+    if (rec.tag !== "SOUR" || !rec.xref) continue;
+    const key = sourceContentKey(rec);
+    if (key) keys.add(key);
+  }
+  return keys;
 }
 
 export function inferDateProfile(values: Values): DateFormatProfile {

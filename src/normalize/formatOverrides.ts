@@ -207,6 +207,8 @@ export function applyFormatOverrides(profile: MainProfile, o: FormatOverrides | 
     };
   }
   if (o.privacy) out.privacyStyle = o.privacy;
+  if (o.sourceCoverage) out.sourceCoverage = o.sourceCoverage;
+  if (o.baptism) out.baptism = o.baptism;
   // A strict target keeps none of a source's 5.5-EL lines.
   if (o.standard) {
     out.sourceTags = { FILN: false, PERI: false };
