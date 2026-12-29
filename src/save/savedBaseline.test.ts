@@ -10,7 +10,8 @@ import { downloadOptions, serializeGedcom } from "../gedcom/serialize";
 import type { Dataset, GedNode } from "../gedcom/types";
 import { decisionKey } from "../review/types";
 import { buildSavePreview, type SavePreviewInput } from "./buildSavePreview";
-import { outputOptions, ownVersion, prepareDownload, type OutputVersion } from "./outputFile";
+import { ownRecords } from "../merge/editSaveRecords";
+import { hasNonConformingXref, outputOptions, ownVersion, prepareDownload, type OutputVersion } from "./outputFile";
 import { adoptSavedBaseline, savedBaseline } from "./savedBaseline";
 
 /**
@@ -200,5 +201,46 @@ describe("adoptSavedBaseline", () => {
 
     expect(main.individuals.get("@I2@")).not.toBe(person);
     expectSameAsFreshParse(main, text);
+  });
+
+  it("same-version strict save with non-conforming xrefs leaves live records untouched until adoptSavedBaseline and updates typed links", () => {
+    const NON_CONFORMING_70 =
+      "0 HEAD\n1 GEDC\n2 VERS 7.0\n" +
+      "0 @i1@ INDI\n1 NAME Janez /Novak/\n1 SEX M\n1 FAMS @f1@\n" +
+      "0 @I2@ INDI\n1 NAME Ana /Kos/\n1 SEX F\n1 FAMS @f1@\n" +
+      "0 @f1@ FAM\n1 HUSB @i1@\n1 WIFE @I2@\n0 TRLR\n";
+    const main = parse(new TextEncoder().encode(NON_CONFORMING_70));
+    const originalText = serializeGedcom(main.records, downloadOptions(main));
+    expect(hasNonConformingXref(main.records, true)).toBe(true);
+
+    // Edit-only preview shares untouched records (@I2@, @f1@) with `main.records`.
+    const snapshot = cloneNode(main.individuals.get("@i1@")!.raw);
+    main.individuals.get("@i1@")!.raw.children.push({ level: 1, tag: "NOTE", value: "edited", children: [] });
+    const editedLiveText = serializeGedcom(main.records, downloadOptions(main));
+    const preview = buildSavePreview({
+      main, mainFileName: "a.ged", compare: undefined, decisions: new Map(), matches: null, importRequests: [],
+      confirmedCount: 0, importCount: 0,
+      changedPersonIds: new Set(["@i1@"]), changedFamilyIds: new Set(), changedRecordIds: new Set(),
+      loadedPersonIds: new Set(main.individuals.keys()), loadedFamilyIds: new Set(main.families.keys()),
+      baseline: captureBaseline(main, () => undefined, () => undefined),
+      personSnapshots: new Map([["@i1@", snapshot]]), familySnapshots: new Map(), recordSnapshots: new Map(),
+      isSortEligible: () => false, isSubstantive: () => true, now: NOW, t: tr,
+    } as SavePreviewInput)!;
+
+    // Mirror handleConfirmSave: ownRecords before prepareDownload when strict renames xrefs.
+    if (hasNonConformingXref(preview.records, true)) ownRecords(preview.records, main.records);
+    prepareDownload(preview.records, main, "7.0", NOW, undefined, true, true);
+    const saved = serializeGedcom(preview.records, outputOptions(main, "7.0"));
+
+    // Live main must NOT have been mutated before adoptSavedBaseline (e.g. if save is cancelled).
+    expect(serializeGedcom(main.records, downloadOptions(main))).toBe(editedLiveText);
+    expect(originalText).not.toBe(editedLiveText);
+
+    // Adopting the saved baseline rebuilds typed projections with the renamed xrefs.
+    adoptSavedBaseline(main, preview.records, "7.0");
+    expect(hasNonConformingXref(main.records, true)).toBe(false);
+    expect(main.individuals.get("@I2@")!.spouseOf).toEqual(["@F1@"]);
+    expect(main.families.get("@F1@")!.husband).toBe("@I1@");
+    expectSameAsFreshParse(main, saved);
   });
 });

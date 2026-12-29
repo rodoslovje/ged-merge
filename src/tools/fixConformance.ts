@@ -7,7 +7,7 @@ import { dropTitleBesideFileTitle, fileFormOf, hangMediaLinesUnderFile, linkTitl
 import { hangAgencyUnderData, keepsSourceTag, rebuildFamily, rebuildIndividual, settleSourceFields } from "../gedcom/edit";
 import type { FormatOverrides } from "../normalize/formatOverrides";
 import { untypedEvents, upgradeExtensions } from "../normalize/migrate";
-import { type RecordPatch } from "../ui/historyTypes";
+import { coalescePatches, type RecordPatch } from "../ui/historyTypes";
 import { fixableConformance, isSmartMatchEven, isStrayCitationPage, nodeAtPath, tableFor, type ConformanceIssue } from "./conformance/conformance";
 import { applyPassSafely, type PassJournal } from "./passSafety";
 import { removeCustomTag, removeMisplacedTag, renameXref } from "./recordRewrite";
@@ -637,7 +637,7 @@ export function fixConformance(
       }
     }
   });
-  return patches;
+  return coalescePatches(patches);
 }
 
 /** The file's declared version is 7.0 — the stamps pass writes `CREA`

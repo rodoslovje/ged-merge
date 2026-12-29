@@ -61,14 +61,16 @@ export function noteChangePatches(
   changes: SharedNoteChange[],
   owner: { kind: "individual" | "family"; id: string },
 ): RecordPatch[] {
-  return changes.map((c) => ({
-    type: "record" as const,
-    id: c.xref,
-    before: c.before,
-    after: c.after,
-    ...(c.index !== undefined ? { index: c.index } : {}),
-    owner,
-  }));
+  return coalescePatches(
+    changes.map((c) => ({
+      type: "record" as const,
+      id: c.xref,
+      before: c.before,
+      after: c.after,
+      ...(c.index !== undefined ? { index: c.index } : {}),
+      owner,
+    })),
+  );
 }
 
 export interface RecordSnapshots {
@@ -149,7 +151,7 @@ export function coalescePatches(patches: RecordPatch[]): RecordPatch[] {
       merged.push(copy);
     }
   }
-  return merged;
+  return merged.filter((p) => p.before !== null || p.after !== null);
 }
 
 /**
@@ -158,11 +160,14 @@ export function coalescePatches(patches: RecordPatch[]): RecordPatch[] {
  * left in a batch it falsely marks its record dirty, lands a CHAN stamp on an
  * untouched record at save time, and makes the file disagree with its own
  * change report. Creation (`before: null`) and deletion (`after: null`)
- * patches always stand.
+ * patches always stand; a cancelled creation (`before: null, after: null`) is
+ * dropped.
  */
 export function dropNoopPatches(patches: RecordPatch[]): RecordPatch[] {
   return patches.filter(
-    (p) => !(p.before && p.after && JSON.stringify(p.before) === JSON.stringify(p.after)),
+    (p) =>
+      (p.before !== null || p.after !== null) &&
+      !(p.before && p.after && JSON.stringify(p.before) === JSON.stringify(p.after)),
   );
 }
 

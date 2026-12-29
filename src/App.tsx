@@ -23,7 +23,7 @@ import { clearEventAuditStamps, noteCtx, rebuildNoteReferrers, pruneUnreferenced
 import { detectPrivacyStyle, isPrivateNode, setPrivateFlag } from "./gedcom/private";
 import { hasPendingAdds, pendingAddsSettled } from "./ui/source/pendingAdds";
 import { atEscapeFor, serializeGedcom, serializeGedcomBlob } from "./gedcom/serialize";
-import { declaredVersion, outputOptions, ownVersion, prepareDownload, restatesAs551, type OutputVersion } from "./save/outputFile";
+import { declaredVersion, hasNonConformingXref, outputOptions, ownVersion, prepareDownload, restatesAs551, type OutputVersion } from "./save/outputFile";
 import { formatReport, INDI_HANDLED, mergePlaceFormat, type ImportBranchRequest, type WholeFileImport } from "./merge/merge";
 import { branchImportRecords } from "./merge/branchSize";
 import { wholeFileSummary } from "./merge/wholeFile";
@@ -1064,6 +1064,9 @@ function AppContent() {
     dispatch({ type: "matchesCleared" });
     dispatch({ type: "decisionsCleared" });
     dispatch({ type: "importBranchesCleared" });
+    cancelMergeUndoRaf();
+    releasePendingPatchWait();
+    savePreviewGenRef.current++;
     setPendingEditApply(null);
     setPreview(null);
     setOpenMatches(false);
@@ -1443,6 +1446,15 @@ function AppContent() {
     selectFromPageRef.current({ mainId, compareId });
   }, []);
 
+  const mergeUndoRafRef = useRef<number | null>(null);
+  function cancelMergeUndoRaf() {
+    if (mergeUndoRafRef.current !== null) {
+      cancelAnimationFrame(mergeUndoRafRef.current);
+      mergeUndoRafRef.current = null;
+    }
+  }
+  useEffect(() => () => cancelMergeUndoRaf(), []);
+
   function handleUndo() {
     const entry = undoRedo.undo();
     if (!entry) return;
@@ -1459,7 +1471,9 @@ function AppContent() {
       setSelectedId({ mainId: entry.mainId, compareId: entry.compareId });
       setMode("merge");
       if (entry.patches) setPendingEditApply({ patches: entry.patches, direction: "undo" });
-      requestAnimationFrame(() => {
+      cancelMergeUndoRaf();
+      mergeUndoRafRef.current = requestAnimationFrame(() => {
+        mergeUndoRafRef.current = null;
         dispatch({ type: "decisionsSet", decisions: entry.before });
       });
     }
@@ -1482,7 +1496,9 @@ function AppContent() {
       setSelectedId({ mainId: entry.mainId, compareId: entry.compareId });
       setMode("merge");
       if (entry.patches) setPendingEditApply({ patches: entry.patches, direction: "redo" });
-      requestAnimationFrame(() => {
+      cancelMergeUndoRaf();
+      mergeUndoRafRef.current = requestAnimationFrame(() => {
+        mergeUndoRafRef.current = null;
         dispatch({ type: "decisionsSet", decisions: entry.after });
       });
     }
@@ -1512,6 +1528,7 @@ function AppContent() {
     if (next?.mode !== "edit" || !next.stay) return run();
     // EditView applies the patches a frame later; the cursor stays until it has.
     void withBusyCursor(() => new Promise<void>((resolve) => {
+      releasePendingPatchWait();
       patchesAppliedRef.current = resolve;
       run();
     }));
@@ -1872,7 +1889,7 @@ function AppContent() {
   }
 
   function applyToolPatches(rawPatches: RecordPatch[], mechanical = false): number {
-    const patches = dropNoopPatches(rawPatches);
+    const patches = dropNoopPatches(coalescePatches(rawPatches));
     if (!mainDataset || patches.length === 0) return 0;
     // Edit stays mounted behind Tools, its rows holding the values they last
     // showed: tell it the records changed under it.
@@ -2101,10 +2118,15 @@ function AppContent() {
   // Called by EditView after undo/redo patches have been applied to the dataset.
   // Delegates to useDirtyTracking which handles all the case logic as pure ops.
   const patchesAppliedRef = useRef<(() => void) | null>(null);
+  function releasePendingPatchWait() {
+    patchesAppliedRef.current?.();
+    patchesAppliedRef.current = null;
+  }
+  useEffect(() => () => releasePendingPatchWait(), [mainLoadGen]);
+
   const handlePatchApplied = useCallback(
     (patches: RecordPatch[], direction: "undo" | "redo") => {
-      patchesAppliedRef.current?.();
-      patchesAppliedRef.current = null;
+      releasePendingPatchWait();
       if (!mainDataset) return;
       dirty.onPatchApplied(patches, direction, mainDataset);
       bumpEdit(patches);
@@ -2317,16 +2339,27 @@ function AppContent() {
   // it to the other GEDCOM version: the save converts it.
   const saveWithoutChanges = !!mainDataset && target.strict && target.version !== ownVersion(mainDataset);
 
+  const mainLoadGenRef = useRef(mainLoadGen);
+  mainLoadGenRef.current = mainLoadGen;
+  const savePreviewGenRef = useRef(0);
+
   async function openSavePreview(convertTo?: OutputVersion) {
     if (!mainDataset || main.status !== "loaded") return;
+    const gen = ++savePreviewGenRef.current;
+    const loadGen = mainLoadGenRef.current;
+    const stale = () => gen !== savePreviewGenRef.current || loadGen !== mainLoadGenRef.current;
     // A source added while its page was still being read is written once the
     // page answers: the save waits for it, so the file holds it. The Adds land
     // through state this render cannot see — the save starts over from the
     // next one.
     if (hasPendingAdds()) {
       setReadingSources(true);
-      await pendingAddsSettled();
-      setReadingSources(false);
+      try {
+        await pendingAddsSettled();
+      } finally {
+        if (gen === savePreviewGenRef.current) setReadingSources(false);
+      }
+      if (stale()) return;
       setSaveAfterAdds({ convertTo });
       return;
     }
@@ -2340,7 +2373,7 @@ function AppContent() {
         t("merge.wholeFile.pendingJoin"),
         { stacked: true },
       );
-      if (choice === "cancel") return;
+      if (stale() || choice === "cancel") return;
       wholeFilePendingRef.current = choice === "alt" ? "join" : "new";
     }
     // A strict target format saves in its own version, converting a file
@@ -2356,8 +2389,13 @@ function AppContent() {
       return;
     }
     setReadingSources(true);
-    const read = await readBookPages(next.pendingSourceLookups, fetchPageHtml).catch(() => 0);
-    setReadingSources(false);
+    let read = 0;
+    try {
+      read = await readBookPages(next.pendingSourceLookups, fetchPageHtml).catch(() => 0);
+    } finally {
+      if (gen === savePreviewGenRef.current) setReadingSources(false);
+    }
+    if (stale()) return;
     // Nothing answered — the offline titles the first pass wrote still stand,
     // and building the same preview twice would only cost the user a wait.
     const enriched = read > 0 ? buildSavePreview({ ...savePreviewInput(mainDataset, main.file.fileName), force }) : null;
@@ -2377,7 +2415,7 @@ function AppContent() {
 
   // Feed the live save action + its enabled state to the Ctrl/Cmd+S handler.
   globalShortcutRef.current.save = () => void handleSave();
-  globalShortcutRef.current.canSave = !!lastMainFile && (changedCount > 0 || confirmedCount > 0 || importCount > 0 || saveWithoutChanges);
+  globalShortcutRef.current.canSave = !!lastMainFile && !readingSources && (changedCount > 0 || confirmedCount > 0 || importCount > 0 || saveWithoutChanges);
   globalShortcutRef.current.addPerson = () => requestAddPerson();
   globalShortcutRef.current.researchNote = () => { if (mainDataset) setShowQuickNote(true); };
   globalShortcutRef.current.back = goBackPage;
@@ -2462,9 +2500,12 @@ function AppContent() {
     const restated = restatesAs551(mainDataset.records, version, target.strict);
     const from = restated ? declaredVersion(mainDataset.records)! : ownVersion(mainDataset);
     const author = submitterOf(settings);
-    // A conversion rewrites records all over the file, and an edit-only
-    // preview shares the untouched ones with the live file: take them over.
-    if (from !== version) ownRecords(preview.records, mainDataset.records);
+    // A conversion — or a same-version strict save that renames non-conforming
+    // xrefs — rewrites records all over the file, and an edit-only preview
+    // shares the untouched ones with the live file: take them over first.
+    if (from !== version || (target.strict && hasNonConformingXref(preview.records, version === "7.0"))) {
+      ownRecords(preview.records, mainDataset.records);
+    }
     const { fixes, conversion } = prepareDownload(preview.records, mainDataset, version, undefined, author, true, target.strict);
     for (const fix of fixes) fileNotes.push(t(`preview.fix.${fix}`, { name: submitterName(author) }));
     if (conversion) {
@@ -2615,7 +2656,8 @@ function AppContent() {
   const rebuildPreviewRef = useRef(() => {});
   rebuildPreviewRef.current = () => {
     if (!preview || !mainDataset || main.status !== "loaded") return;
-    setPreview(buildSavePreview(savePreviewInput(mainDataset, main.file.fileName)));
+    const force = !!previewVersion || saveWithoutChanges;
+    setPreview(buildSavePreview({ ...savePreviewInput(mainDataset, main.file.fileName), force }));
   };
   useEffect(() => {
     if (previewRebuild) rebuildPreviewRef.current();

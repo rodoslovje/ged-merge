@@ -205,6 +205,12 @@ function ensureSubmitter(records: GedNode[], head: GedNode, apply: boolean, auth
  * download does this for every record; the health check offers it record by
  * record (`fixConformance`).
  */
+/** Whether any record in `records` carries an xref that `renameXrefs` will
+ *  rewrite for the target version (used to clone shared records first). */
+export function hasNonConformingXref(records: readonly GedNode[], to70: boolean): boolean {
+  return records.some((r) => !!r.xref && !xrefConforms(r.xref, to70));
+}
+
 function renameXrefs(records: GedNode[], to70: boolean, note: (before: string, after: string) => void): void {
   const taken = new Set(records.map((r) => r.xref).filter((x): x is string => !!x));
   const renamed = new Map<string, string>();

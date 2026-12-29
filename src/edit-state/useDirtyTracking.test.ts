@@ -334,6 +334,48 @@ describe("useDirtyTracking", () => {
       expect(h.result.current.baseline.current).toBe(base);
     });
 
+    it("repairs the lazy baseline from patch.before when the first edit mutates the dataset before captureSnapshotsForPush", () => {
+      const queue = idleQueue();
+      const ds = load(BIG);
+      const h = mount(ds);
+      // Idle pass has not run yet. Mutate @I1199@ in place FIRST, just as EditView does.
+      const raw = ds.individuals.get("@I1199@")!.raw;
+      const loadedHash = recordFingerprint(raw);
+      const before = cloneNode(raw);
+      const after = cloneNode(raw);
+      after.children[0].value = "Marija /Kos/";
+      const modifyPatch: RecordPatch = { type: "individual", id: "@I1199@", before, after };
+      // Also create a new shared record @S9@ in place before pushing.
+      const createdNode: GedNode = { level: 0, xref: "@S9@", tag: "SOUR", value: "", children: [{ level: 1, tag: "TITL", value: "New", children: [] }] };
+      const createPatch: RecordPatch = { type: "record", id: "@S9@", before: null, after: createdNode };
+      applyRecordPatches(ds, [modifyPatch, createPatch], "redo");
+      h.result.current.captureSnapshotsForPush([modifyPatch, createPatch]);
+
+      const base = h.result.current.baseline.current;
+      // Modified record must retain its pre-edit hash and label, not the mutated ones.
+      expect(base.get("@I1199@")).toEqual({ hash: loadedHash, kind: "individual", label: "Ana1199 Kos" });
+      // Newly created shared record must not be in the loaded baseline.
+      expect(base.has("@S9@")).toBe(false);
+      // Undoing the creation clears its dirty flag instead of treating it as a removed loaded record.
+      undo(h, ds, [createPatch]);
+      expect(changed(h).records).toEqual([]);
+      while (queue.length) queue.shift()!();
+    });
+
+    it("captures a deleted loaded shared record in the lazy baseline even when removed before captureSnapshotsForPush", () => {
+      idleQueue();
+      const ds = load();
+      const h = mount(ds);
+      const s1 = ds.records.find((r) => r.xref === "@S1@")!;
+      const loadedHash = recordFingerprint(s1);
+      const delPatch: RecordPatch = { type: "record", id: "@S1@", before: cloneNode(s1), after: null, index: ds.records.indexOf(s1) };
+      applyRecordPatches(ds, [delPatch], "redo");
+      h.result.current.captureSnapshotsForPush([delPatch]);
+      expect(h.result.current.baseline.current.get("@S1@")).toEqual({ hash: loadedHash, kind: "record" });
+      expect(h.result.current.recordSnapshots.current.has("@S1@")).toBe(true);
+      expect(changed(h).records).toEqual(["@S1@"]);
+    });
+
     it("a new load drops the pass of the file before it", () => {
       const queue = idleQueue();
       const h = mount(load(BIG));
@@ -369,6 +411,24 @@ describe("useDirtyTracking", () => {
     // Undoing the family edit after the reload lands back on the snapshot: clean.
     undo(h2 as ReturnType<typeof mount>, restored, [fam]);
     expect(changed(h2).families).toEqual([]);
+  });
+
+  it("hydrate excludes session-created shared records from baseline so undo clears them cleanly", () => {
+    const ds = load();
+    const h = mount(ds);
+    const createdNode: GedNode = { level: 0, xref: "@S9@", tag: "SOUR", value: "", children: [{ level: 1, tag: "TITL", value: "Added", children: [] }] };
+    const createPatch: RecordPatch = { type: "record", id: "@S9@", before: null, after: createdNode };
+    applyRecordPatches(ds, [createPatch], "redo");
+    push(h, [createPatch], ds);
+    const saved = structuredClone(h.result.current.serialize());
+
+    const restored = load(FILE);
+    applyRecordPatches(restored, [createPatch], "redo");
+    const h2 = renderHook(() => useDirtyTracking());
+    h2.result.current.hydrate(saved, restored);
+    expect(h2.result.current.ensureBaseline().has("@S9@")).toBe(false);
+    undo(h2 as ReturnType<typeof mount>, restored, [createPatch]);
+    expect(changed(h2).records).toEqual([]);
   });
 
   it("a cache from before the substantive split counts every changed record as substantive", () => {

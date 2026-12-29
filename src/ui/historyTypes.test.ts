@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { applyRecordPatches, coalescePatches, dropNoopPatches, markMechanical, noteChangePatches, snapshotRecords, patchesFromSnapshots, type RecordPatch } from "./historyTypes";
-import { familyMembers, insertRecordAt, noteCtx, removeIndividual, removeNoteRecordIfOrphaned } from "../gedcom/edit";
+import { applyNoteRefs, familyMembers, insertRecordAt, noteCtx, removeIndividual, removeNoteRecordIfOrphaned } from "../gedcom/edit";
+import { fixConformance } from "../tools/fixConformance";
 import { parseGedcom } from "../gedcom/parser";
 import { buildDataset } from "../gedcom/builder";
 import { serializeGedcom } from "../gedcom/serialize";
@@ -266,6 +267,64 @@ describe("deleting a person from a one-sided family", () => {
     removeIndividual(ds, ds.individuals.get("@I1@")!);
     const patches = patchesFromSnapshots(ds, snap);
     expect(patches.map((p) => p.id).sort()).toEqual(["@F1@", "@I1@", "@I3@"]);
+    applyRecordPatches(ds, patches, "undo");
+    expect(serializeGedcom(ds.records)).toBe(before);
+  });
+});
+
+describe("coalescing duplicate patches for safe undo", () => {
+  it("coalesces create+delete in coalescePatches and dropNoopPatches", () => {
+    const patches: RecordPatch[] = [
+      { type: "record", id: "@N1@", before: null, after: rec("NOTE", "@N1@", "tmp") },
+      { type: "record", id: "@N1@", before: rec("NOTE", "@N1@", "tmp"), after: null },
+    ];
+    expect(coalescePatches(patches)).toEqual([]);
+    expect(dropNoopPatches([{ type: "record", id: "@N1@", before: null, after: null }])).toEqual([]);
+  });
+
+  it("noteChangePatches coalesces creating a private shared note so undo removes it without an orphan", () => {
+    const text = [
+      "0 HEAD", "1 GEDC", "2 VERS 5.5.1", "1 CHAR UTF-8",
+      "0 @I1@ INDI", "1 NAME Janez /Novak/", "1 NOTE @N1@",
+      "0 @N1@ NOTE Existing shared note",
+      "0 TRLR", "",
+    ].join("\n");
+    const ds = buildDataset(parseGedcom(new TextEncoder().encode(text).buffer));
+    const before = serializeGedcom(ds.records);
+    const snap = snapshotRecords(ds, ["@I1@"], []);
+    const ctx = noteCtx(ds.records, "5.5.1");
+    applyNoteRefs(ctx, ds.individuals.get("@I1@")!.raw, [
+      { xref: "@N1@", text: "Existing shared note" },
+      { text: "Private shared note", private: true },
+    ], ["NAME", "NOTE"]);
+    const patches = [
+      ...patchesFromSnapshots(ds, snap),
+      ...noteChangePatches(ctx.changes, { kind: "individual", id: "@I1@" }),
+    ];
+    const n2Patches = patches.filter((p) => p.type === "record" && p.id === "@N2@");
+    expect(n2Patches).toHaveLength(1);
+    expect(n2Patches[0].before).toBeNull();
+    applyRecordPatches(ds, patches, "undo");
+    expect(ds.records.some((r) => r.xref === "@N2@")).toBe(false);
+    expect(serializeGedcom(ds.records)).toBe(before);
+  });
+
+  it("fixConformance coalesces multiple sub-pass edits on the same record so undo restores the original", () => {
+    // @I1@ triggers both byRecord (uppercase PEDI value) and stampsPass (nested CHAN under BIRT).
+    const text = [
+      "0 HEAD", "1 GEDC", "2 VERS 5.5.1", "1 CHAR UTF-8",
+      "0 @I1@ INDI", "1 NAME Janez /Novak/",
+      "1 BIRT", "2 DATE 1850", "2 CHAN", "3 DATE 1 JAN 2020",
+      "1 FAMC @F1@", "2 PEDI Adopted",
+      "0 @F1@ FAM", "1 CHIL @I1@",
+      "0 TRLR", "",
+    ].join("\n");
+    const ds = buildDataset(parseGedcom(new TextEncoder().encode(text).buffer));
+    const before = serializeGedcom(ds.records);
+    const patches = fixConformance(ds);
+    const i1Patches = patches.filter((p) => p.id === "@I1@");
+    expect(i1Patches).toHaveLength(1);
+    expect(serializeGedcom(ds.records)).not.toBe(before);
     applyRecordPatches(ds, patches, "undo");
     expect(serializeGedcom(ds.records)).toBe(before);
   });
