@@ -16,7 +16,8 @@ import {
 import { buildObjeIndex, buildSourceIndex, matchesPage, newSourceCitations, fullerSourceOf, sourceContentKey, type ObjeIndex } from "../gedcom/source";
 import { detectPrivacyStyle, isPrivateNode, setPrivateFlag } from "../gedcom/private";
 import { eventDisplayLabel, isChangeStampEvent, isOccurrenceFlag, SINGLE_EVENT_TAGS } from "../gedcom/eventTags";
-import { eventTakesText } from "../tools/conformance/allows";
+import { allowsChild, eventTakesText } from "../tools/conformance/allows";
+import { relaAsRole } from "../gedcom/assoc";
 import { contactTagOf } from "../gedcom/address";
 import type { Dataset, Family, GedcomVersion, GedNode, PersonName, SourceCitation } from "../gedcom/types";
 import { childrenByTag, childText, cloneNode, firstChild, hasChild, nodeFingerprint, removeChildren } from "../gedcom/node";
@@ -438,6 +439,11 @@ export function applyRows(
       applied = applyNamePart(target, incomingRecord, row.key, choice, sourMap, report.customTags);
     } else if (isRecordField(row.key)) {
       applied = applyRecordField(target, incomingRecord, row.key, choice, sourMap, records, INDI_CHILD_ORDER, report.customTags, placement.overrides);
+    } else if (row.isEventHeader && row.eventCompareIdx !== undefined && row.eventCompareIdx >= 0) {
+      // An incoming event no field row brings (`1 DEAT Y`, see
+      // `buildEventRows`); the lines under it follow as for any event the
+      // merge creates.
+      applied = applyBareEvent(target, incomingRecord, row.key.split(".")[0], row.eventCompareIdx, writeVersionOf(placement.overrides), INDI_CHILD_ORDER, newEventNodes);
     } else if (parsed) {
       const { tag, sub } = parsed;
       // The row's own true per-side array positions, not a position parsed
@@ -451,7 +457,7 @@ export function applyRows(
       } else if (sub === "sources") {
         applied = applyEventSources(target, incomingRecord, tag, choice, mainIdx, compareIdx, INDI_CHILD_ORDER, sourMap, records, placement, report.customTags, newEventNodes, row.incomingRecordLinks, placedLinks);
       } else if (sub === "assoc") {
-        applied = applyEventAssociations(target, incomingRecord, tag, choice, mainIdx, compareIdx, INDI_CHILD_ORDER, sourMap, report.customTags, newEventNodes);
+        applied = applyEventAssociations(target, incomingRecord, tag, choice, mainIdx, compareIdx, INDI_CHILD_ORDER, sourMap, report.customTags, writeVersionOf(placement.overrides), newEventNodes);
       } else {
         // Places are already reshaped into the main's layout when the
         // incoming file was loaded, so the raw incoming node can be copied
@@ -984,6 +990,26 @@ export function applyEventValue(
   return false;
 }
 
+/**
+ * Add an incoming event the main lacks and no field row brings — a bare
+ * `1 DEAT Y`, the bare record that the person died — with its line value.
+ * The review marks its group header for it (see `buildEventRows`).
+ */
+export function applyBareEvent(
+  target: GedNode,
+  incomingRecord: GedNode,
+  tag: string,
+  compareIdx: number,
+  version: "5.5.1" | "7.0",
+  order: string[],
+  newEventNodes?: Map<string, GedNode>,
+): boolean {
+  if (!eventsByTag(incomingRecord, tag)[compareIdx]) return false;
+  resolveEventNode(target, tag, -1, compareIdx, order, newEventNodes);
+  applyEventValue(target, incomingRecord, tag, "incoming", -1, compareIdx, version, order, newEventNodes);
+  return true;
+}
+
 /** Apply an event's date/place/address by copying the incoming sub-node. */
 export function applyEventSub(
   target: GedNode,
@@ -1050,6 +1076,11 @@ function takeContactLines(event: GedNode, incEvent: GedNode): boolean {
  * them at the end — including the duplicates that appear when both files name
  * the same godparent at the same baptism. Their own citations and notes are
  * shared-record pointers like any other, remapped via `sourMap`.
+ *
+ * A vendor's `_ASSO` — the review shows it like any association — comes too:
+ * as the standard `ASSO` where the main's `version` has one under this event
+ * (7.0), reshaped to it, and as itself where it has none (5.5.1 keeps its
+ * associations on the person record alone).
  */
 export function applyEventAssociations(
   target: GedNode,
@@ -1061,20 +1092,44 @@ export function applyEventAssociations(
   order: string[],
   sourMap: SourXrefMap,
   customTags: Record<string, CustomTagNode[]>,
+  version: "5.5.1" | "7.0",
   newEventNodes?: Map<string, GedNode>,
 ): boolean {
   const incEvent = compareIdx >= 0 ? eventsByTag(incomingRecord, tag)[compareIdx] : undefined;
-  const incAssocs = incEvent ? childrenByTag(incEvent, "ASSO") : [];
+  const incAssocs = incEvent ? childrenByTag(incEvent, ASSOC_TAGS) : [];
   if (!incAssocs.length) return false;
   const event = resolveEventNode(target, tag, mainIdx, compareIdx, order, newEventNodes);
-  if (choice !== "both") removeChildren(event, "ASSO");
+  if (choice !== "both") removeChildren(event, ASSOC_TAGS);
+  const standard = allowsChild(version, [target.tag, tag], "ASSO");
   for (const assoc of incAssocs) {
     const clone = cloneNodeRemapped(assoc, sourMap);
+    if (clone.tag === "_ASSO" && standard) vendorAssocAsStandard(clone, version);
     collectCustomTags(clone, customTags);
     clone.foreignPointer = true;
     insertOrdered(event, clone, EVENT_CHILD_ORDER);
   }
   return true;
+}
+
+/** An event's association lines: the standard tag and the vendor form. */
+const ASSOC_TAGS = ["ASSO", "_ASSO"] as const;
+
+/**
+ * Turn a copied vendor `_ASSO` into the standard `ASSO` of `version`. A 7.0
+ * association names a person by its `ROLE`: 5.5.1's free-text `RELA` becomes
+ * one, `TYPE INDI` says nothing there, and one naming a family (`TYPE FAM`)
+ * has no 7.0 form and stays the extension it was.
+ */
+function vendorAssocAsStandard(assoc: GedNode, version: "5.5.1" | "7.0"): void {
+  if (version === "7.0") {
+    const type = firstChild(assoc, "TYPE");
+    if (type && type.value?.trim().toUpperCase() !== "INDI") return;
+    if (type) assoc.children = assoc.children.filter((c) => c !== type);
+    const rela = firstChild(assoc, "RELA");
+    if (rela) relaAsRole(rela);
+    else if (!firstChild(assoc, "ROLE")) assoc.children.unshift(newNode("ROLE", "OTHER"));
+  }
+  assoc.tag = "ASSO";
 }
 
 /**

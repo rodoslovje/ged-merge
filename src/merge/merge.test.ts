@@ -1141,15 +1141,15 @@ describe("mergeDecisions — links", () => {
     expect(out).toMatch(/1 BURI\n2 PLAC Kranj\n2 SOUR @S\d+@/);
   });
 
-  it("writes nothing for an event the incoming file records with no detail at all", () => {
-    // The review shows the heading so the reader can see the incoming file
-    // knows the person died, but there is no field to decide and so nothing to
-    // write — the merge leaves the main record as it stands.
+  it("writes an event the incoming file records with no detail at all", () => {
+    // The incoming file knows the person died and the main does not: the
+    // review's heading carries that (it is the only row there is), and the
+    // merge writes the bare event.
     const main = dataset(wrap("0 @I1@ INDI\n1 NAME Janez /Novak/\n1 SEX M\n"));
     const compare = dataset(wrap("0 @P1@ INDI\n1 NAME Janez /Novak/\n1 SEX M\n1 DEAT Y\n"));
     const { records, report } = mergeDecisions(main, compare, confirmed(), NO_MATCHES, tr);
-    expect(serializeGedcom(records)).not.toContain("1 DEAT");
-    expect(report.changes).toHaveLength(0);
+    expect(serializeGedcom(records)).toContain("1 SEX M\n1 DEAT Y\n");
+    expect(report.changes).toHaveLength(1);
   });
 
   it("keeps a recognized link on the record when the event it documents isn't there", () => {
