@@ -21,6 +21,8 @@ import type { PlacedLink } from "./linkPlacement";
 import type { Translate } from "../locales/i18n";
 import { writeVersionOf } from "../normalize/formatOverrides";
 import {
+  applyBareEvent,
+  applyEventAssociations,
   applyEventSources,
   applyEventSub,
   applyEventValue,
@@ -783,6 +785,10 @@ function deferNamingPeople(
 /** Effective non-"main" choice for a row, falling back to `defaultChoice(row)`
  *  (never blindly `"incoming"`, so rows that default to `"both"` — e.g.
  *  `incomingRecordLinks` / `incomingAddsOnly` — never wipe main citations). */
+/** A family event's per-field rows other than its sources: the text
+ *  sub-fields and the people it names (a wedding's witnesses). */
+const FAM_EVENT_ROW_SUBS = [...FAM_EVENT_TEXT_SUBS, "assoc"] as const;
+
 function rowChoice(rows: Row[], fields: Record<string, FieldChoice>, key: string): FieldChoice | undefined {
   const row = rows.find((r) => r.key === key);
   if (!row || row.state === "agree" || row.state === "main-only") return undefined;
@@ -900,7 +906,7 @@ export function applyIndividualFamilies(
       const raw = rowChoice(rows, fields, `${famKey}.MARR.${sub}`);
       return raw ? effectiveEventSubChoice(sub, raw) : undefined;
     };
-    const EVENT_SUBS = [...FAM_EVENT_TEXT_SUBS, "sources"] as const;
+    const EVENT_SUBS = [...FAM_EVENT_ROW_SUBS, "sources", "header"] as const;
     const wantFamEvent = EDITABLE_FAM_EVENT_TAGS.some((etag) =>
       EVENT_SUBS.some((s) => wantsIncoming(rows, fields, `${famKey}.${etag}.${s}`)),
     );
@@ -944,17 +950,32 @@ export function applyIndividualFamilies(
       return true;
     };
 
+    // An incoming event no field row brings (`1 MARR Y`, see
+    // `buildFamilyRows`): the event itself. Not when the family has one by now
+    // — the other spouse's pass may already have brought it.
+    for (const etag of EDITABLE_FAM_EVENT_TAGS) {
+      const headerKey = `${famKey}.${etag}.header`;
+      if (!wantsIncoming(rows, fields, headerKey) || firstChild(famNode, etag)) continue;
+      if (applyBareEvent(famNode, incFam.raw, etag, 0, writeVersionOf(ctx.linkPlacement.overrides), FAM_CHILD_ORDER, new Map())) {
+        const label = rows.find((r) => r.key === headerKey)?.label ?? familyEventLabel(etag, ctx.t);
+        ctx.report.changes.push({ recordId: famRecordId, field: label, from: "", to: "", action: "incoming", unedited: true });
+        ctx.touched.add(famRecordId);
+      }
+    }
+
     const marrEntries: EventSubEdit[] = [];
     // The shared list: a sub-field with no tag of its own (the event's line
     // value) or no row on a marriage (an ordinance's temple) is skipped below.
-    for (const sub of FAM_EVENT_TEXT_SUBS) {
+    for (const sub of FAM_EVENT_ROW_SUBS) {
       const choice = marriageChoice(sub);
       if (!choice || standsDown(`${famKey}.MARR.${sub}`, choice)) continue;
       const subTag = SUB_TAG[sub];
-      if (!subTag) continue;
+      if (!subTag && sub !== "assoc") continue;
       const rowKey = `${famKey}.MARR.${sub}`;
       const row = rows.find((r) => r.key === rowKey);
-      const applied = applyEventSub(famNode, incFam.raw, "MARR", subTag, choice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.report.customTags);
+      const applied = sub === "assoc"
+        ? applyEventAssociations(famNode, incFam.raw, "MARR", choice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.report.customTags, writeVersionOf(ctx.linkPlacement.overrides))
+        : applyEventSub(famNode, incFam.raw, "MARR", subTag, choice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.report.customTags);
       if (applied) {
         marrEntries.push({ sub, field: ctx.t(SUB_LABEL_KEY[sub]), from: row?.main ?? "", to: row?.incoming ?? "", action: choice });
         ctx.touched.add(famNode.xref!);
@@ -985,7 +1006,7 @@ export function applyIndividualFamilies(
         (evTag === "EVEN" && incFam.events.find((e) => e.tag === "EVEN")?.type?.trim()) ||
         familyEventLabel(evTag, ctx.t);
       const evEntries: EventSubEdit[] = [];
-      for (const sub of FAM_EVENT_TEXT_SUBS) {
+      for (const sub of FAM_EVENT_ROW_SUBS) {
         const key = `${famKey}.${evTag}.${sub}`;
         const rawChoice = rowChoice(rows, fields, key);
         if (!rawChoice) continue;
@@ -995,6 +1016,8 @@ export function applyIndividualFamilies(
         let applied: boolean;
         if (sub === "value") {
           applied = applyEventValue(famNode, incFam.raw, evTag, choice, 0, 0, writeVersionOf(ctx.linkPlacement.overrides), FAM_CHILD_ORDER);
+        } else if (sub === "assoc") {
+          applied = applyEventAssociations(famNode, incFam.raw, evTag, choice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.report.customTags, writeVersionOf(ctx.linkPlacement.overrides));
         } else {
           const subTag = SUB_TAG[sub];
           if (!subTag) continue;
