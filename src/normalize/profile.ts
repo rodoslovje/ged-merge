@@ -31,6 +31,7 @@ import { walkNodes } from "./walk";
 import { DialectTally, type FileDialect } from "./target";
 import { detectNoteShapesIfAny } from "../tools/noteReshape";
 import { readAddressParts } from "../gedcom/address";
+import { detectMediaHabit } from "../gedcom/media";
 
 /** Whether a node is an ADDR the layout counts: one with a line, or one that
  *  writes the address only in its labelled lines (ADR1, CITY, …). */
@@ -103,6 +104,7 @@ export function inferMainProfile(main: Dataset): MainProfile {
     privacyStyle: detectPrivacyStyle(main.records),
     sourceTags: { FILN: keepsSourceTag(main.records, "FILN"), PERI: keepsSourceTag(main.records, "PERI") },
     recordLinks: recordLinksOf(main.records),
+    mediaMode: detectMediaHabit(main.records),
     notes: detectNoteShapesIfAny(main.records),
     ...dialectFields(dialectTally.dialect(main.records)),
   };

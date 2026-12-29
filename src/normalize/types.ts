@@ -56,6 +56,11 @@ export interface MainProfile {
    *  A level absent takes the other level's shape; both absent (the main
    *  writes no notes), incoming notes keep their own shape. */
   notes?: { record?: "shared" | "inline"; event?: "shared" | "inline" };
+  /** How the main attaches its people's and families' photos — inline
+   *  `OBJE`/`FILE` blocks or links to media records (`detectMediaHabit`), so
+   *  incoming photos are restated the same way. Absent when the main has no
+   *  photos to tell by: the incoming file's shape then passes through. */
+  mediaMode?: "inline" | "shared";
 }
 
 /**
@@ -369,6 +374,10 @@ export interface NormalizeOptions {
   /** GEDCOM version migration (compare → main's version). Defaults to on;
    * it only ever fires when the two declared versions actually differ. */
   version?: boolean;
+  /** Restate the incoming file's photos in the main's shape — inline blocks
+   *  or media records (see `MainProfile.mediaMode`). Defaults to on; the
+   *  bulk-normalize tool turns it off: one's own media stays as written. */
+  mediaShape?: boolean;
   /** Remove software-internal vendor tags (`_UPD`, `_RINS`, `_COLOR*`, …) from
    * INDI/FAM records. Deliberately lossy, so it's opt-in: off at load time,
    * offered as a checkbox in the bulk-normalize tool. */
