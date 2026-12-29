@@ -389,6 +389,9 @@ export async function putDecisions(decisions: GeocodeDecision[]): Promise<void> 
         for (const d of decisions) store.put(d);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
+        // A write refused for want of room aborts on commit and fires only
+        // `abort`; without this the save would wait forever.
+        tx.onabort = () => reject(tx.error);
       }),
   );
 }
@@ -406,6 +409,7 @@ export async function deleteDecisions(keys: readonly string[]): Promise<void> {
         for (const key of keys) store.delete(key);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
       }),
   );
 }

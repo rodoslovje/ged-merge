@@ -38,6 +38,17 @@ const index = (country: "SI" | "HR", ids: string[]): AddressIndex => ({
 const bucket = (country: string, id: string): AddressBucket =>
   ({ key: `${country}:${id}`, name: id, streets: [], posts: [], st: new Int32Array([1]) }) as unknown as AddressBucket;
 
+/** A bare connection to some other database, for reaching the fake's prototypes. */
+const openRaw = () =>
+  new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open("proto-probe");
+    req.onsuccess = () => {
+      req.result.close();
+      resolve(req.result);
+    };
+    req.onerror = () => reject(req.error);
+  });
+
 describe("countries", () => {
   it("round-trips put / get / load / delete", async () => {
     await geoDb.putCountry(country("SI"));
@@ -77,6 +88,30 @@ describe("decisions", () => {
 
     await geoDb.saveDecisions([{ key: "d", status: "historic", ts: 2 }], ["c"]);
     expect([...(await geoDb.loadDecisions()).keys()]).toEqual(["d"]);
+  });
+
+  it("a decision write that aborts on commit settles instead of hanging", async () => {
+    // A quota abort at commit: every request succeeded, so only `abort` fires.
+    // Simulated with a store that issues no requests and a transaction that
+    // aborts before it completes.
+    const proto = Object.getPrototypeOf(await openRaw()) as IDBDatabase;
+    const original = proto.transaction;
+    const spy = vi.spyOn(proto, "transaction").mockImplementation(function (this: IDBDatabase, ...args) {
+      const tx = original.apply(this, args);
+      if (args[1] === "readwrite") {
+        tx.objectStore = (() => ({ put() {}, delete() {} })) as unknown as IDBTransaction["objectStore"];
+        queueMicrotask(() => tx.abort());
+      }
+      return tx;
+    });
+    const close = vi.spyOn(proto, "close");
+    try {
+      await expect(geoDb.saveDecisions([{ key: "a", status: "nomatch", ts: 1 }], ["b"])).resolves.toBeUndefined();
+      expect(close).toHaveBeenCalledTimes(2);
+    } finally {
+      spy.mockRestore();
+      close.mockRestore();
+    }
   });
 
   it("empty batches are no-ops", async () => {

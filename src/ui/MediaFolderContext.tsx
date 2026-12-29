@@ -4,6 +4,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { findInDirectory } from "./mediaLookup";
 import { mediaKindOf, pathSegments } from "./mediaPath";
 import { mediaWarnSuppressed, suppressMediaWarn } from "./mediaPrefs";
+import { MediaUrlCache } from "./mediaUrlCache";
 
 const DB_NAME = "gedmerge";
 const STORE_NAME = "mediaFolder";
@@ -179,10 +180,8 @@ export function MediaFolderProvider({ children }: { children: React.ReactNode })
   const { t } = useTranslation();
   const [folder, setFolder] = useState<FolderState>(null);
   const dbRef = useRef<IDBDatabase | null>(null);
-  // Resolved object URLs, plus negative entries (null) for paths known to be
-  // absent in the current folder — without the latter, every unresolvable file
-  // re-runs the full path probe + recursive basename scan on each lookup.
-  const blobCache = useRef(new Map<string, string | null>());
+  // The current folder's object URLs and known misses.
+  const blobCache = useRef(new MediaUrlCache());
   // Hidden <input webkitdirectory> for Firefox fallback
   const inputRef = useRef<HTMLInputElement | null>(null);
   // App-styled confirm/alert dialog (replaces native window.confirm/alert).
@@ -223,8 +222,7 @@ export function MediaFolderProvider({ children }: { children: React.ReactNode })
   );
 
   function revokeAll() {
-    for (const url of blobCache.current.values()) if (url) URL.revokeObjectURL(url);
-    blobCache.current = new Map();
+    blobCache.current.clear();
   }
 
   // Restore persisted handle on mount (Chrome/Edge; Firefox IDB rejects handles)
@@ -351,20 +349,7 @@ export function MediaFolderProvider({ children }: { children: React.ReactNode })
   );
 
   const resolveFile = useCallback(
-    async (filePath: string): Promise<string | null> => {
-      const cached = blobCache.current.get(filePath);
-      if (cached !== undefined) return cached; // hit, including a known-miss (null)
-
-      const file = await lookupFile(filePath);
-      if (file === undefined) return null;
-      if (!file) {
-        blobCache.current.set(filePath, null); // remember the miss
-        return null;
-      }
-      const url = URL.createObjectURL(file);
-      blobCache.current.set(filePath, url);
-      return url;
-    },
+    (filePath: string): Promise<string | null> => blobCache.current.resolve(filePath, lookupFile),
     [lookupFile],
   );
 
@@ -436,7 +421,7 @@ export function MediaFolderProvider({ children }: { children: React.ReactNode })
         return null; // write failed (permission revoked mid-flight, disk error)
       }
       // A stale known-miss for this name would hide the fresh copy.
-      blobCache.current.delete(name);
+      blobCache.current.forget(name);
       return name;
     },
     [folder],

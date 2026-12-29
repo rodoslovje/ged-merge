@@ -360,17 +360,21 @@ export default function MiniPlaceMap({
     if (!map) return;
     const targets = appSettings.allowMapTiles ? queryableOverlays(defaultOverlays) : [];
     if (!targets.length) return;
+    // The GetFeatureInfo round trip can outlive this effect — a popup opened
+    // on a map closed meanwhile would walk destroyed panes.
+    let alive = true;
 
     const onClick = async (e: L.LeafletMouseEvent) => {
       const seq = ++infoSeqRef.current;
       const blocks = await identifyAt(map, targets, e.latlng, (o) => overlayDisplayName(o, t), t);
       // A newer click superseded this one; a click on bare ground stays silent.
-      if (seq !== infoSeqRef.current || !blocks.length) return;
+      if (!alive || seq !== infoSeqRef.current || !blocks.length) return;
       L.popup({ className: "map-info-popup" }).setLatLng(e.latlng).setContent(identifyPopupHtml(blocks)).openOn(map);
     };
 
     map.on("click", onClick);
     return () => {
+      alive = false;
       map.off("click", onClick);
     };
   }, [defaultOverlays, appSettings.allowMapTiles, t]);
