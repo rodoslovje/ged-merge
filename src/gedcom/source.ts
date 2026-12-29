@@ -530,6 +530,21 @@ export function detectSourceCoverage(records: GedNode[]): "vendor" | "standard" 
   return standard > vendor ? "standard" : "vendor";
 }
 
+/** The file's own habit for baptism-book citations: whichever of BIRT/BAPM
+ *  already carries more `SOUR` children (default BIRT). */
+export function countBaptismTarget(records: GedNode[]): "BIRT" | "BAPM" {
+  let birt = 0;
+  let bapm = 0;
+  for (const rec of records) {
+    if (rec.tag !== "INDI") continue;
+    for (const ev of rec.children) {
+      if (ev.tag === "BIRT") birt += childrenByTag(ev, "SOUR").length;
+      else if (ev.tag === "BAPM") bapm += childrenByTag(ev, "SOUR").length;
+    }
+  }
+  return bapm > birt ? "BAPM" : "BIRT";
+}
+
 /**
  * Whether this file states an archive's own identifier as the repository
  * link's call number (`CALN`) — the standard's spot for it — or as the

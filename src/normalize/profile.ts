@@ -10,9 +10,10 @@ import {
 } from "../gedcom/place";
 import { canonicalPlaceToken } from "../match/place";
 import { LINK_TAGS, looksLikeUrl } from "../gedcom/builder";
-import { detectPrivacyStyleIfAny } from "../gedcom/private";
+import { detectPrivacyStyle } from "../gedcom/private";
 import { keepsSourceTag } from "../gedcom/edit/sources";
 import { firstChild } from "../gedcom/node";
+import { countBaptismTarget, detectSourceCoverage, hasSourceCoverage, sourceContentKey } from "../gedcom/source";
 import type { Dataset, DateOrder, GedNode } from "../gedcom/types";
 import type {
   DateFormatProfile,
@@ -28,7 +29,10 @@ import { detectLinkLangs, recordLinksOf } from "./links";
 import { inferNameVariants } from "./nameVariants";
 import { analyzeUnknownNames } from "./unknownName";
 import { walkNodes } from "./walk";
+import { DialectTally, type FileDialect } from "./target";
+import { detectNoteShapesIfAny } from "../tools/noteReshape";
 import { readAddressParts } from "../gedcom/address";
+import { detectMediaHabit } from "../gedcom/media";
 
 /** Whether a node is an ADDR the layout counts: one with a line, or one that
  *  writes the address only in its labelled lines (ADR1, CITY, …). */
@@ -79,7 +83,9 @@ export function inferMainProfile(main: Dataset): MainProfile {
   const placeValues: string[] = [];
   const links: string[] = [];
   let addrCount = 0;
+  const dialectTally = new DialectTally();
   walkNodes(main.records, (node) => {
+    dialectTally.visit(node);
     if (writesAddress(node)) addrCount++;
     if (node.value === undefined) return;
     if (node.tag === "DATE") dateValues.push(node.value);
@@ -95,10 +101,36 @@ export function inferMainProfile(main: Dataset): MainProfile {
     placeFmt: inferPlaceExportFormat(main),
     nameVariants: inferNameVariants(main),
     unknownName: analyzeUnknownNames(main).target,
-    privacyStyle: detectPrivacyStyleIfAny(main.records),
+    // The standard RESN where the main keeps no marker of its own.
+    privacyStyle: detectPrivacyStyle(main.records),
     sourceTags: { FILN: keepsSourceTag(main.records, "FILN"), PERI: keepsSourceTag(main.records, "PERI") },
+    sourceCoverage: hasSourceCoverage(main.records) ? detectSourceCoverage(main.records) : undefined,
+    baptism: countBaptismTarget(main.records),
+    sourceKeys: sourceKeysOf(main.records),
     recordLinks: recordLinksOf(main.records),
+    mediaMode: detectMediaHabit(main.records),
+    notes: detectNoteShapesIfAny(main.records),
+    ...dialectFields(dialectTally.dialect(main.records)),
   };
+}
+
+/** The main's dialect as {@link MainProfile} carries it. */
+function dialectFields(dialect: FileDialect | undefined): Pick<MainProfile, "bareTags" | "nestedStamps"> {
+  return {
+    ...(dialect?.bareTags.length ? { bareTags: dialect.bareTags } : {}),
+    ...(dialect?.nestedStamps ? { nestedStamps: true } : {}),
+  };
+}
+
+/** See `MainProfile.sourceKeys`. */
+function sourceKeysOf(records: GedNode[]): Set<string> {
+  const keys = new Set<string>();
+  for (const rec of records) {
+    if (rec.tag !== "SOUR" || !rec.xref) continue;
+    const key = sourceContentKey(rec);
+    if (key) keys.add(key);
+  }
+  return keys;
 }
 
 export function inferDateProfile(values: Values): DateFormatProfile {

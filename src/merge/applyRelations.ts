@@ -4,6 +4,7 @@ import {
   insertOrdered,
   insertRecord,
   insertRecords,
+  retagFsIds,
 } from "../gedcom/edit";
 import { childrenByTag, firstChild } from "../gedcom/node";
 import { EDITABLE_FAM_EVENT_TAGS, familyEventLabel } from "../gedcom/eventTags";
@@ -37,12 +38,12 @@ import {
   effectiveEventSubChoice,
   linkChanges,
   newNode,
+  placeCopiedEvidence,
   reservedXrefs,
   stripForeignPointers,
   SUB_LABEL_KEY,
   SUB_TAG,
   type EventSubEdit,
-  type EventSubField,
   type LinkPlacement,
   type SourXrefMap,
 } from "./applyFields";
@@ -358,6 +359,11 @@ export function makeContext(
     if (!incIndi) return undefined;
     const newId = allocXref();
     const node = cloneNodeRemapped(incIndi.raw, sourXrefMap);
+    // FamilySearch ids in the tag the main writes them with, not the incoming's.
+    if (linkPlacement.fsIdTag) retagFsIds(node, linkPlacement.fsIdTag);
+    // Its citations and event links in the main's shape, as a matched
+    // person's are written.
+    placeCopiedEvidence(node, incIndi.raw, sourXrefMap, records, linkPlacement);
     collectCustomTags(node, report.customTags);
     node.xref = newId;
     // Drop pointers into the compare file's namespace: family links (re-linked
@@ -857,6 +863,31 @@ export function applyIndividualRelations(
   }
 }
 
+/** One family event group of the review (see {@link familyEventGroups}). */
+interface FamilyEventGroup { base: string; tag: string; keyIdx: number; mainIdx: number; compareIdx: number }
+
+/**
+ * The family events `buildFamilyRows` laid out under `famKey`, in row order:
+ * each group header's key base (`fam.<id>.MARR`, `fam.<id>.MARR#1`), tag,
+ * instance index and the per-side event positions it compared.
+ */
+function familyEventGroups(rows: Row[], famKey: string): FamilyEventGroup[] {
+  const out: FamilyEventGroup[] = [];
+  const prefix = `${famKey}.`;
+  const suffix = ".header";
+  for (const row of rows) {
+    if (!row.isEventHeader || !row.key.startsWith(prefix) || !row.key.endsWith(suffix)) continue;
+    const m = /^([A-Z_][A-Z0-9_]*)(?:#(\d+))?$/.exec(row.key.slice(prefix.length, -suffix.length));
+    if (!m || !(EDITABLE_FAM_EVENT_TAGS as readonly string[]).includes(m[1])) continue;
+    const keyIdx = m[2] ? Number(m[2]) : 0;
+    out.push({
+      base: row.key.slice(0, -suffix.length), tag: m[1], keyIdx,
+      mainIdx: row.eventMainIdx ?? (keyIdx === 0 ? 0 : -1), compareIdx: row.eventCompareIdx ?? 0,
+    });
+  }
+  return out;
+}
+
 /**
  * Stitch a confirmed individual's marriages: spouse, marriage facts, and
  * children. Each incoming family the person belongs to is paired with the
@@ -902,13 +933,14 @@ export function applyIndividualFamilies(
     // Children this family contributes that the user opted to take.
     const famTakenChildren = new Set(incFam.children.filter((id) => takenChildIds.has(id)));
     const takeChildren = famTakenChildren.size > 0;
-    const marriageChoice = (sub: EventSubField): FieldChoice | undefined => {
-      const raw = rowChoice(rows, fields, `${famKey}.MARR.${sub}`);
-      return raw ? effectiveEventSubChoice(sub, raw) : undefined;
-    };
+    // Each family event the review compared, by its group header: a tag the
+    // incoming family records twice (a civil and a church wedding) has a
+    // second group, `MARR#1`, pairing its own events (see
+    // `familyEventInstances`).
+    const famEvents = familyEventGroups(rows, famKey);
     const EVENT_SUBS = [...FAM_EVENT_ROW_SUBS, "sources", "header"] as const;
-    const wantFamEvent = EDITABLE_FAM_EVENT_TAGS.some((etag) =>
-      EVENT_SUBS.some((s) => wantsIncoming(rows, fields, `${famKey}.${etag}.${s}`)),
+    const wantFamEvent = famEvents.some(({ base }) =>
+      EVENT_SUBS.some((s) => wantsIncoming(rows, fields, `${base}.${s}`)),
     );
     const wantFamLinks = wantsIncoming(rows, fields, `${famKey}.links`);
     // A family whose only incoming change is its note or its private flag is
@@ -950,64 +982,38 @@ export function applyIndividualFamilies(
       return true;
     };
 
-    // An incoming event no field row brings (`1 MARR Y`, see
-    // `buildFamilyRows`): the event itself. Not when the family has one by now
-    // — the other spouse's pass may already have brought it.
-    for (const etag of EDITABLE_FAM_EVENT_TAGS) {
-      const headerKey = `${famKey}.${etag}.header`;
-      if (!wantsIncoming(rows, fields, headerKey) || firstChild(famNode, etag)) continue;
-      if (applyBareEvent(famNode, incFam.raw, etag, 0, writeVersionOf(ctx.linkPlacement.overrides), FAM_CHILD_ORDER, new Map())) {
-        const label = rows.find((r) => r.key === headerKey)?.label ?? familyEventLabel(etag, ctx.t);
+    const version = writeVersionOf(ctx.linkPlacement.overrides);
+    // The events this pass creates, by `${tag}:${compareIdx}`, so every row of
+    // one incoming event writes to the one new event (as `applyRows` does).
+    const newEventNodes = new Map<string, GedNode>();
+    for (const { base, tag: evTag, keyIdx, mainIdx: rowMainIdx, compareIdx } of famEvents) {
+      // The first instance writes to the family's first event of the tag, as
+      // it always did — the family the merge writes into may be one the review
+      // did not pair; a later one to the main event the review paired it with.
+      const mainIdx = keyIdx === 0 ? 0 : rowMainIdx;
+      const incEv = compareIdx >= 0 ? incFam.events.filter((e) => e.tag === evTag)[compareIdx] : undefined;
+      // A custom EVEN reports under its own TYPE name ("Civil Partnership"),
+      // matching how the review labels it.
+      const evName = evTag === "MARR" ? ctx.t("event.MARR")
+        : (evTag === "EVEN" && incEv?.type?.trim()) || familyEventLabel(evTag, ctx.t);
+
+      // An incoming event no field row brings (`1 MARR Y`, see
+      // `buildFamilyRows`): the event itself. Not when the family has one by
+      // now — the other spouse's pass may already have brought it.
+      const headerKey = `${base}.header`;
+      if (compareIdx >= 0 && wantsIncoming(rows, fields, headerKey) && !(keyIdx === 0 && firstChild(famNode, evTag))
+          && applyBareEvent(famNode, incFam.raw, evTag, compareIdx, version, FAM_CHILD_ORDER, newEventNodes)) {
+        const label = rows.find((r) => r.key === headerKey)?.label ?? familyEventLabel(evTag, ctx.t);
         ctx.report.changes.push({ recordId: famRecordId, field: label, from: "", to: "", action: "incoming", unedited: true });
         ctx.touched.add(famRecordId);
       }
-    }
 
-    const marrEntries: EventSubEdit[] = [];
-    // The shared list: a sub-field with no tag of its own (the event's line
-    // value) or no row on a marriage (an ordinance's temple) is skipped below.
-    for (const sub of FAM_EVENT_ROW_SUBS) {
-      const choice = marriageChoice(sub);
-      if (!choice || standsDown(`${famKey}.MARR.${sub}`, choice)) continue;
-      const subTag = SUB_TAG[sub];
-      if (!subTag && sub !== "assoc") continue;
-      const rowKey = `${famKey}.MARR.${sub}`;
-      const row = rows.find((r) => r.key === rowKey);
-      const applied = sub === "assoc"
-        ? applyEventAssociations(famNode, incFam.raw, "MARR", choice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.report.customTags, writeVersionOf(ctx.linkPlacement.overrides))
-        : applyEventSub(famNode, incFam.raw, "MARR", subTag, choice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.report.customTags);
-      if (applied) {
-        marrEntries.push({ sub, field: ctx.t(SUB_LABEL_KEY[sub]), from: row?.main ?? "", to: row?.incoming ?? "", action: choice });
-        ctx.touched.add(famNode.xref!);
-      }
-    }
-    ctx.report.changes.push(...combineEventEdits(famNode.xref!, ctx.t("event.MARR"), marrEntries));
-
-    const marrSourcesChoice = marriageChoice("sources");
-    if (marrSourcesChoice && !standsDown(`${famKey}.MARR.sources`, marrSourcesChoice)) {
-      const marrRow = rows.find((r) => r.key === `${famKey}.MARR.sources`);
-      // Links the incoming family kept on the record itself, which the review
-      // has already moved onto this event (see `FieldRow.incomingRecordLinks`).
-      const placedLinks: PlacedLink[] = [];
-      if (applyEventSources(famNode, incFam.raw, "MARR", marrSourcesChoice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.records, ctx.linkPlacement, ctx.report.customTags, undefined, marrRow?.incomingRecordLinks, placedLinks)) {
-        const cited = placedLinks.map((p) => p.citation).filter((c): c is SourceCitation => !!c);
-        const plain = placedLinks.filter((p) => !p.citation).map((p) => p.url);
-        ctx.report.changes.push({ recordId: famNode.xref!, field: ctx.t("field.sources"), from: "", to: "", action: marrSourcesChoice, group: ctx.t("event.MARR"), unedited: marrSourcesChoice === "incoming", sources: [...newSourceCitations(marrRow?.mainSources, marrRow?.incomingSources), ...cited], links: plain.length ? plain : undefined });
-        ctx.touched.add(famNode.xref!);
-      }
-    }
-
-    // Engagement, Separation, Divorce, custom Event, Status — same pattern as
-    // MARR; the value-bearing tags (`_MSTAT Partners`, `1 EVEN <v>`)
-    // additionally carry a `.value` sub. A custom EVEN reports under its own
-    // TYPE name ("Civil Partnership"), matching how the review labels it.
-    for (const evTag of EDITABLE_FAM_EVENT_TAGS.filter((tg) => tg !== "MARR")) {
-      const evName =
-        (evTag === "EVEN" && incFam.events.find((e) => e.tag === "EVEN")?.type?.trim()) ||
-        familyEventLabel(evTag, ctx.t);
+      // The shared list: the `_MSTAT Partners` / `1 EVEN <v>` line value is a
+      // row of its own; a marriage's (`1 MARR Y`) is brought by its header.
       const evEntries: EventSubEdit[] = [];
       for (const sub of FAM_EVENT_ROW_SUBS) {
-        const key = `${famKey}.${evTag}.${sub}`;
+        if (evTag === "MARR" && sub === "value") continue;
+        const key = `${base}.${sub}`;
         const rawChoice = rowChoice(rows, fields, key);
         if (!rawChoice) continue;
         const choice = effectiveEventSubChoice(sub, rawChoice);
@@ -1015,31 +1021,35 @@ export function applyIndividualFamilies(
         const row = rows.find((r) => r.key === key);
         let applied: boolean;
         if (sub === "value") {
-          applied = applyEventValue(famNode, incFam.raw, evTag, choice, 0, 0, writeVersionOf(ctx.linkPlacement.overrides), FAM_CHILD_ORDER);
+          applied = applyEventValue(famNode, incFam.raw, evTag, choice, mainIdx, compareIdx, version, FAM_CHILD_ORDER, newEventNodes);
         } else if (sub === "assoc") {
-          applied = applyEventAssociations(famNode, incFam.raw, evTag, choice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.report.customTags, writeVersionOf(ctx.linkPlacement.overrides));
+          applied = applyEventAssociations(famNode, incFam.raw, evTag, choice, mainIdx, compareIdx, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.report.customTags, version, newEventNodes);
         } else {
           const subTag = SUB_TAG[sub];
           if (!subTag) continue;
-          applied = applyEventSub(famNode, incFam.raw, evTag, subTag, choice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.report.customTags);
+          applied = applyEventSub(famNode, incFam.raw, evTag, subTag, choice, mainIdx, compareIdx, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.report.customTags, newEventNodes);
         }
         if (applied) {
           evEntries.push({ sub, field: ctx.t(SUB_LABEL_KEY[sub]), from: row?.main ?? "", to: row?.incoming ?? "", action: choice });
-          ctx.touched.add(famNode.xref!);
+          ctx.touched.add(famRecordId);
         }
       }
-      ctx.report.changes.push(...combineEventEdits(famNode.xref!, evName, evEntries));
-      const evSourcesKey = `${famKey}.${evTag}.sources`;
+      ctx.report.changes.push(...combineEventEdits(famRecordId, evName, evEntries));
+
+      const evSourcesKey = `${base}.sources`;
       const evSourcesChoice = rowChoice(rows, fields, evSourcesKey);
       if (evSourcesChoice && !standsDown(evSourcesKey, evSourcesChoice)) {
         const choice = evSourcesChoice;
         const evRow = rows.find((r) => r.key === evSourcesKey);
+        // Links the incoming family kept on the record itself, which the
+        // review has already moved onto this event (see
+        // `FieldRow.incomingRecordLinks`).
         const evPlaced: PlacedLink[] = [];
-        if (applyEventSources(famNode, incFam.raw, evTag, choice, 0, 0, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.records, ctx.linkPlacement, ctx.report.customTags, undefined, evRow?.incomingRecordLinks, evPlaced)) {
+        if (applyEventSources(famNode, incFam.raw, evTag, choice, mainIdx, compareIdx, FAM_CHILD_ORDER, ctx.sourXrefMap, ctx.records, ctx.linkPlacement, ctx.report.customTags, newEventNodes, evRow?.incomingRecordLinks, evPlaced)) {
           const cited = evPlaced.map((p) => p.citation).filter((c): c is SourceCitation => !!c);
           const plain = evPlaced.filter((p) => !p.citation).map((p) => p.url);
-          ctx.report.changes.push({ recordId: famNode.xref!, field: ctx.t("field.sources"), from: "", to: "", action: choice, group: evName, unedited: choice === "incoming", sources: [...newSourceCitations(evRow?.mainSources, evRow?.incomingSources), ...cited], links: plain.length ? plain : undefined });
-          ctx.touched.add(famNode.xref!);
+          ctx.report.changes.push({ recordId: famRecordId, field: ctx.t("field.sources"), from: "", to: "", action: choice, group: evName, unedited: choice === "incoming", sources: [...newSourceCitations(evRow?.mainSources, evRow?.incomingSources), ...cited], links: plain.length ? plain : undefined });
+          ctx.touched.add(famRecordId);
         }
       }
     }
@@ -1284,7 +1294,9 @@ const MEMBER_TAGS = new Set(["HUSB", "WIFE", "CHIL"]);
  * no marriage.
  */
 export function copyFamilyFacts(target: GedNode, incFam: import("../gedcom/types").Family, compare: Dataset, ctx: MergeContext): void {
-  const facts = cloneNodeRemapped({ ...incFam.raw, children: incFam.raw.children.filter((c) => !MEMBER_TAGS.has(c.tag)) }, ctx.sourXrefMap);
+  const original = { ...incFam.raw, children: incFam.raw.children.filter((c) => !MEMBER_TAGS.has(c.tag)) };
+  const facts = cloneNodeRemapped(original, ctx.sourXrefMap);
+  placeCopiedEvidence(facts, original, ctx.sourXrefMap, ctx.records, ctx.linkPlacement);
   stripForeignPointers(facts, (xref) => compare.individuals.has(xref) || compare.families.has(xref));
   collectCustomTags(facts, ctx.report.customTags);
   target.children.push(...facts.children);

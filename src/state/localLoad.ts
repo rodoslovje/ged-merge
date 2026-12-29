@@ -135,7 +135,7 @@ export class LocalLoads {
     if (msg.consolidated) {
       const currentCompare = this.lastCompare?.fileName === msg.fileName ? this.lastCompare.dataset : undefined;
       if (!currentCompare) return undefined;
-      consolidateDuplicates(currentCompare, msg.consolidated);
+      consolidateDuplicates(currentCompare, msg.consolidated, msg.consolidatedPlacement);
       // A fresh identity, so everything derived from the compare recomputes.
       return { ...currentCompare };
     }

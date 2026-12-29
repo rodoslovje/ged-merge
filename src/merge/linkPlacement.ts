@@ -1,9 +1,10 @@
-import { RECORD_LINK_EXTENSION } from "../gedcom/edit/records";
+import { preferredFsIdTag, RECORD_LINK_EXTENSION, type FsIdTag } from "../gedcom/edit/records";
 import {
   addObjeToSource,
   attachSourceCitation,
   createMediaRecord,
   createSourceRecord,
+  keepsFlatCoverage,
   keepsSourceTag,
   settleSourceFields,
   sourceWriteVersion,
@@ -99,6 +100,9 @@ export interface LinkPlacement {
    *  before it writes, when the reader has allowed link lookups; each is listed
    *  once, in the order the merge reached them. */
   pendingLookups?: string[];
+  /** The tag the main writes a FamilySearch id with (see `preferredFsIdTag`):
+   *  a merged id and a new person's ids follow it, not the incoming file. */
+  fsIdTag?: FsIdTag;
 }
 
 /** The link-writing questions answered once for a whole merge: how this file
@@ -120,6 +124,7 @@ export function linkPlacementFor(main: Dataset, overrides?: FormatOverrides, com
       sourceCtx: memoOnContent(compare.records, "sourceCtx", () => buildSourceContext(compare.records)),
     },
     pendingLookups: [],
+    fsIdTag: memoOnContent(records, "fsIdTag", () => preferredFsIdTag(main, overrides), overrides?.standard ?? ""),
   };
 }
 
@@ -708,6 +713,11 @@ function mintSource(
   // Read before the record is written: its own FILN must not count as the
   // main file's habit.
   const keepFiln = keepsSourceTag(records, "FILN", placement.overrides);
+  // A source's agency, place and years go flat on the record only in a file
+  // that already writes them so; any other file gets the standard's forms, so
+  // a minted source adds no kind of line the file did not have.
+  const flat = keepsFlatCoverage(records, placement.overrides);
+  const writeStandard = placement.overrides?.standard ?? (flat ? undefined : sourceWriteVersion(placement.overrides));
   const source = createSourceRecord(
     records,
     {
@@ -720,14 +730,14 @@ function mintSource(
       url: placement.citationPage === "url" ? undefined : url,
     },
     reserved,
-    placement.overrides,
+    flat ? placement.overrides : { ...placement.overrides, standard: writeStandard },
   );
   applySiteSourceExtras(records, source, recognized.site, bookUrl, {
     place: fetched?.place ?? p.place,
     dateRange: fetched?.dateRange ?? p.dateRange,
     collection: recognized.collection,
     collectionId: filingNumber,
-  }, { standard: placement.overrides?.standard, sourceCoverage: placement.overrides?.sourceCoverage });
+  }, { standard: writeStandard, sourceCoverage: placement.overrides?.sourceCoverage ?? (flat ? undefined : "standard") });
   // The id settles on the repository link the extras may just have added.
   if (!keepFiln) settleSourceFields(source, sourceWriteVersion(placement.overrides), { PERI: true });
   const objeXref = firstChild(source, "OBJE")?.value;

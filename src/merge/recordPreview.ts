@@ -1,8 +1,7 @@
 import type { ExternalId, Family, GedEvent, Individual, NameTranslation, NegativeAssertion, NoteRef, PersonName, Sex } from "../gedcom/types";
 import type { FieldChoice } from "../review/types";
-import { orderedEventTags } from "../review/fields";
+import { familyEventInstances, familyEventKey, orderedEventTags } from "../review/fields";
 import { BIRTH_TAGS, DEATH_TAGS } from "../gedcom/lifespan";
-import { EDITABLE_FAM_EVENT_TAGS } from "../gedcom/eventTags";
 
 const LIFESPAN_TAGS: readonly string[] = [...BIRTH_TAGS, ...DEATH_TAGS];
 
@@ -32,13 +31,19 @@ export function personCardPreview(main: Individual, incoming: Individual, choice
  */
 export function familyEventsPreview(main: Family, incoming: Family, choiceOf: ChoiceOf): Family {
   let events: GedEvent[] | undefined;
-  for (const incEv of incoming.events) {
-    if (!(EDITABLE_FAM_EVENT_TAGS as readonly string[]).includes(incEv.tag)) continue;
-    const date = choiceOf(`${incEv.tag}.date`) ? incEv.date : undefined;
-    const place = choiceOf(`${incEv.tag}.place`) ? incEv.place : undefined;
+  const byTag = (fam: Family, tag: string) => fam.events.filter((e) => e.tag === tag);
+  // Instance by instance, as the review pairs them: a second incoming
+  // marriage (`MARR#1`) is its own event, never the first one's dates again.
+  for (const inst of familyEventInstances(main, incoming)) {
+    const incEv = inst.compareIdx >= 0 ? byTag(incoming, inst.tag)[inst.compareIdx] : undefined;
+    if (!incEv) continue;
+    const keyBase = familyEventKey(inst.tag, inst.keyIdx);
+    const date = choiceOf(`${keyBase}.date`) ? incEv.date : undefined;
+    const place = choiceOf(`${keyBase}.place`) ? incEv.place : undefined;
     if (!date && !place) continue;
     events ??= [...main.events];
-    const at = events.findIndex((e) => e.tag === incEv.tag);
+    const mainEv = inst.mainIdx >= 0 ? byTag(main, inst.tag)[inst.mainIdx] : undefined;
+    const at = mainEv ? events.indexOf(mainEv) : -1;
     if (at >= 0) events[at] = { ...events[at], ...(date ? { date } : null), ...(place ? { place } : null) };
     else events.push({ ...incEv, date, place });
   }

@@ -13,6 +13,7 @@
 
 import { cropOf, isPointer, objeInfoOf, objeNodesFor, type CropRegion } from "./source";
 import { childrenByTag, firstChild, hasChild } from "./node";
+import { looksLikeUrl } from "./uri";
 import { isPrivateNode } from "./private";
 import type { GedNode } from "./types";
 
@@ -38,6 +39,54 @@ export function detectMediaMode(records: GedNode[], version: "5.5.1" | "7.0"): M
       else if (hasChild(child, "FILE")) inline++;
     }
   }
+  return inline > shared ? "inline" : "shared";
+}
+
+/**
+ * Every photo link (`OBJE`) of a person or family record: on the record
+ * itself, then under its direct-child events — the scope {@link collectMediaRefs}
+ * shows. `SOUR` citations are skipped: their media is the source's page image.
+ */
+export function forEachMediaLink(rec: GedNode, visit: (link: GedNode, container: GedNode) => void): void {
+  for (const child of rec.children) {
+    if (child.tag === "OBJE") visit(child, rec);
+  }
+  for (const event of rec.children) {
+    if (event.tag === "OBJE" || event.tag === "SOUR" || event.children.length === 0) continue;
+    for (const child of event.children) if (child.tag === "OBJE") visit(child, event);
+  }
+}
+
+/** Whether an `OBJE` structure (an inline link or a media record) names
+ *  only local files — a photo, not a web link, which is the link format's. */
+export function holdsLocalFiles(obje: GedNode): boolean {
+  const files = childrenByTag(obje, "FILE");
+  return files.length > 0 && files.every((f) => !!f.value?.trim() && !looksLikeUrl(f.value));
+}
+
+/**
+ * The main's photo habit, for reshaping an incoming file to it: "inline" when
+ * most of its people's and families' local photos are inline blocks, "shared"
+ * when most (or as many) point at a media record, undefined when it has none
+ * to tell by. Unlike {@link detectMediaMode} — the editor's choice, which
+ * must pick one — a file with no photos states no habit. Web links held in
+ * media records are the link format's business and are not counted.
+ */
+export function detectMediaHabit(records: GedNode[]): MediaMode | undefined {
+  const objeNodes = objeNodesFor(records);
+  let inline = 0;
+  let shared = 0;
+  for (const rec of records) {
+    if (rec.tag !== "INDI" && rec.tag !== "FAM") continue;
+    forEachMediaLink(rec, (link) => {
+      const value = link.value?.trim();
+      if (value && isPointer(value)) {
+        const target = objeNodes.get(value);
+        if (target && holdsLocalFiles(target)) shared++;
+      } else if (holdsLocalFiles(link)) inline++;
+    });
+  }
+  if (inline + shared === 0) return undefined;
   return inline > shared ? "inline" : "shared";
 }
 

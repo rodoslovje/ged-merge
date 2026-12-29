@@ -1,5 +1,6 @@
 import type { Dataset, ExternalId, Family, GedDate, GedEvent, Individual, NegativeAssertion, PersonName, Sex, SourceCitation } from "../gedcom/types";
 import { EDITABLE_FAM_EVENT_TAGS, INDI_EVENT_TAG_ORDER, SECONDARY_VALUE_EVENT_TAGS, SINGLE_EVENT_TAGS, VALUE_EVENT_TAGS, eventDisplayLabel, familyEventLabel, isOccurrenceFlag } from "../gedcom/eventTags";
+import { bareTwinOf } from "../gedcom/vendorTags";
 import { sourceCitationKey } from "../gedcom/source";
 import { decomposePlace } from "../gedcom/place";
 import { eventAddressFullText } from "../gedcom/address";
@@ -118,8 +119,9 @@ export function formatFieldLabel(t: Translate, key: string): string {
 
   let tag = key;
   let sub = "";
-  // Handles family event keys: fam.<id>.MARR.date, fam.<id>.ENGA.place, etc.
-  const famEventMatch = /\.([A-Z]+)\.([a-z]+)$/.exec(key);
+  // Handles family event keys: fam.<id>.MARR.date, fam.<id>.MARR#1.date (a
+  // second marriage event), fam.<id>._MSTAT.value, etc.
+  const famEventMatch = /\.([A-Z_][A-Z0-9_]*)(?:#\d+)?\.([a-z]+)$/.exec(key);
   if (famEventMatch) {
     tag = famEventMatch[1];
     sub = famEventMatch[2];
@@ -549,47 +551,53 @@ function buildFamilyRows(
     // own `MARR`, which is exactly where the merge writes it (see
     // `placeRecordLink`). Reviewed there, then, and not on the family's row.
     const famMoved = eventBoundLinks(mFam, gatherLinks(cFam), mainDs, incomingEventTags(cFam));
-    for (const etag of EDITABLE_FAM_EVENT_TAGS) {
-      const mEv = mFam?.events.find((e) => e.tag === etag);
-      const cEv = cFam?.events.find((e) => e.tag === etag);
+    for (const { tag: etag, mainIdx, compareIdx, keyIdx } of familyEventInstances(mFam, cFam)) {
+      const mEv = mainIdx >= 0 ? mFam?.events.filter((e) => e.tag === etag)[mainIdx] : undefined;
+      const cEv = compareIdx >= 0 ? cFam?.events.filter((e) => e.tag === etag)[compareIdx] : undefined;
       if (!mEv && !cEv) continue;
+      // The first instance of a tag keeps the plain `fam.<id>.MARR.<sub>` key
+      // (so decisions saved before repeated family events were reviewed still
+      // apply to it); a later one is `fam.<id>.MARR#<n>.<sub>`.
+      const evKey = familyEventKey(etag, keyIdx);
       // A family `EVEN` gets the same custom-event treatment as on a person:
       // the TYPE is the event's name (header + "Title" sub-row) and its line
       // value compares under the "Value" label.
       const isEven = etag === "EVEN";
       const etagRows: FieldRow[] = [];
-      pushRow(etagRows, `${famKey}.${etag}.type`, isEven ? t("event.colTitle") : t("event.colType"), mEv?.type, cEv?.type);
+      pushRow(etagRows, `${famKey}.${evKey}.type`, isEven ? t("event.colTitle") : t("event.colType"), mEv?.type, cEv?.type);
       if (isEven) {
-        pushRow(etagRows, `${famKey}.${etag}.value`, t("event.colValue"), mEv?.value, cEv?.value);
+        pushRow(etagRows, `${famKey}.${evKey}.value`, t("event.colValue"), mEv?.value, cEv?.value);
       } else if (VALUE_EVENT_TAGS.has(etag)) {
-        pushRow(etagRows, `${famKey}.${etag}.value`, t("event.colValue"),
+        pushRow(etagRows, `${famKey}.${evKey}.value`, t("event.colValue"),
           eventValueText(mEv, isEven), eventValueText(cEv, isEven));
       }
-      pushRow(etagRows, `${famKey}.${etag}.date`, t("event.colDate"), mEv?.date?.raw, cEv?.date?.raw, undefined, phraseTitle(mEv?.date), phraseTitle(cEv?.date));
-      pushRow(etagRows, `${famKey}.${etag}.place`, t("event.colPlace"), mEv?.place?.raw, cEv?.place?.raw, undefined, undefined, cEv?.place?.originalRaw);
-      pushRow(etagRows, `${famKey}.${etag}.addr`, t("event.colAddr"), eventAddressFullText(mEv), eventAddressFullText(cEv), undefined, undefined, cEv?.address?.originalRaw);
-      pushRow(etagRows, `${famKey}.${etag}.husbage`, t("event.husbandAge"), mEv?.husbandAge, cEv?.husbandAge);
-      pushRow(etagRows, `${famKey}.${etag}.wifeage`, t("event.wifeAge"), mEv?.wifeAge, cEv?.wifeAge);
-      pushRow(etagRows, `${famKey}.${etag}.note`, t("event.colNote"), eventNotesText(mEv), eventNotesText(cEv));
+      pushRow(etagRows, `${famKey}.${evKey}.date`, t("event.colDate"), mEv?.date?.raw, cEv?.date?.raw, undefined, phraseTitle(mEv?.date), phraseTitle(cEv?.date));
+      pushRow(etagRows, `${famKey}.${evKey}.place`, t("event.colPlace"), mEv?.place?.raw, cEv?.place?.raw, undefined, undefined, cEv?.place?.originalRaw);
+      pushRow(etagRows, `${famKey}.${evKey}.addr`, t("event.colAddr"), eventAddressFullText(mEv), eventAddressFullText(cEv), undefined, undefined, cEv?.address?.originalRaw);
+      pushRow(etagRows, `${famKey}.${evKey}.husbage`, t("event.husbandAge"), mEv?.husbandAge, cEv?.husbandAge);
+      pushRow(etagRows, `${famKey}.${evKey}.wifeage`, t("event.wifeAge"), mEv?.wifeAge, cEv?.wifeAge);
+      pushRow(etagRows, `${famKey}.${evKey}.note`, t("event.colNote"), eventNotesText(mEv), eventNotesText(cEv));
       // The people the event names — a wedding's witnesses, the officiant.
-      pushRow(etagRows, `${famKey}.${etag}.assoc`, t("assoc.heading"),
+      pushRow(etagRows, `${famKey}.${evKey}.assoc`, t("assoc.heading"),
         associatesText(mEv, mainDs, t), associatesText(cEv, compareDs, t));
-      pushRow(etagRows, `${famKey}.${etag}.agency`, t("event.colAgency"), mEv?.agency, cEv?.agency);
-      pushRow(etagRows, `${famKey}.${etag}.cause`, t("event.colCause"), mEv?.cause, cEv?.cause);
-      pushRow(etagRows, `${famKey}.${etag}.temple`, t("event.colTemple"), mEv?.temple, cEv?.temple);
-      pushRow(etagRows, `${famKey}.${etag}.status`, t("event.colStatus"), mEv?.status, cEv?.status);
-      const movedHere = famMoved.byTag.get(etag) ?? [];
-      pushSourcesRow(etagRows, `${famKey}.${etag}.sources`, t("field.sources"), mEv?.sources, cEv?.sources, mEv?.links,
+      pushRow(etagRows, `${famKey}.${evKey}.agency`, t("event.colAgency"), mEv?.agency, cEv?.agency);
+      pushRow(etagRows, `${famKey}.${evKey}.cause`, t("event.colCause"), mEv?.cause, cEv?.cause);
+      pushRow(etagRows, `${famKey}.${evKey}.temple`, t("event.colTemple"), mEv?.temple, cEv?.temple);
+      pushRow(etagRows, `${famKey}.${evKey}.status`, t("event.colStatus"), mEv?.status, cEv?.status);
+      // Record-level links move onto the first instance, where `placeRecordLink`
+      // writes them.
+      const movedHere = keyIdx === 0 ? famMoved.byTag.get(etag) ?? [] : [];
+      pushSourcesRow(etagRows, `${famKey}.${evKey}.sources`, t("field.sources"), mEv?.sources, cEv?.sources, mEv?.links,
         movedHere.length ? [...(cEv?.links ?? []), ...movedHere] : cEv?.links, mFamPool, cFamPool);
       // Which of them survived as icons — a link the main already cites here
       // reads as agreement and writes nothing.
       const etagSourcesRow = etagRows[etagRows.length - 1];
-      if (movedHere.length && etagSourcesRow?.key === `${famKey}.${etag}.sources`) {
+      if (movedHere.length && etagSourcesRow?.key === `${famKey}.${evKey}.sources`) {
         const carried = (etagSourcesRow.incomingLinkIcons ?? []).filter((url) => movedHere.includes(url));
         if (carried.length) etagSourcesRow.incomingRecordLinks = carried;
       }
       if (showAge) {
-        attachAges(etagRows, `${famKey}.${etag}.date`,
+        attachAges(etagRows, `${famKey}.${evKey}.date`,
           coupleEventAges(mFam, mainDs, mEv, t),
           coupleEventAges(cFam, compareDs, cEv, t));
       }
@@ -602,11 +610,13 @@ function buildFamilyRows(
       // Y`) is brought by its header.
       const bare = !mEv && !!cEv && !etagRows.some((r) => r.state === "incoming-only" && !r.inPlace);
       rows.push({
-        key: `${famKey}.${etag}.header`,
+        key: `${famKey}.${evKey}.header`,
         label: headerType?.trim() || baseLabel,
         labelTitle: isEven ? t("event.customTooltip", { tag: etag }) : undefined,
         main: "", incoming: "", state: bare ? "incoming-only" : "agree", isGroupHeader: true, isEventHeader: true,
+        eventMainIdx: mainIdx, eventCompareIdx: compareIdx,
       });
+      for (const r of etagRows) { r.eventMainIdx = mainIdx; r.eventCompareIdx = compareIdx; }
       rows.push(...etagRows);
     }
 
@@ -1824,6 +1834,48 @@ export function orderedEventTags(
   return instances;
 }
 
+/** One family event the review compares: the tag's `mainIdx`-th event on the
+ *  main family against its `compareIdx`-th on the incoming one (-1: that side
+ *  has none), under the row-key base {@link familyEventKey} gives `keyIdx`. */
+export interface FamilyEventInstance { tag: string; mainIdx: number; compareIdx: number; keyIdx: number }
+
+/**
+ * The family events the review compares, tag by tag in
+ * `EDITABLE_FAM_EVENT_TAGS` order. The first of each tag pairs with the
+ * other side's first, whatever their dates say — as the review always paired
+ * them, so a decision saved on `fam.<id>.MARR.date` keeps meaning that pair.
+ * A tag recorded more than once (a civil and a church wedding, two
+ * residences) pairs its remaining events by date and place, as a person's
+ * repeated events pair (`orderedEventTags`); the unpaired ones stand alone.
+ */
+export function familyEventInstances(
+  main?: { events: GedEvent[] },
+  compare?: { events: GedEvent[] },
+): FamilyEventInstance[] {
+  const out: FamilyEventInstance[] = [];
+  for (const tag of EDITABLE_FAM_EVENT_TAGS) {
+    const m = main?.events.filter((e) => e.tag === tag) ?? [];
+    const c = compare?.events.filter((e) => e.tag === tag) ?? [];
+    if (!m.length && !c.length) continue;
+    out.push({ tag, mainIdx: m.length ? 0 : -1, compareIdx: c.length ? 0 : -1, keyIdx: 0 });
+    if (m.length < 2 && c.length < 2) continue;
+    const pairs = pairEventsByDatePlace(m.slice(1), c.slice(1));
+    const usedM = new Set(pairs.map((p) => p.mi + 1));
+    const usedC = new Set(pairs.map((p) => p.ci + 1));
+    let keyIdx = 1;
+    for (const { mi, ci } of pairs) out.push({ tag, mainIdx: mi + 1, compareIdx: ci + 1, keyIdx: keyIdx++ });
+    for (let mi = 1; mi < m.length; mi++) if (!usedM.has(mi)) out.push({ tag, mainIdx: mi, compareIdx: -1, keyIdx: keyIdx++ });
+    for (let ci = 1; ci < c.length; ci++) if (!usedC.has(ci)) out.push({ tag, mainIdx: -1, compareIdx: ci, keyIdx: keyIdx++ });
+  }
+  return out;
+}
+
+/** The row-key segment of a family event instance: `MARR` for the first,
+ *  `MARR#1`, `MARR#2`, … for the later ones (see {@link familyEventInstances}). */
+export function familyEventKey(tag: string, keyIdx: number): string {
+  return keyIdx ? `${tag}#${keyIdx}` : tag;
+}
+
 /** Birth-adjacent tags that should always sort before any dated event. */
 const BIRTH_ZONE_TAGS = new Set(["BIRT", "BAPM", "CHR", "CHRA", "BLES", "FCOM", "CONF", "BARM", "BASM", "ADOP"]);
 
@@ -1858,7 +1910,7 @@ export function minDeathZoneKey(events: { tag: string; date?: GedDate }[]): numb
  * sorts after any specific date in that year). Other tags pass through.
  */
 export function clampBeforeDeathZone(tag: string, key: number, minDeathKey: number | undefined): number {
-  if (LIFE_ZONE_TAGS.has(tag) && minDeathKey != null && key >= minDeathKey) return minDeathKey - 1;
+  if (LIFE_ZONE_TAGS.has(bareTwinOf(tag) ?? tag) && minDeathKey != null && key >= minDeathKey) return minDeathKey - 1;
   return key;
 }
 

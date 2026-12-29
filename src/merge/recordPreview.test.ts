@@ -156,4 +156,12 @@ describe("familyEventsPreview", () => {
     expect(marr.place).toBeUndefined();
     expect(f.events.find((e) => e.tag === "DIV")?.date?.year).toBe(1790);
   });
+
+  it("previews a second incoming marriage as its own event, not over the first", () => {
+    const twice = dataset(wrap("0 @G1@ FAM\n1 MARR\n2 DATE 7 FEB 1771\n1 MARR\n2 DATE 9 FEB 1771\n2 PLAC Podzemelj\n")).families.get("@G1@")!;
+    const f = familyEventsPreview(fam, twice, pick({ "MARR#1.date": "incoming", "MARR#1.place": "incoming" }));
+    const marrs = f.events.filter((e) => e.tag === "MARR");
+    expect(marrs.map((e) => e.date?.raw)).toEqual(["BEF 1773", "9 FEB 1771"]);
+    expect(marrs[1].place?.raw).toBe("Podzemelj");
+  });
 });

@@ -31,6 +31,19 @@ export interface MainProfile {
    *  a strict target). Incoming ones it does not keep are restated in the
    *  standard's form: the repository link's `CALN`, the `TITL`. */
   sourceTags?: { FILN: boolean; PERI: boolean };
+  /** How the main states what a source covers — flat vendor `PLAC`/`DATE` or
+   *  the spec's `DATA > EVEN` — so an incoming source is restated to match.
+   *  Absent when the main's sources state no coverage: an incoming source is
+   *  then written the standard way. A strict target is always "standard". */
+  sourceCoverage?: "vendor" | "standard";
+  /** Which event the main's baptism-book citations sit on, for the register
+   *  type a restated coverage names (see `normalizeSourceCoverage`). */
+  baptism?: "BIRT" | "BAPM";
+  /** The content keys (`sourceContentKey`) of the main's own source records.
+   *  An incoming source with one of them is the main's source and merges into
+   *  it, so it keeps its shape: restated, it would no longer be recognized as
+   *  the same record and would come across as a second copy. */
+  sourceKeys?: ReadonlySet<string>;
   /** The strict target version, when the main follows one (set from the
    *  target format by `applyFormatOverrides`): the standard form is then
    *  preferred over an extension. Absent in Master file mode. */
@@ -41,6 +54,26 @@ export interface MainProfile {
    *  tag itself (`keep`, its dialect). A strict target writes `_URL` and keeps
    *  nothing bare. Absent: incoming record links pass through unchanged. */
   recordLinks?: { tag: string; keep: readonly string[] };
+  /** The vendor tags the main writes bare, its own dialect (MacFamilyTree's
+   *  `NOBI`, `LATR`…; see `detectDialect`): an incoming one it does not write
+   *  takes its extension form (`extensionFormOf`). A strict target keeps
+   *  none. Absent: the main writes none. */
+  bareTags?: readonly string[];
+  /** The main stamps `CHAN`/`CREA` below its records, the habit of the
+   *  program that wrote it: otherwise the incoming ones are lifted onto
+   *  their record (`liftNestedStamps`), as neither version has them there. */
+  nestedStamps?: boolean;
+  /** How the main writes notes, per level — a record's own and those deeper
+   *  in it (events, names, citations): as shared records the referrer points
+   *  at, or inline. Detected from the file, or the reader's Settings choice.
+   *  A level absent takes the other level's shape; both absent (the main
+   *  writes no notes), incoming notes keep their own shape. */
+  notes?: { record?: "shared" | "inline"; event?: "shared" | "inline" };
+  /** How the main attaches its people's and families' photos — inline
+   *  `OBJE`/`FILE` blocks or links to media records (`detectMediaHabit`), so
+   *  incoming photos are restated the same way. Absent when the main has no
+   *  photos to tell by: the incoming file's shape then passes through. */
+  mediaMode?: "inline" | "shared";
 }
 
 /**
@@ -296,10 +329,12 @@ export interface NormalizeOptions {
   /** Rewrite vendor-tag synonyms to their canonical form (`_MILI` → `_MILT`). */
   vendorTags: boolean;
   /** Restate each source's coverage in the house shape — flat vendor
-   *  `PLAC`/`DATE` vs the spec's `DATA > EVEN` (bulk-normalize only). */
+   *  `PLAC`/`DATE` vs the spec's `DATA > EVEN`, the main's (see
+   *  `MainProfile.sourceCoverage`). Runs unless `false`. */
   sourceCoverage?: boolean;
   /** Restate every note in the house shape — a shared `NOTE` record the
-   *  referrer points at, or inline text (bulk-normalize only). */
+   *  referrer points at, or inline text — as `MainProfile.notes` says. On
+   *  unless false; bulk-normalize runs its own pass after its repairs. */
   noteShape?: boolean;
   /** Run the health check's repairs the target allows (bulk-normalize only;
    *  see `tools/normalizeRepairs`). */
@@ -353,6 +388,10 @@ export interface NormalizeOptions {
   /** GEDCOM version migration (compare → main's version). Defaults to on;
    * it only ever fires when the two declared versions actually differ. */
   version?: boolean;
+  /** Restate the incoming file's photos in the main's shape — inline blocks
+   *  or media records (see `MainProfile.mediaMode`). Defaults to on; the
+   *  bulk-normalize tool turns it off: one's own media stays as written. */
+  mediaShape?: boolean;
   /** Remove software-internal vendor tags (`_UPD`, `_RINS`, `_COLOR*`, …) from
    * INDI/FAM records. Deliberately lossy, so it's opt-in: off at load time,
    * offered as a checkbox in the bulk-normalize tool. */
@@ -395,7 +434,7 @@ export interface NormalizationReport {
   coverageReshaped?: number;
   /** A handful of illustrative coverage changes for display. */
   coverageExamples?: NormChange[];
-  /** Notes moved between shared records and inline text (bulk-normalize only). */
+  /** Notes moved between shared records and inline text. */
   notesReshaped?: number;
   /** A handful of illustrative note-shape changes for display. */
   noteShapeExamples?: NormChange[];

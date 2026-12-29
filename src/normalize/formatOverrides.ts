@@ -207,12 +207,20 @@ export function applyFormatOverrides(profile: MainProfile, o: FormatOverrides | 
     };
   }
   if (o.privacy) out.privacyStyle = o.privacy;
+  if (o.notes || o.eventNotes) {
+    out.notes = { ...profile.notes, ...(o.notes ? { record: o.notes } : {}), ...(o.eventNotes ? { event: o.eventNotes } : {}) };
+  }
+  if (o.sourceCoverage) out.sourceCoverage = o.sourceCoverage;
+  if (o.baptism) out.baptism = o.baptism;
   // A strict target keeps none of a source's 5.5-EL lines.
   if (o.standard) {
     out.sourceTags = { FILN: false, PERI: false };
     out.standard = o.standard;
     // …nor a bare link tag on a person or family record.
     out.recordLinks = { tag: RECORD_LINK_EXTENSION, keep: [] };
+    // …nor a bare vendor tag, nor a stamp below a record.
+    delete out.bareTags;
+    delete out.nestedStamps;
   }
   return out;
 }

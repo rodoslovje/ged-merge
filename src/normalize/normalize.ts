@@ -14,12 +14,18 @@ import { migrateVersion, versionFamily } from "./migrate";
 import { reshapeNameVariants } from "./nameVariants";
 import { reshapeUnknownNames } from "./unknownName";
 import { walkNodes } from "./walk";
+import { inlineMediaToRecords, mediaRecordsToInline } from "./mediaShape";
 import { VENDOR_TAG_ALIASES } from "../gedcom/vendorTags";
 import { normalizeFamilyStatus, normalizePedigree } from "./familyStatus";
 import { normalizePrivacyStyle } from "./privacy";
 import { convertUpdToChan, stripInternalTags } from "./vendorInternal";
 import { settleSourceFields } from "../gedcom/edit/sources";
 import { dropResearchNotes } from "../gedcom/research";
+import { liftNestedStamps } from "../gedcom/chanCrea";
+import { settleBareVendorTags } from "./bareVendorTags";
+import { reshapeNotes } from "../tools/noteReshape";
+import { normalizeSourceCoverage } from "../tools/sourceReshape/apply";
+import { sourceContentKey } from "../gedcom/source";
 
 const MAX_EXAMPLES = 12;
 
@@ -85,6 +91,19 @@ export function normalizeDataset(
   const seenUnknown = new Set<string>();
   const seenVendor = new Set<string>();
 
+  // Photos in the main's shape — inline blocks or media records. A target
+  // in 7.0, which has no inline block, wants records whatever the main's
+  // habit; going inline is a habit of the file's own, never a strict 5.5.1
+  // target's, where both shapes are standard and the incoming one stays.
+  // The extraction runs on the 5.5.1 shape, before a 5.5.1 → 7.0 migration
+  // upgrades the records it makes (and has no inline blocks left to give
+  // records of their own, one per link, instead of one per photo).
+  const mediaTarget = profile.standard ?? versionFamily(profile.version);
+  const mediaShape = options.mediaShape !== false;
+  if (mediaShape && (mediaTarget === "7.0" || profile.mediaMode === "shared")) {
+    inlineMediaToRecords(records);
+  }
+
   // Version migration runs first: it rewrites version-specific *syntax*
   // (5.5.1 `INT`/phrase dates, `NOTE` records vs 7.0 `SNOTE`, …) into the
   // main's spec so the house-style passes below see parseable values. An
@@ -104,6 +123,11 @@ export function normalizeDataset(
     report.versionMigration = { from: compare.version, to: profile.version, changed, examples };
   }
 
+  // The way back runs on the 5.5.1 shape too: after a 7.0 → 5.5.1 migration.
+  if (mediaShape && mediaTarget === "5.5.1" && !profile.standard && profile.mediaMode === "inline") {
+    mediaRecordsToInline(records);
+  }
+
   // Only individuals and families carry the genealogical dates/places/links we
   // reshape. Repositories, sources, the header, etc. are left untouched so their
   // institutional addresses (e.g. an archive's "p.p. 114" P.O. box) and other
@@ -117,12 +141,27 @@ export function normalizeDataset(
   // and children travel unchanged. `preserveVendorTags` exempts the file's own
   // native dialect when the bulk-normalize tool re-renders a file to itself.
   if (options.vendorTags) {
+    // The bare vendor tags the main writes itself (none in a strict target).
+    const keptBare = new Set(profile.standard ? [] : profile.bareTags ?? []);
+    const version = versionFamily(profile.version);
+    // The stamps a program writes on events (MacFamilyTree's `2 CHAN`), where
+    // the main does not, onto their record — before any line below becomes
+    // an extension, whose own lines `liftNestedStamps` leaves alone.
+    if (profile.standard || !profile.nestedStamps) {
+      for (const rec of records) {
+        if (rec.tag === "HEAD") continue;
+        for (const stamp of liftNestedStamps(rec, version === "7.0")) {
+          report.vendorTagsRenamed++;
+          record(report.vendorTagExamples, seenVendor, `${rec.tag}.….${stamp.tag}`, `${rec.tag}.${stamp.tag}`);
+        }
+      }
+    }
     walkNodes(editable, (node) => {
       const canonical = VENDOR_TAG_ALIASES[node.tag];
-      // A strict target writes no bare vendor tag: `_SEPR` stays as it is
+      // No bare vendor tag the main does not write: `_SEPR` stays as it is
       // there rather than becoming `SEPA` (the app reads both alike).
-      const bareInStrict = !!profile.standard && !canonical?.startsWith("_");
-      if (canonical && !bareInStrict && !options.preserveVendorTags?.has(node.tag)) {
+      const foreignBare = !canonical?.startsWith("_") && !keptBare.has(canonical ?? "");
+      if (canonical && !foreignBare && !options.preserveVendorTags?.has(node.tag)) {
         record(report.vendorTagExamples, seenVendor, node.tag, canonical);
         report.vendorTagsRenamed++;
         node.tag = canonical;
@@ -141,8 +180,8 @@ export function normalizeDataset(
       record(report.vendorTagExamples, seenVendor, change.before, change.after);
     }
     // Rewrite privacy markers into the main's dialect (PRIV / _PRIV / RESN) —
-    // over all records, since shared NOTE/OBJE records carry them too. Skipped
-    // when the main has no dialect of its own.
+    // over all records, since shared NOTE/OBJE records carry them too. A main
+    // with no markers of its own gets the standard RESN (see the profile).
     if (profile.privacyStyle) {
       for (const change of normalizePrivacyStyle(records, profile.privacyStyle, versionFamily(profile.version))) {
         report.vendorTagsRenamed++;
@@ -152,7 +191,6 @@ export function normalizeDataset(
     // A source's filing number and periodical (MacFamilyTree's FILN/PERI) in
     // the main's form: kept bare where the main writes them so, else the
     // repository link's call number and the title.
-    const version = versionFamily(profile.version);
     for (const rec of records) {
       if (rec.tag !== "SOUR") continue;
       for (const line of settleSourceFields(rec, version, profile.sourceTags)) {
@@ -161,6 +199,12 @@ export function normalizeDataset(
         const after = profile.sourceTags?.[bare as "FILN" | "PERI"] ? bare : bare === "FILN" ? "REPO.CALN" : "TITL";
         record(report.vendorTagExamples, seenVendor, `SOUR.${line.tag}`, `SOUR.${after}`);
       }
+    }
+    // Every other bare vendor tag the main does not write (MacFamilyTree's
+    // NOBI, LATR, DEED…) in its standard home or as an extension.
+    for (const change of settleBareVendorTags(records, version, keptBare)) {
+      report.vendorTagsRenamed++;
+      record(report.vendorTagExamples, seenVendor, change.before, change.after);
     }
   }
 
@@ -175,23 +219,52 @@ export function normalizeDataset(
     }
   }
 
+  // A source's coverage in the main's shape — flat vendor `PLAC`/`DATE` or
+  // `DATA > EVEN` — before the date walk below restyles its period. Where the
+  // main's sources state no coverage, an incoming source takes the standard
+  // shape: the file has no habit to copy.
+  // A source the main already keeps, line for line, is left as it is: the
+  // merge recognizes it by its content and cites the main's own record.
+  const newSources = records.filter((r) => {
+    if (r.tag !== "SOUR") return false;
+    const key = profile.sourceKeys && sourceContentKey(r);
+    return !key || !profile.sourceKeys!.has(key);
+  });
+  if (options.sourceCoverage !== false) {
+    const coverage = normalizeSourceCoverage(newSources, profile.sourceCoverage ?? "standard", profile.baptism ?? "BIRT");
+    report.coverageReshaped = coverage.changed;
+    report.coverageExamples = coverage.examples;
+  }
+
+  const restyleDate = (node: GedNode & { value: string }): void => {
+    // A two-digit year ("12.4.89") is a guess the file did not make: widening
+    // it to 1989 here would also hide it from the health check's
+    // "Two-digit years", so it stays as written.
+    const date = parseDate(node.value, sourceOrder);
+    if (date.shortYear) return;
+    const next = formatGedDate(date, profile.date);
+    if (next !== node.value) {
+      record(report.dateExamples, seenDate, node.value, next);
+      report.datesChanged++;
+      node.value = next;
+    }
+  };
+  // A source record's dates (the period its coverage states) follow the
+  // main's date style too; its places and addresses are left as they are.
+  if (options.dates) {
+    walkNodes(newSources, (node) => {
+      if (node.tag === "CHAN" || node.tag === "CREA") return false;
+      if (node.value !== undefined && isDateTag(node.tag)) restyleDate(node as GedNode & { value: string });
+    });
+  }
+
   walkNodes(editable, (node) => {
     // CHAN/CREA change stamps hold the program's own exact dates: never restyle them.
     if (node.tag === "CHAN" || node.tag === "CREA") return false;
     if (node.value === undefined) return;
     if (isDateTag(node.tag)) {
       if (!options.dates) return;
-      // A two-digit year ("12.4.89") is a guess the file did not make: widening
-      // it to 1989 here would also hide it from the health check's
-      // "Two-digit years", so it stays as written.
-      const date = parseDate(node.value, sourceOrder);
-      if (date.shortYear) return;
-      const next = formatGedDate(date, profile.date);
-      if (next !== node.value) {
-        record(report.dateExamples, seenDate, node.value, next);
-        report.datesChanged++;
-        node.value = next;
-      }
+      restyleDate(node as GedNode & { value: string });
     } else if (node.tag === "PLAC" || node.tag === "ADDR") {
       // Place text is left as-is; only tidy whitespace, and do so silently
       // (whitespace fixes are not interesting enough to count or list).
@@ -320,7 +393,7 @@ export function normalizeDataset(
   // convention — an inline sub-tag on the primary NAME vs. a separate `TYPE`
   // record — and recase `TYPE` tokens to the main's spelling, so the styles
   // match for comparison/merge and stay consistent in the export. Variants the
-  // main doesn't use are left untouched (never dropped).
+  // main doesn't use take the standard form (never dropped).
   if (options.names) {
     for (const rec of editable) {
       if (rec.tag !== "INDI") continue;
@@ -334,6 +407,18 @@ export function normalizeDataset(
         report.unknownNamesReshaped++;
         record(report.unknownNameExamples, seenUnknown, change.before, change.after);
       }
+    }
+  }
+
+  // Note shape: restate the incoming notes the way the main writes them, so a
+  // Legacy/FTM file's `1 NOTE @N12@` pointers become inline text in a main
+  // that writes notes inline (and the reverse) — before review, so nothing
+  // the merge copies brings a foreign shape or a stray NOTE record along.
+  if (options.noteShape !== false && profile.notes) {
+    const changed = reshapeIncomingNotes(records, profile.notes, versionFamily(profile.version));
+    if (changed.changed) {
+      report.notesReshaped = changed.changed;
+      report.noteShapeExamples = changed.examples;
     }
   }
 
@@ -351,6 +436,40 @@ export function normalizeDataset(
   // matching still knows a CSV-imported compare is a sparse-birth source.
   if (compare.sparseBirthDates) dataset.sparseBirthDates = true;
   return { dataset, report };
+}
+
+/**
+ * {@link reshapeNotes} at both levels, to the main's shape at each. A level
+ * the main writes no notes at takes the other level's shape; with neither,
+ * nothing moves. The pass that lifts notes into records runs before the one
+ * that flattens them: a fresh xref is then allocated while every old note
+ * record is still in place, so none is handed out again — which would also
+ * leave the worker's patch (`normPatch`) unable to line the forests up.
+ * The same target at both levels is one pass over the records.
+ */
+function reshapeIncomingNotes(
+  records: GedNode[],
+  shapes: NonNullable<MainProfile["notes"]>,
+  version: "5.5.1" | "7.0",
+): { changed: number; examples: NormChange[] } {
+  const recordTarget = shapes.record ?? shapes.event;
+  const eventTarget = shapes.event ?? shapes.record;
+  if (!recordTarget || !eventTarget) return { changed: 0, examples: [] };
+  const passes =
+    recordTarget === eventTarget
+      ? [{ target: recordTarget, scope: { record: true, event: true } }]
+      : [
+          { target: recordTarget, scope: { record: true, event: false } },
+          { target: eventTarget, scope: { record: false, event: true } },
+        ].sort((a, b) => (a.target === "shared" ? -1 : 0) - (b.target === "shared" ? -1 : 0));
+  let changed = 0;
+  const examples: NormChange[] = [];
+  for (const { target, scope } of passes) {
+    const r = reshapeNotes(records, target, version, scope);
+    changed += r.changed;
+    for (const ex of r.examples) if (examples.length < MAX_EXAMPLES) examples.push(ex);
+  }
+  return { changed, examples };
 }
 
 /**

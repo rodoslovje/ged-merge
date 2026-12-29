@@ -32,6 +32,16 @@ const VARIANTS: Record<NameVariantKind, VariantSpec> = {
 
 const KINDS = Object.keys(VARIANTS) as NameVariantKind[];
 
+/** Each variant's standard form in both versions: a `NAME` record with its
+ *  `TYPE` (spelled per version by `spellNameType`), and the nickname as the
+ *  `NICK` name part — 7.0's NAME-TYPE has no `nick`. */
+const STANDARD_FORM: Record<NameVariantKind, NameVariantTarget> = {
+  married: { form: "record", type: "married" },
+  birth: { form: "record", type: "birth" },
+  aka: { form: "record", type: "aka" },
+  nick: { form: "tag", tag: "NICK" },
+};
+
 /** Sub-tag order within a NAME node; the variant tags sit with the name parts. */
 const NAME_CHILD_ORDER = ["NPFX", "GIVN", "NICK", "SPFX", "SURN", "_MARNM", "_BIRN", "_AKA", "_AKAN", "NSFX", "TYPE", "NOTE", "SOUR"];
 
@@ -99,8 +109,9 @@ export function reshapeNameVariants(
   if (!primary) return [];
   const changes: NormChange[] = [];
   for (const kind of KINDS) {
-    const target = profile[kind];
-    if (target.form === "none") continue;
+    // A variant the main never writes takes the standard form: the main
+    // copies no habit it does not have (a bare `_MARNM` included).
+    const target = profile[kind].form === "none" ? STANDARD_FORM[kind] : profile[kind];
     // The main's own spelling, unless its version spells the type otherwise
     // (a 7.0 file that writes `aka` still gets `AKA` from the merge).
     if (target.form === "record") toRecord(indi, primary, VARIANTS[kind], spellNameType(target.type!, version), changes);

@@ -3,6 +3,7 @@ import { EVENT_GLYPHS } from "../gedcom/eventTags";
 import { unionMark } from "../gedcom/union";
 import { buildDataset } from "../gedcom/builder";
 import { parseGedcom } from "../gedcom/parser";
+import { serializeGedcom } from "../gedcom/serialize";
 import {
   detectPlaceLayout,
   inferDateProfile,
@@ -273,8 +274,8 @@ describe("normalizeDataset", () => {
     expect(milt?.value).toBe("Gefreiter, k.k. Landsturm");
   });
 
-  it("renames _SEPR to the standard SEPA family event", () => {
-    const profile = inferMainProfile(dataset(MAIN));
+  it("renames _SEPR to SEPA where the main writes SEPA bare", () => {
+    const profile = { ...inferMainProfile(dataset(MAIN)), bareTags: ["SEPA"] };
     const compare = `0 HEAD
 1 CHAR UTF-8
 0 @F1@ FAM
@@ -286,6 +287,9 @@ describe("normalizeDataset", () => {
     const fam = out.families.get("@F1@")!;
     expect(fam.events.some((e) => e.tag === "SEPA")).toBe(true);
     expect(fam.raw.children.some((c) => c.tag === "_SEPR")).toBe(false);
+    // A main that writes no bare SEPA keeps the extension.
+    const { dataset: kept } = normalizeDataset(dataset(compare), inferMainProfile(dataset(MAIN)));
+    expect(kept.families.get("@F1@")!.raw.children.some((c) => c.tag === "_SEPR")).toBe(true);
   });
 
   it("keeps _SEPR in a strict target, where it still reads as a separation", () => {
@@ -564,7 +568,7 @@ describe("normalizeDataset (married-name reshaping)", () => {
     expect(report.nameVariantsReshaped).toBe(1);
   });
 
-  it("leaves married names untouched when the main records none", () => {
+  it("writes married names in the standard record form when the main records none", () => {
     const noneMain = dataset(`0 HEAD
 1 CHAR UTF-8
 0 @I1@ INDI
@@ -579,8 +583,9 @@ describe("normalizeDataset (married-name reshaping)", () => {
 0 TRLR
 `);
     const { dataset: out, report } = normalizeDataset(compare, inferMainProfile(noneMain));
-    expect(out.individuals.get("@I1@")!.names[0].married).toBe("Kovač");
-    expect(report.nameVariantsReshaped).toBe(0);
+    // The main shows no habit, so the standard form, not the incoming `_MARNM`.
+    expect(serializeGedcom(out.records)).toContain("1 NAME Ana /Novak/\n1 NAME /Kovač/\n2 TYPE married\n");
+    expect(report.nameVariantsReshaped).toBe(1);
   });
 });
 

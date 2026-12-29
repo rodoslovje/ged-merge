@@ -92,7 +92,7 @@ describe("family events: ANUL, DIVF, MARC, MARS, RESI, CENS, NCHI", () => {
     expect(serializeGedcom(dataset(text).records)).toBe(text);
   });
 
-  it("imports the incoming family's annulment, residence and child count, leaving its second residence alone", () => {
+  it("imports the incoming family's annulment, residences and child count", () => {
     const main = dataset(wrap(`${people}0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 MARR\n2 DATE 1900\n`));
     const compare = dataset(wrap(`${comparePeople}0 @G1@ FAM\n1 HUSB @P1@\n1 WIFE @P2@\n1 MARR\n2 DATE 1900\n${famBody}`));
     const matches = { individuals: [{ mainId: "@I1@", compareId: "@P1@" }, { mainId: "@I2@", compareId: "@P2@" }] } as never;
@@ -106,8 +106,8 @@ describe("family events: ANUL, DIVF, MARC, MARS, RESI, CENS, NCHI", () => {
     // 5.5.1's RESI takes no text: the address moves into the residence's NOTE.
     expect(fam).toContain("1 RESI\n2 DATE 1901\n2 NOTE Glavni trg 3\n");
     expect(fam).toContain("1 CENS\n2 DATE 1910\n");
-    // One row per tag: the family's second residence is not offered.
-    expect(fam).not.toContain("1911");
+    // The second residence is a group of its own (`RESI#1`) and arrives too.
+    expect(fam).toContain("1 RESI\n2 DATE 1911\n2 PLAC Ljubljana\n");
   });
 
   it("compares a family's events in the review under the couple's own names", () => {

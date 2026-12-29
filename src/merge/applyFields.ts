@@ -4,18 +4,21 @@ import {
   EVENT_CHILD_ORDER,
   EVENT_LINK_TAG,
   getMediaAndSourceCtx,
+  getSourceLookup,
   INDI_CHILD_ORDER,
   insertGrouped,
   insertOrdered,
   insertRecords,
   markEventTouched,
   NAME_CHILD_ORDER,
+  preferredFsIdTag,
   SOUR_TRAILING_TAGS,
   writeNameValue,
+  type FsIdTag,
 } from "../gedcom/edit";
-import { buildObjeIndex, buildSourceIndex, matchesPage, newSourceCitations, fullerSourceOf, sourceContentKey, type ObjeIndex } from "../gedcom/source";
+import { buildObjeIndex, buildSourceIndex, findExistingSource, matchesPage, newSourceCitations, fullerSourceOf, sourceContentKey, type ObjeIndex } from "../gedcom/source";
 import { detectPrivacyStyle, isPrivateNode, setPrivateFlag } from "../gedcom/private";
-import { eventDisplayLabel, isChangeStampEvent, isOccurrenceFlag, SINGLE_EVENT_TAGS } from "../gedcom/eventTags";
+import { ALL_EVENT_TAGS, eventDisplayLabel, isChangeStampEvent, isOccurrenceFlag, SINGLE_EVENT_TAGS } from "../gedcom/eventTags";
 import { allowsChild, eventTakesText } from "../tools/conformance/allows";
 import { relaAsRole } from "../gedcom/assoc";
 import { contactTagOf } from "../gedcom/address";
@@ -31,6 +34,7 @@ import { NOTE_TAGS } from "../gedcom/builder";
 import { parseName } from "../gedcom/name";
 import { isPointer, looksLikeUrl } from "../gedcom/uri";
 import { linkKey } from "../normalize/links";
+import { recognizeSourceUrl } from "../tools/sourceReshape";
 import { writeVersionOf, type FormatOverrides } from "../normalize/formatOverrides";
 import { conformingXref, xrefConforms } from "../gedcom/xrefShape";
 import { lifespanAnchors, zoneSortKey } from "../review/fields";
@@ -438,7 +442,7 @@ export function applyRows(
     if (row.key === "given" || row.key === "surname") {
       applied = applyNamePart(target, incomingRecord, row.key, choice, sourMap, report.customTags);
     } else if (isRecordField(row.key)) {
-      applied = applyRecordField(target, incomingRecord, row.key, choice, sourMap, records, INDI_CHILD_ORDER, report.customTags, placement.overrides);
+      applied = applyRecordField(target, incomingRecord, row.key, choice, sourMap, records, INDI_CHILD_ORDER, report.customTags, placement.overrides, placement.fsIdTag);
     } else if (row.isEventHeader && row.eventCompareIdx !== undefined && row.eventCompareIdx >= 0) {
       // An incoming event no field row brings (`1 DEAT Y`, see
       // `buildEventRows`); the lines under it follow as for any event the
@@ -716,8 +720,9 @@ export function applyNoEvents(target: GedNode, incomingRecord: GedNode, sourMap:
 
 /**
  * Copy the incoming record's FamilySearch id(s) onto the main record,
- * uppercased to the ids' canonical form. New ids are written with the main's
- * own fs-tag dialect when it has one (else the incoming tag), and — like a
+ * uppercased to the ids' canonical form. New ids are written with the
+ * record's own fs-tag dialect when it has one, else the file's (`preferred`,
+ * see `preferredFsIdTag`), never the incoming file's; and — like a
  * carried `_UID` — placed with {@link insertGrouped} so they stay ahead of any
  * trailing CHAN/CREA audit stamps. On a conflict, "incoming" replaces the
  * main's first id in place; "both" keeps both. Ids differing only in case
@@ -730,6 +735,8 @@ export function applyFsIds(
   /** A strict target's version: 7.0 writes `EXID`; 5.5.1, which has no EXID,
    *  keeps the file's extension (else `_FSFTID`), as `preferredFsIdTag` does. */
   standard?: FormatOverrides["standard"],
+  /** The main file's tag for a FamilySearch id (`LinkPlacement.fsIdTag`). */
+  preferred?: FsIdTag,
 ): boolean {
   const incoming = incomingRecord.children.filter((c) => isFsIdNode(c) && c.value?.trim());
   if (!incoming.length) return false;
@@ -739,8 +746,8 @@ export function applyFsIds(
     .map((c) => c.value!.trim().toUpperCase())
     .filter((v, i, a) => !have.has(v) && a.indexOf(v) === i);
   if (!fresh.length) return false;
-  const own = existing[existing.length - 1]?.tag ?? incoming[0].tag;
-  const tag = standard === "7.0" ? "EXID" : standard && own === "EXID" ? "_FSFTID" : own;
+  const own = existing[existing.length - 1]?.tag ?? preferred ?? incoming[0].tag;
+  const tag = standard === "7.0" ? "EXID" : standard && own === "EXID" ? (preferred !== "EXID" && preferred) || "_FSFTID" : own;
   let rest = fresh;
   if (choice !== "both" && existing.length) {
     // In place; a strict target also writes it in its own tag, so a 7.0
@@ -770,7 +777,7 @@ export function applyNameTranslations(target: GedNode, incomingRecord: GedNode):
   for (const c of incName.children) {
     if (!TRANSLATION_TAGS.includes(c.tag) || !c.value?.trim() || have.has(c.value.trim())) continue;
     have.add(c.value.trim());
-    name.children.push(cloneNode(c));
+    name.children.push(cloneNodeRemapped(c, NO_REMAP));
     added = true;
   }
   return added;
@@ -789,7 +796,7 @@ export function applyExids(target: GedNode, incomingRecord: GedNode): boolean {
   for (const node of incomingRecord.children) {
     if (node.tag !== "EXID" || isFsIdNode(node) || !node.value?.trim() || have.has(key(node))) continue;
     have.add(key(node));
-    insertGrouped(target, cloneNode(node), ["CHAN", "CREA"]);
+    insertGrouped(target, cloneNodeRemapped(node, NO_REMAP), ["CHAN", "CREA"]);
     added = true;
   }
   return added;
@@ -1065,7 +1072,7 @@ function takeContactLines(event: GedNode, incEvent: GedNode): boolean {
   const current = event.children.filter(isContact);
   if (current.length === incoming.length && current.every((c, i) => nodeFingerprint(c) === nodeFingerprint(incoming[i]))) return false;
   event.children = event.children.filter((c) => !isContact(c));
-  for (const c of incoming) insertOrdered(event, cloneNode(c), EVENT_CHILD_ORDER);
+  for (const c of incoming) insertOrdered(event, cloneNodeRemapped(c, NO_REMAP), EVENT_CHILD_ORDER);
   return true;
 }
 
@@ -1187,6 +1194,53 @@ function copyCitation(
   const shape = nodeShape(clone);
   if (childrenByTag(container, clone.tag).some((c) => nodeShape(c) === shape)) return;
   insertOrdered(container, clone, order);
+}
+
+/**
+ * A record the merge copies whole — a new person, a grafted family's facts —
+ * with its citations and event links written the way this file cites a page,
+ * as {@link copyCitation} and {@link applyEventSources} write them on a
+ * matched person: a citation naming its page by address goes through
+ * `placeCitation`, an event's own link to a book the main keeps (or a
+ * recognized site) through `placeEventLink`. Anything else stays as copied.
+ *
+ * `clone` is `original` copied by `cloneNodeRemapped` and not yet changed
+ * otherwise, so its children still line up with the original's — the
+ * incoming file's own citation is what names its source and page image.
+ */
+export function placeCopiedEvidence(
+  clone: GedNode,
+  original: GedNode,
+  sourMap: SourXrefMap,
+  records: GedNode[],
+  placement: LinkPlacement,
+): void {
+  const pairs: [GedNode, GedNode][] = [[clone, original]];
+  original.children.forEach((c, i) => {
+    if (ALL_EVENT_TAGS.has(c.tag) && !isChangeStampEvent(c)) pairs.push([clone.children[i], c]);
+  });
+  const reserved = reservedXrefs(sourMap);
+  for (const [out, inc] of pairs) {
+    // Each container's own lines, read before any is moved.
+    const lines = inc.children.map((c, i) => [c, out.children[i]] as const);
+    for (const [incLine, outLine] of lines) {
+      if (incLine.tag === "SOUR") {
+        const page = incomingCitationPage(incLine, placement);
+        if (!page) continue;
+        const at = out.children.indexOf(outLine);
+        out.children.splice(at, 1);
+        if (!placeCitation(out, outLine, page.url, records, placement, reserved, page.source, incomingPageObje(page.url, placement, sourMap))) {
+          out.children.splice(at, 0, outLine);
+        }
+      } else if (out !== clone && EVENT_LINK_TAGS.has(incLine.tag) && incLine.value?.trim() && !incLine.children.length) {
+        const url = incLine.value.trim();
+        // Only a link a source can be named for: any other stays as written.
+        if (!recognizeSourceUrl(url) && !findExistingSource(records, url, undefined, getSourceLookup(records))) continue;
+        out.children.splice(out.children.indexOf(outLine), 1);
+        placeEventLink(out, url, records, placement, reserved);
+      }
+    }
+  }
 }
 
 /** A subtree's tags and values, levels aside — equal for identical citations. */
@@ -1483,6 +1537,11 @@ function sharedContentKey(rec: GedNode): string | undefined {
  * record.
  */
 export type SourXrefMap = ReadonlyMap<string, string>;
+
+/** For copying incoming lines that point at no record (a translation, an
+ *  EXID, a phone number) with {@link cloneNodeRemapped}: the line's meaning
+ *  comes across, the incoming file's spelling and spacing habits do not. */
+const NO_REMAP: SourXrefMap = new Map();
 
 /** The output xrefs a SourXrefMap has promised to compare shared records —
  *  cached per map, since applyRows asks once per record-level links row. */
@@ -1978,6 +2037,8 @@ export function applyRecordField(
   order: string[],
   customTags: Record<string, CustomTagNode[]>,
   overrides?: FormatOverrides,
+  /** The main file's tag for a FamilySearch id (`LinkPlacement.fsIdTag`). */
+  fsIdTag?: FsIdTag,
 ): boolean {
   switch (field) {
     case "sex": return setChild(target, "SEX", incoming, choice, order, sourMap, undefined, customTags);
@@ -1987,7 +2048,7 @@ export function applyRecordField(
     case "noEvents": return applyNoEvents(target, incoming, sourMap);
     case "nameTranslations": return applyNameTranslations(target, incoming);
     case "exid": return applyExids(target, incoming);
-    case "fsid": return applyFsIds(target, incoming, choice, overrides?.standard);
+    case "fsid": return applyFsIds(target, incoming, choice, overrides?.standard, fsIdTag);
     case "private": return applyPrivateFlag(target, records, overrides);
   }
 }
@@ -2016,7 +2077,7 @@ export function materializeRecordField(
 ): GedNode[] {
   const before = new Set(dataset.records.filter((r) => r.xref).map((r) => r.xref as string));
   const sourMap = buildSourXrefMap(compare.records, dataset.records, mergeTargetVersion(dataset));
-  if (!applyRecordField(target, incoming, field, choice, sourMap, dataset.records, order, {}, overrides)) return [];
+  if (!applyRecordField(target, incoming, field, choice, sourMap, dataset.records, order, {}, overrides, preferredFsIdTag(dataset, overrides))) return [];
   importSourRecords(dataset.records, compare, sourMap, {});
   const added = dataset.records.filter((r) => r.xref && !before.has(r.xref));
   // Lines built here may carry `level: 0`; set them from depth (`relevelRecords`).

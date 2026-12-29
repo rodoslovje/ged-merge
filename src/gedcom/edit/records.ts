@@ -74,6 +74,15 @@ export function preferredFsIdTag(ds: Dataset, overrides?: FormatOverrides): FsId
   return sour.includes("FAMILYTREE") ? "_FID" : "_FSFTID";
 }
 
+/** Rewrite a record's FamilySearch person ids into `tag` (see
+ *  {@link preferredFsIdTag}) in place — a person copied in from another file
+ *  carries its ids the way the receiving file writes them. */
+export function retagFsIds(record: GedNode, tag: FsIdTag): void {
+  record.children = record.children.map((c) =>
+    isFsIdNode(c) && c.tag !== tag && c.value?.trim() ? fsIdNode(tag, c.value.trim(), c.level) : c,
+  );
+}
+
 /**
  * Replace an individual's FamilySearch person ids (`_FID`/`_FSFTID`/`EXID`).
  * Existing nodes keep their tag and position (values updated in place); ids

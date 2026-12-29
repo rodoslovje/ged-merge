@@ -385,6 +385,34 @@ export const VENDOR_TAG_ALIASES: Record<string, string> = {
 };
 
 /**
+ * The `_` tag a bare vendor tag becomes where it may not stand bare — in a
+ * strict target, or in a main file whose own dialect does not write it: the
+ * extension the app already reads as the same fact where there is one
+ * (`ILL` → `_MEDC`, `SEPA` → `_SEPR`, and `MISE` → `_MILT` through
+ * {@link VENDOR_TAG_ALIASES}), else the tag itself with the underscore
+ * (`NOBI` → `_NOBI`), which reads as the bare one (see {@link bareTwinOf}).
+ */
+const BARE_TAG_EXTENSIONS: Record<string, string> = {
+  ILL: "_MEDC",
+  SEPA: "_SEPR",
+};
+
+/** The extension form of the bare vendor tag `bare` (see {@link BARE_TAG_EXTENSIONS}). */
+export function extensionFormOf(bare: string): string {
+  const alias = VENDOR_TAG_ALIASES[bare];
+  return BARE_TAG_EXTENSIONS[bare] ?? (alias?.startsWith("_") ? alias : `_${bare}`);
+}
+
+/** The bare vendor tag `tag` spells with an underscore — `NOBI` for `_NOBI`,
+ *  as {@link extensionFormOf} writes it, like `_FILN` for `FILN` — where the
+ *  registry has no entry of the `_` tag's own; undefined otherwise. */
+export function bareTwinOf(tag: string): string | undefined {
+  if (!tag.startsWith("_") || VENDOR_TAGS[tag] || PRIVACY_INFO[tag]) return undefined;
+  const bare = tag.slice(1);
+  return !bare.startsWith("_") && VENDOR_TAGS[bare] && extensionFormOf(bare) === tag ? bare : undefined;
+}
+
+/**
  * HEAD>SOUR system ids of the programs whose native tags appear in
  * `VENDOR_TAG_ALIASES`, mapped to their registry software names. Only those
  * programs need entries — the map exists solely to feed `nativeAliasTags`.
@@ -454,6 +482,8 @@ export function foreignAliasTags(headSour: string | undefined): Set<string> {
 export function vendorTagInfo(tag: string): VendorTagInfo | undefined {
   const exact = PRIVACY_INFO[tag] ?? VENDOR_TAGS[tag];
   if (exact) return exact;
+  const twin = bareTwinOf(tag);
+  if (twin) return VENDOR_TAGS[twin];
   if (MFT_TEMPLATE_TAGS.has(tag)) return MFT_TEMPLATE_INFO;
   if (/^__FLAG_\d+$/.test(tag)) return VENDOR_TAGS._FLGS;
   if (/^_FA\d+$/.test(tag)) {
