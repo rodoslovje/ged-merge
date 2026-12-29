@@ -544,6 +544,18 @@ function tidyNoteText(text: string): string {
 }
 
 /**
+ * A record's display notes (`notes` / `notesWithLinks`) without those the file
+ * flags private: the display arrays carry no flag of their own, so a note is
+ * matched to its {@link NoteRef} by its tidied text. `notes` itself when no
+ * note is private.
+ */
+export function withoutPrivateNotes(notes: string[] | undefined, refs: readonly NoteRef[] | undefined): string[] | undefined {
+  const hidden = refs?.filter((r) => r.private).map((r) => tidyNoteText(r.text));
+  if (!notes || !hidden?.length) return notes;
+  return notes.filter((n) => !hidden.includes(n));
+}
+
+/**
  * The HTML a note shown as `plain` was written as, when it was: the display
  * projections (`notes`, an event's `note`) hold a note as tidy plain text, and
  * a view that shows its formatting finds the original among the record's

@@ -1,5 +1,5 @@
 import type { GedcomVersion, GedNode } from "../gedcom/types";
-import { RELA_TO_ROLE, ROLE_TO_RELA, VOID_XREF } from "../gedcom/assoc";
+import { RELA_TO_ROLE, ROLE_TO_RELA, VOID_XREF, relaAsRole } from "../gedcom/assoc";
 import { firstChild, childrenByTag } from "../gedcom/node";
 import { moveAssociation } from "../gedcom/edit";
 import { filePathOf, fileUriOf, hangMediaLinesUnderFile, MIME_TO_EXT, mimeFormOf, relevelRecords } from "../gedcom/mediaForm";
@@ -987,18 +987,9 @@ function upgradeAsso(node: GedNode, ctx: MigrateCtx): void {
   const rela = firstChild(node, "RELA");
   if (!rela) return;
   const before = describe(rela);
-  const text = rela.value?.trim() ?? "";
-  const role = RELA_TO_ROLE[text.toLowerCase()];
-  rela.tag = "ROLE";
-  if (role) {
-    rela.value = role;
-    // "Godmother" is GODP, but GODP comes back as "godparent": the file's own
-    // wording rides on the ROLE's PHRASE, which the downgrade restores.
-    if (text !== ROLE_TO_RELA[role]) rela.children.unshift(plain("PHRASE", text));
-  } else {
-    rela.value = "OTHER";
-    if (text) rela.children.unshift(plain("PHRASE", text));
-  }
+  // The file's own wording rides on the ROLE's PHRASE, which the downgrade
+  // restores.
+  relaAsRole(rela);
   report(ctx, rela, before);
 }
 

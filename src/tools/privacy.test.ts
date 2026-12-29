@@ -191,6 +191,20 @@ describe("privatizeDataset — sanitize", () => {
     expect(out).not.toContain("Teacher"); // events still stripped
   });
 
+  it("strips the notes and sources under the family links it keeps", () => {
+    const ds = dataset(
+      SAMPLE.replace("1 FAMC @F1@\n1 FAMS @F2@", "1 FAMC @F1@\n2 PEDI adopted\n2 NOTE Adopted from the orphanage\n2 SOUR @S1@\n3 PAGE 12\n1 FAMS @F2@")
+        .replace("0 @F1@ FAM", "0 @S1@ SOUR\n1 TITL Adoption register\n0 @F1@ FAM"),
+    );
+    const out = serializeGedcom(privatizeDataset(ds, opts(), NOW).records);
+    expect(out).toContain("1 FAMC @F1@\n2 PEDI adopted\n1 FAMS @F2@");
+    expect(out).not.toContain("orphanage");
+    expect(out).not.toContain("2 SOUR @S1@");
+    // With notes kept, the note stays where it was.
+    const keepNotes = opts({ strip: { events: true, notes: false, sources: true, media: true, contact: true } });
+    expect(serializeGedcom(privatizeDataset(ds, keepNotes, NOW).records)).toContain("2 NOTE Adopted from the orphanage");
+  });
+
   it("uses upper-case RESN for GEDCOM 7.0", () => {
     const ds = dataset(SAMPLE.replace("1 CHAR UTF-8", "1 GEDC\n2 VERS 7.0"));
     const out = serializeGedcom(privatizeDataset(ds, opts(), NOW).records);

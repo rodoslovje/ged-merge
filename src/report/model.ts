@@ -13,7 +13,7 @@ import { ageWholeYears, parseAge } from "../gedcom/ageValue";
 import type { Translate } from "../locales/i18n";
 import { EVENT_GLYPHS, SEPARATION_TAGS, UNMARRIED_UNION_GLYPH, eventGlyph } from "../gedcom/eventTags";
 import { unionMark, unionMarriage } from "../gedcom/union";
-import { richNoteFor } from "../gedcom/builder";
+import { richNoteFor, withoutPrivateNotes } from "../gedcom/builder";
 
 /** Name formatter injected by the UI (honours the Name-display settings). */
 export type { NameOf } from "../chart/timeline";
@@ -198,13 +198,32 @@ export interface PersonRef {
   living: boolean;
 }
 
+/**
+ * The person as a report shows them: without the events the file flags
+ * private (`RESN privacy`, `_PRIV`, `PRIV` on the event itself), which no
+ * report prints — not as a fact line, nor as the years or an age they would
+ * give away. The person themselves when nothing is private.
+ */
+export function publicPerson(indi: Individual): Individual {
+  return indi.events.some((e) => e.private) ? { ...indi, events: indi.events.filter((e) => !e.private) } : indi;
+}
+
+/** A person's lifespan as the report prints it — from their public events
+ *  only (see {@link publicPerson}); a private death still makes them dead. */
+function reportYears(indi: Individual): { years: string; yearsApprox: YearsApprox | undefined } {
+  const shown = publicPerson(indi);
+  return {
+    years: formatLifespan(birthYear(shown), deathYear(shown), isDeceased(indi)),
+    yearsApprox: lifespanApproxOf(shown),
+  };
+}
+
 export function personRef(indi: Individual, nameOf: NameOf, nowYear: number, ds: Dataset): PersonRef {
   return {
     id: indi.id,
     name: nameOf(indi),
     sex: indi.sex,
-    years: formatLifespan(birthYear(indi), deathYear(indi), isDeceased(indi)),
-    yearsApprox: lifespanApproxOf(indi),
+    ...reportYears(indi),
     living: isPresumedLiving(indi, ds, nowYear) || !!indi.private,
   };
 }
@@ -307,9 +326,10 @@ export function tocRows(
 }
 
 /** Attach the record-level notes/sources the options ask for (never on dups).
- *  Notes keep their URLs — the report shows them verbatim. */
+ *  Notes keep their URLs — the report shows them verbatim — and a note the
+ *  file flags private is never shown. */
 export function personExtras(entry: ReportEntry, indi: Individual, opts: ReportFactOptions): void {
-  const notes = indi.notesWithLinks ?? indi.notes;
+  const notes = withoutPrivateNotes(indi.notesWithLinks ?? indi.notes, indi.noteRefs);
   if (opts.notes && notes?.length) {
     entry.notes = notes;
     const rich = notes.map((note) => richNoteFor(note, indi.noteRefs));
@@ -332,8 +352,7 @@ export function makeEntry(
     id: indi.id,
     sex: indi.sex,
     name: nameOf(indi),
-    years: formatLifespan(birthYear(indi), deathYear(indi), isDeceased(indi)),
-    yearsApprox: lifespanApproxOf(indi),
+    ...reportYears(indi),
     living: isPresumedLiving(indi, ds, nowYear) || !!indi.private,
     dupOf,
     facts: dupOf === undefined ? facts : [],
@@ -358,7 +377,8 @@ export function byFactDate(facts: FactLine[]): FactLine[] {
   return [...facts].sort((a, b) => (factDateKey(a) ?? Infinity) - (factDateKey(b) ?? Infinity));
 }
 
-export function extraFacts(indi: Individual, opts: ReportFactOptions): FactLine[] {
+export function extraFacts(person: Individual, opts: ReportFactOptions): FactLine[] {
+  const indi = publicPerson(person);
   const out: FactLine[] = [];
   if (opts.occupation) {
     for (const e of indi.events) {
@@ -383,7 +403,8 @@ export function extraFacts(indi: Individual, opts: ReportFactOptions): FactLine[
 
 /** A fact line for the first of the given events that has a date or a place.
  *  `ds` (when given) lets a birth line carry the parents' ages. */
-export function factFor(indi: Individual, tags: string[], opts: ReportFactOptions = {}, ds?: Dataset): FactLine | undefined {
+export function factFor(person: Individual, tags: string[], opts: ReportFactOptions = {}, ds?: Dataset): FactLine | undefined {
+  const indi = publicPerson(person);
   for (const tag of tags) {
     const e = indi.events.find((ev) => ev.tag === tag);
     if (e && dated(e)) {
@@ -396,7 +417,9 @@ export function factFor(indi: Individual, tags: string[], opts: ReportFactOption
 
 /** The union's ⚭ line: always when the partner is known — the line is the only
  *  place the report introduces them — and otherwise only when the MARR event
- *  carries a date or a place (a bare ⚭ would say nothing). */
+ *  carries a date or a place (a bare ⚭ would say nothing). An event the file
+ *  flags private is left out, and a family flagged private shows none of its
+ *  events: only the partner, as the Privacy tool keeps such a family. */
 export function marriageFact(
   fam: Family,
   spouse: string | undefined,
@@ -404,7 +427,8 @@ export function marriageFact(
   spouseLiving?: boolean,
   ds?: Dataset,
 ): FactLine | undefined {
-  const marr = fam.events.find((e) => e.tag === "MARR");
+  const events = fam.private ? [] : fam.events.filter((e) => !e.private);
+  const marr = events.find((e) => e.tag === "MARR");
   if (!(marr && dated(marr)) && !spouse) return undefined;
   const status = unionMarriage(fam);
   const mark = unionMark(fam);
@@ -429,7 +453,7 @@ export function marriageFact(
   if (opts.age && ds && marr) coupleAges(fact, fam, ds, marr.date, marr);
   // A divorce or annulment wins over a separation recorded beside it.
   const end =
-    fam.events.find((e) => e.tag === "DIV" || e.tag === "ANUL") ?? fam.events.find((e) => SEPARATION_TAGS.has(e.tag));
+    events.find((e) => e.tag === "DIV" || e.tag === "ANUL") ?? events.find((e) => SEPARATION_TAGS.has(e.tag));
   if (end) {
     fact.ended = {
       tag: end.tag,
@@ -453,7 +477,8 @@ function firstChildBirth(fam: Family, ds: Dataset): GedDate | undefined {
   let best: GedDate | undefined;
   let bestKey = Infinity;
   for (const cid of fam.children) {
-    const child = ds.individuals.get(cid);
+    const found = ds.individuals.get(cid);
+    const child = found && publicPerson(found);
     const key = birthSortKey(child);
     if (key >= bestKey) continue;
     for (const tag of BIRTH_TAGS) {
@@ -469,7 +494,8 @@ function firstChildBirth(fam: Family, ds: Dataset): GedDate | undefined {
 }
 
 function withNote(fact: FactLine, e: GedEvent, opts: ReportFactOptions): FactLine {
-  const note = e.noteWithLinks ?? e.note;
+  // `note` is the event's first note, `noteRefs[0]` the same one.
+  const note = e.noteRefs?.[0]?.private ? undefined : e.noteWithLinks ?? e.note;
   if (opts.notes && note) {
     fact.note = note;
     const rich = richNoteFor(note, e.noteRefs);
@@ -481,7 +507,7 @@ function withNote(fact: FactLine, e: GedEvent, opts: ReportFactOptions): FactLin
 
 /** "♂35" / "♀30": one person's sex-tagged age at `at`, or undefined if unknown. */
 function sexAge(indi: Individual | undefined, glyph: string, at: GedDate | undefined, stated?: string): string | undefined {
-  const age = ageAtDate(indi, at) ?? statedYears(stated);
+  const age = ageAtDate(indi && publicPerson(indi), at) ?? statedYears(stated);
   return age === undefined ? undefined : `${glyph}${age}`;
 }
 
@@ -502,6 +528,34 @@ function setAges(fact: FactLine, ds: Dataset, people: { indi: Individual | undef
  *  well their name is hidden. */
 export function withPublicAges(f: FactLine): FactLine {
   return f.agesPublic ? { ...f, ages: f.agesPublic } : f;
+}
+
+/**
+ * A fact line as the privacy option shows it: {@link withPublicAges}, and a
+ * union with a partner presumed living (or private) cut down to the couple's
+ * mark and the partner — no date, place, ages, note, sources or ending. A
+ * living partner's marriage is their own life too, as the published website
+ * keeps it (`publish/model.ts`).
+ */
+export function publicFact(f: FactLine): FactLine {
+  if (f.tag !== "MARR" || !f.spouseLiving) return withPublicAges(f);
+  const { tag, glyph, unmarried, unrecorded, spouse, spouseId, spouseLiving, spouseYears, spouseSex, spouseFather, spouseMother, fam, firstChildBorn } = f;
+  const kept: FactLine = { tag, glyph, unmarried, unrecorded, spouse, spouseId, spouseLiving, spouseYears, spouseSex, spouseFather, spouseMother, fam, firstChildBorn };
+  for (const key of Object.keys(kept) as (keyof FactLine)[]) if (kept[key] === undefined) delete kept[key];
+  return kept;
+}
+
+/** A report's data as the privacy option shows it: every entry's fact lines
+ *  through {@link publicFact}. Shared by the page and every download, so none
+ *  of them can print a living partner's wedding. */
+export function publicReport(data: ReportData): ReportData {
+  return {
+    ...data,
+    generations: data.generations.map((g) => ({
+      ...g,
+      entries: g.entries.map((e) => (e.facts.some((f) => f.tag === "MARR" && f.spouseLiving) ? { ...e, facts: e.facts.map(publicFact) } : e)),
+    })),
+  };
 }
 
 /**
@@ -649,10 +703,10 @@ export function marriageFacts(
 /** NGSQ-style partner detail on a ⚭ line: the partner's lifespan and parents
  *  ("Marija Oblak (1832–1901), daughter of Janez Oblak and Neža Zupan"). */
 function enrichSpouse(fact: FactLine, partner: Individual, ds: Dataset, nameOf: NameOf, nowYear: number): void {
-  const years = formatLifespan(birthYear(partner), deathYear(partner), isDeceased(partner));
+  const { years } = reportYears(partner);
   if (years) fact.spouseYears = years;
   fact.spouseSex = partner.sex;
-  const died = partner.events.find((e) => e.tag === "DEAT")?.date;
+  const died = publicPerson(partner).events.find((e) => e.tag === "DEAT")?.date;
   if (died?.year !== undefined) fact.spouseDied = died;
   // First family with a recorded parent = the partner's birth family.
   for (const famId of partner.childOf) {

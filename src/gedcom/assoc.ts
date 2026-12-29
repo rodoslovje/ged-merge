@@ -137,6 +137,22 @@ export function roleFromRela(text: string): AssocRole {
   return (byWord as AssocRole) ?? "OTHER";
 }
 
+/**
+ * Rewrite a 5.5.1 `RELA` line (free text) in place as 7.0's `ROLE`: the
+ * enumeration value its wording names, else `OTHER`, with the file's own
+ * wording on the role's `PHRASE` wherever the value alone would not say it
+ * ("Godmother" is GODP, but GODP reads back as "godparent").
+ */
+export function relaAsRole(rela: GedNode): void {
+  const text = rela.value?.trim() ?? "";
+  const role = RELA_TO_ROLE[text.toLowerCase()];
+  rela.tag = "ROLE";
+  rela.value = role ?? "OTHER";
+  if (text && text !== (role && ROLE_TO_RELA[role])) {
+    rela.children.unshift({ level: rela.level + 1, tag: "PHRASE", value: text, children: [] });
+  }
+}
+
 /** Parse one `ASSO` node. Returns undefined when it names no target at all. */
 export function parseAssociation(node: GedNode): Association | undefined {
   const target = node.value?.trim();

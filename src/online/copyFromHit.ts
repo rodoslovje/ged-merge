@@ -19,6 +19,7 @@ import type { FieldChoice } from "../review/types";
 import { recognizeSourceUrl, siteQuay } from "../tools/sourceReshape";
 import type { AddSourceResult } from "../ui/AddSourceDialog";
 import type { Translate } from "../locales/i18n";
+import type { FormatOverrides } from "../normalize/formatOverrides";
 
 /** A citation to write on what a copy changed. */
 export interface CopyCitation {
@@ -58,6 +59,8 @@ export function copyHitRows(
   fields: Record<string, FieldChoice>,
   t: Translate,
   cite?: CopyCitation,
+  /** The main file's target format, which the copied lines are written in. */
+  overrides?: FormatOverrides,
 ): void {
   const record = person.raw;
   const before = new Map<GedNode, string>(record.children.map((c) => [c, JSON.stringify(c)]));
@@ -77,7 +80,7 @@ export function copyHitRows(
     new Set<string>(),
     INDI_HANDLED,
     t,
-    linkPlacementFor(dataset),
+    linkPlacementFor(dataset, overrides),
     dataset.records,
     new Map(),
   );

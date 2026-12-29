@@ -197,3 +197,25 @@ test("a full event date fits its slot", async ({ page }) => {
   const fits = await date.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth);
   expect(fits, "the date text must not overflow its input").toBe(true);
 });
+
+// Inside a dialog the trigger keeps focus within `.modal`, whose own keydown
+// listener closes the dialog on Escape. The first Escape is the menu's alone —
+// the dialog, and whatever was typed into it, stays — and only the second one,
+// with the menu gone, closes the dialog.
+test("Escape inside a dialog closes the menu first, then the dialog", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings" }).first().click();
+  const modal = page.locator(".settings-modal");
+  await expect(modal).toBeVisible();
+
+  const trigger = modal.locator("button.dd-reset").first();
+  await openMenu(trigger, () => trigger.click());
+  await page.keyboard.press("Escape");
+
+  await expect(page.locator(".dd-menu")).toHaveCount(0);
+  await expect(modal).toBeVisible();
+  await expect(trigger).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+});

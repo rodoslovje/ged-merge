@@ -405,8 +405,15 @@ function buildEventRows(
     // comparable field — a bare `DEAT`, a burial with neither date nor place —
     // is itself the record that the person died, and dropping the group hid it.
     if (subRows.length > 0 || me || ce) {
+      // An incoming event the main lacks, with no field of its own to bring it
+      // (`1 DEAT Y`), is brought by the header: without that, the main never
+      // learned the person died.
+      const bare = !me && !!ce && effectiveCompareIdx >= 0
+        && !subRows.some((r) => r.state === "incoming-only" && !r.inPlace);
       rows.push({
-        key: `${keyBase}.header`, label: eventLabel, labelTitle: customTitle, main: "", incoming: "", state: "agree", isGroupHeader: true, isEventHeader: true,
+        key: `${keyBase}.header`, label: eventLabel, labelTitle: customTitle, main: "", incoming: "",
+        state: bare ? "incoming-only" : "agree", isGroupHeader: true, isEventHeader: true,
+        eventMainIdx: mainIdx, eventCompareIdx: effectiveCompareIdx,
       });
       rows.push(...subRows);
     }
@@ -564,6 +571,9 @@ function buildFamilyRows(
       pushRow(etagRows, `${famKey}.${etag}.husbage`, t("event.husbandAge"), mEv?.husbandAge, cEv?.husbandAge);
       pushRow(etagRows, `${famKey}.${etag}.wifeage`, t("event.wifeAge"), mEv?.wifeAge, cEv?.wifeAge);
       pushRow(etagRows, `${famKey}.${etag}.note`, t("event.colNote"), eventNotesText(mEv), eventNotesText(cEv));
+      // The people the event names — a wedding's witnesses, the officiant.
+      pushRow(etagRows, `${famKey}.${etag}.assoc`, t("assoc.heading"),
+        associatesText(mEv, mainDs, t), associatesText(cEv, compareDs, t));
       pushRow(etagRows, `${famKey}.${etag}.agency`, t("event.colAgency"), mEv?.agency, cEv?.agency);
       pushRow(etagRows, `${famKey}.${etag}.cause`, t("event.colCause"), mEv?.cause, cEv?.cause);
       pushRow(etagRows, `${famKey}.${etag}.temple`, t("event.colTemple"), mEv?.temple, cEv?.temple);
@@ -588,11 +598,14 @@ function buildFamilyRows(
       // date or place is still the record that the couple married.
       const baseLabel = familyEventLabel(etag, t, EVENT_LABELS[etag]);
       const headerType = isEven ? (mEv?.type ?? cEv?.type) : undefined;
+      // As on a person: an incoming event with no field to bring it (`1 MARR
+      // Y`) is brought by its header.
+      const bare = !mEv && !!cEv && !etagRows.some((r) => r.state === "incoming-only" && !r.inPlace);
       rows.push({
         key: `${famKey}.${etag}.header`,
         label: headerType?.trim() || baseLabel,
         labelTitle: isEven ? t("event.customTooltip", { tag: etag }) : undefined,
-        main: "", incoming: "", state: "agree", isGroupHeader: true, isEventHeader: true,
+        main: "", incoming: "", state: bare ? "incoming-only" : "agree", isGroupHeader: true, isEventHeader: true,
       });
       rows.push(...etagRows);
     }

@@ -124,6 +124,48 @@ describe("site photos", () => {
   });
 });
 
+describe("site photos and privacy, scope", () => {
+  // Janez's burial is private, with a photo under it; Tine is long dead and no
+  // kin of Janez's.
+  const small = dataset(`0 HEAD
+1 GEDC
+2 VERS 5.5.1
+0 @I1@ INDI
+1 NAME Janez /Novak/
+1 BIRT
+2 DATE 1880
+1 DEAT
+2 DATE 1950
+1 OBJE
+2 FILE portrait.jpg
+1 BURI
+2 RESN privacy
+2 OBJE @O1@
+0 @I2@ INDI
+1 NAME Tine /Kos/
+1 BIRT
+2 DATE 1850
+1 DEAT
+2 DATE 1920
+1 OBJE @O2@
+0 @O1@ OBJE
+1 FILE grave.jpg
+0 @O2@ OBJE
+1 FILE tine.jpg
+0 TRLR
+`);
+  const sources = (over: Partial<PublishOptions> = {}) =>
+    buildPublishedTree(small, opts(over), "@I1@", NOW).files.map((f) => f.source).sort();
+
+  it("leave out a photo of a private event", () => {
+    expect(sources()).toEqual(["portrait.jpg", "tine.jpg"]);
+  });
+
+  it("leave out the photos of people outside the scope", () => {
+    expect(sources({ scope: "line" })).toEqual(["portrait.jpg"]);
+  });
+});
+
 describe("photos by folder", () => {
   it("follow their folder's choice, else the nearest one above", () => {
     const folders = { records: "out", "records/matricula": "pages", "": "pages" } as const;

@@ -237,6 +237,18 @@ describe("buildPublishedTree", () => {
     expect(joze.events!.map((e) => e.tag)).toEqual(["BIRT", "OCCU"]);
   });
 
+  it("never publishes a name flagged private on its own", () => {
+    const other = dataset(SAMPLE.replace("1 NAME Jože /Novak/", "1 NAME Skriti /Tajni/\n2 RESN privacy\n1 NAME Jože /Novak/"));
+    const tree = buildPublishedTree(other, opts({ living: "all" }), "@I1@", NOW).tree;
+    expect(byName(tree, "Jože")).toMatchObject({ surname: "Novak" });
+    expect(JSON.stringify(tree)).not.toMatch(/Skriti|Tajni/);
+    // Every name private: the person is published without one.
+    const none = dataset(SAMPLE.replace("1 NAME Jože /Novak/", "1 NAME Jože /Novak/\n2 RESN privacy"));
+    const bare = buildPublishedTree(none, opts({ living: "all" }), "@I1@", NOW).tree;
+    expect(bare.people).toHaveLength(tree.people.length);
+    expect(JSON.stringify(bare)).not.toMatch(/Jože/);
+  });
+
   it("publishes nobody for a narrowed scope whose person is gone", () => {
     expect(buildPublishedTree(ds, opts({ scope: "blood" }), undefined, NOW).tree.people).toEqual([]);
     expect(buildPublishedTree(ds, opts({ scope: "line" }), "@gone@", NOW).tree.people).toEqual([]);

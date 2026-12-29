@@ -1290,7 +1290,7 @@ export function EditView({ dataset, fileName, startId, changeStart, onDirty, onR
     const source = citeUrl ? hitSourceFields(citeUrl) : undefined;
     const resolved = source ? resolveSourceFields(source) : undefined;
     const cite = resolved && { sourceXref: resolved.sourceXref, page: resolved.page, quay: source?.quay };
-    commitTo(person, (indi) => copyHitRows(dataset, indi, hit, hitDs, fields, t, cite), resolved?.extraPatches);
+    commitTo(person, (indi) => copyHitRows(dataset, indi, hit, hitDs, fields, t, cite, formatOverrides), resolved?.extraPatches);
   }
 
   /** The confirmed Add source dialog. An Add confirmed while the page lookup

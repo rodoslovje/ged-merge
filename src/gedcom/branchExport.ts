@@ -6,6 +6,7 @@ import { RESEARCH_TAG } from "./research";
 import { VOID_XREF } from "./assoc";
 import { versionFamily, type VersionFamily } from "../normalize/migrate";
 import { reducedName, type LivingNameMode } from "./nameDisplay";
+import { withoutStrippedDetail } from "../tools/privacy";
 
 /**
  * Branch export: cut a shareable GEDCOM out of the main file containing
@@ -61,6 +62,8 @@ function pointerValue(node: GedNode): string | undefined {
 /** What a redacted record keeps: who it is related to and, for a person, the sex. */
 const REDACTED_INDI_KEEPS = new Set(["SEX", "FAMC", "FAMS"]);
 const REDACTED_FAM_KEEPS = new Set(["HUSB", "WIFE", "CHIL"]);
+/** What goes from under the lines a redacted record keeps. */
+const REDACTED_STRIP = { notes: true, sources: true, media: true };
 /** The name a redacted person is written with. */
 export const REDACTED_NAME = "<living>";
 
@@ -154,7 +157,11 @@ export function extractBranch(
       clone = cloneNode(rec);
       const keeps = redactedKeeps(rec);
       if (keeps) {
-        clone.children = clone.children.filter((c) => keeps.has(c.tag));
+        // A kept link keeps its own structure (PEDI, STAT), not the notes,
+        // sources and media beneath it — nor the records they point to.
+        clone.children = clone.children
+          .filter((c) => keeps.has(c.tag))
+          .map((c) => withoutStrippedDetail(c, REDACTED_STRIP));
         // The name says why the rest is missing; matching reads it as a placeholder.
         if (rec.tag === "INDI") {
           const value = keptNameValue(rec, ds.individuals.get(rec.xref!), opts.livingName);
